@@ -33,6 +33,23 @@ mvn spring-boot:run        # API em 127.0.0.1:8081 (aplica as migrações do Fly
 
 Health: <http://127.0.0.1:8081/actuator/health>.
 
+**Primeiro acesso:** no primeiro boot (tabela de usuários vazia) o app cria o admin com
+`ADMIN_EMAIL` / `ADMIN_PASSWORD` do `.env`. Depois disso o `.env` não vale mais para a senha:
+troque em **Configurações** (o painel mostra um aviso até a troca).
+
+## Auth (resumo)
+
+| Endpoint | O que faz |
+|---|---|
+| `POST /api/auth/login` | `{email, password}` → abre sessão. 5 tentativas/min por IP (6ª → 429 + `Retry-After`) |
+| `POST /api/auth/logout` | encerra a sessão (204) |
+| `GET /api/auth/me` | usuário logado (`passwordChanged: false` = ainda é a senha do seed) |
+| `PUT /api/auth/password` | `{currentPassword, newPassword}` — mínimo 12 caracteres, máximo 72 bytes |
+
+Sessão em cookie `VITRIFY_SESSION` (HttpOnly, SameSite=Strict, 8h ociosa) e CSRF pelo cookie
+`XSRF-TOKEN` + header `X-XSRF-TOKEN`. Tudo em `/api/**` e `/preview/**` exige login; erros no
+formato ProblemDetail (RFC 9457).
+
 ## Testes
 
 ```powershell
@@ -65,7 +82,7 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 | Fase | Entrega | Status |
 |---|---|---|
 | 0 | Setup: docker-compose, Boot 4 + Flyway, frontend com proxy | ✅ |
-| 1 | Auth (sessão + CSRF, BCrypt, rate limit no login) | ⏳ |
+| 1 | Auth (sessão + CSRF, BCrypt, rate limit no login) | ✅ |
 | 2 | Cadastro manual + foto + tema | ⏳ |
 | 3 | Vitrines (3 modelos, preview, PNG, ZIP) | ⏳ |
 | 3b | Vídeo da vitrine (Playwright + FFmpeg) | ⏳ |
