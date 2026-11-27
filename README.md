@@ -50,6 +50,23 @@ Sessão em cookie `VITRIFY_SESSION` (HttpOnly, SameSite=Strict, 8h ociosa) e CSR
 `XSRF-TOKEN` + header `X-XSRF-TOKEN`. Tudo em `/api/**` e `/preview/**` exige login; erros no
 formato ProblemDetail (RFC 9457).
 
+## Clientes (resumo)
+
+| Endpoint | O que faz |
+|---|---|
+| `GET /api/clients?q=&status=&page=&size=` | lista paginada; `q` busca em nome, cidade e telefone |
+| `POST /api/clients` · `GET/PUT/DELETE /api/clients/{id}` | cadastro manual |
+| `POST /api/clients/{id}/photo` (multipart `photo`) | foto opcional: JPEG/PNG/WebP ≤ 5 MB |
+| `GET` · `DELETE /api/clients/{id}/photo` | serve / remove a foto (sempre o JPEG re-encodado) |
+| `GET /api/countries` · `GET /api/locales` | países (nome pt-BR + padrões) e idiomas suportados |
+| `GET /api/phone-numbers/inspect?number=&country=` | E.164, tipo (celular/fixo) e fuso pelo DDD |
+
+No cadastro, `whatsappEnabled`, `locale` e `timeZone` em `null` = automático (pelo tipo do
+telefone, pelo país e pelo país/DDD). Links (site, Instagram, Facebook) só aceitam http(s) e são
+normalizados. A foto tem formato conferido pelos magic bytes, dimensões checadas antes de
+decodificar (máx. 40 MP), orientação EXIF aplicada, redução para 1920 px e re-encode em JPEG sem
+metadados; o arquivo vai para `../storage/uploads/{uuid}.jpg` (variável `STORAGE_DIR`).
+
 ## Testes
 
 ```powershell
@@ -83,7 +100,7 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 |---|---|---|
 | 0 | Setup: docker-compose, Boot 4 + Flyway, frontend com proxy | ✅ |
 | 1 | Auth (sessão + CSRF, BCrypt, rate limit no login) | ✅ |
-| 2 | Cadastro manual + foto + tema | ⏳ |
+| 2 | Cadastro manual + foto + tema | ✅ |
 | 3 | Vitrines (3 modelos, preview, PNG, ZIP) | ⏳ |
 | 3b | Vídeo da vitrine (Playwright + FFmpeg) | ⏳ |
 | 4 | Contato manual: telefone, idioma, templates, wa.me | ⏳ |
