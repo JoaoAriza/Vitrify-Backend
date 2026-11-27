@@ -1,0 +1,20 @@
+# Repositório sempre em LF; o Git converte só o que precisa ser CRLF no Windows.
+* text=auto eol=lf
+
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binários (nunca normalizar)
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.webp  binary
+*.gif   binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.mp4   binary
+*.zip   binary
+*.jar   binary

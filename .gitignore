@@ -1,0 +1,23 @@
+# Segredos
+.env
+.env.*
+!.env.example
+
+# Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos)
+storage/
+
+# Java / Maven
+target/
+*.class
+*.log
+hs_err_pid*
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# SO
+Thumbs.db
+desktop.ini
+.DS_Store
