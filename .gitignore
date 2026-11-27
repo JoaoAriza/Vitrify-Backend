@@ -3,8 +3,9 @@
 .env.*
 !.env.example
 
-# Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos)
-storage/
+# Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos). Ancorado na raiz:
+# sem a barra inicial, ignoraria também o pacote Java shared/storage/.
+/storage/
 
 # Java / Maven
 target/
