@@ -38,6 +38,35 @@ public final class ApiClient {
         return send(withCsrf(jsonRequest(path).PUT(body(json))));
     }
 
+    public HttpResponse<String> delete(String path) {
+        return send(withCsrf(HttpRequest.newBuilder(uri(path)).DELETE()));
+    }
+
+    public HttpResponse<byte[]> getBytes(String path) {
+        try {
+            return http.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** multipart/form-data com um único arquivo, como o input type=file do navegador. */
+    public HttpResponse<String> upload(String path, String part, String filename, String contentType, byte[] bytes) {
+        String boundary = "----vitrify" + System.nanoTime();
+        var body = new java.io.ByteArrayOutputStream();
+        body.writeBytes(("--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"" + part + "\"; filename=\"" + filename + "\"\r\n"
+                + "Content-Type: " + contentType + "\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        body.writeBytes(bytes);
+        body.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return send(withCsrf(HttpRequest.newBuilder(uri(path))
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))));
+    }
+
     /** POST sem o header X-XSRF-TOKEN, para provar que o CSRF barra. */
     public HttpResponse<String> postWithoutCsrf(String path, String json) {
         return send(jsonRequest(path).POST(body(json)));

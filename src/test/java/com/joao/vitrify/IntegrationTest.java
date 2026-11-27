@@ -20,6 +20,8 @@ import org.springframework.context.annotation.Import;
         properties = {
             "app.admin.email=" + IntegrationTest.ADMIN_EMAIL_AS_TYPED,
             "app.admin.password=" + IntegrationTest.ADMIN_SEED_PASSWORD,
+            // Fotos dos testes ficam em target/, nunca no storage real.
+            "app.storage.root=target/test-storage",
         })
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {
