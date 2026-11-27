@@ -1,0 +1,286 @@
+package com.joao.vitrify.client;
+
+import com.joao.vitrify.client.theme.Theme;
+import com.joao.vitrify.showcase.TemplateCode;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+@Entity
+@Table(name = "client")
+public class Client {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ClientSource source;
+
+    @Column(name = "place_id")
+    private String placeId;
+
+    @Column(name = "search_id")
+    private UUID searchId;
+
+    @Column(name = "business_name", nullable = false)
+    private String businessName;
+
+    @Column(nullable = false)
+    private String category;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "country_code", nullable = false, length = 2)
+    private String countryCode;
+
+    private String region;
+
+    @Column(nullable = false)
+    private String city;
+
+    private String address;
+
+    @Column(name = "phone_e164", nullable = false)
+    private String phoneE164;
+
+    @Column(name = "phone_type")
+    private String phoneType;
+
+    @Column(name = "whatsapp_enabled", nullable = false)
+    private boolean whatsappEnabled;
+
+    private String email;
+    private String website;
+    private String instagram;
+    private String facebook;
+    private String tagline;
+    private String about;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    private List<ServiceItem> services = List.of();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "opening_hours")
+    private Map<Weekday, List<TimeRange>> openingHours;
+
+    @Column(nullable = false)
+    private String locale;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    private Theme theme;
+
+    @Column(name = "preferred_template")
+    private TemplateCode preferredTemplate;
+
+    @Column(name = "photo_path")
+    private String photoPath;
+
+    @Column(name = "time_zone")
+    private String timeZone;
+
+    private String notes;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ClientStatus status;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected Client() {
+        // JPA
+    }
+
+    public static Client manual(ClientFields fields) {
+        Client client = new Client();
+        client.source = ClientSource.MANUAL;
+        client.status = ClientStatus.NOVO;
+        client.apply(fields);
+        return client;
+    }
+
+    /** Campos editáveis. Origem, place_id, busca e status nunca vêm do formulário. */
+    public void apply(ClientFields f) {
+        this.businessName = f.businessName();
+        this.category = f.category();
+        this.countryCode = f.countryCode();
+        this.region = f.region();
+        this.city = f.city();
+        this.address = f.address();
+        this.phoneE164 = f.phoneE164();
+        this.phoneType = f.phoneType();
+        this.whatsappEnabled = f.whatsappEnabled();
+        this.email = f.email();
+        this.website = f.website();
+        this.instagram = f.instagram();
+        this.facebook = f.facebook();
+        this.tagline = f.tagline();
+        this.about = f.about();
+        this.services = f.services();
+        this.openingHours = f.openingHours();
+        this.locale = f.locale();
+        this.timeZone = f.timeZone();
+        this.theme = f.theme();
+        this.preferredTemplate = f.preferredTemplate();
+        this.notes = f.notes();
+    }
+
+    /** @return o caminho anterior (para apagar o arquivo depois do commit), ou null */
+    public String replacePhoto(String newPhotoPath) {
+        String previous = this.photoPath;
+        this.photoPath = newPhotoPath;
+        this.updatedAt = Instant.now();
+        return previous;
+    }
+
+    @PrePersist
+    void onCreate() {
+        Instant now = Instant.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        this.updatedAt = Instant.now();
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public ClientSource getSource() {
+        return source;
+    }
+
+    public String getPlaceId() {
+        return placeId;
+    }
+
+    public UUID getSearchId() {
+        return searchId;
+    }
+
+    public String getBusinessName() {
+        return businessName;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public String getCountryCode() {
+        return countryCode;
+    }
+
+    public String getRegion() {
+        return region;
+    }
+
+    public String getCity() {
+        return city;
+    }
+
+    public String getAddress() {
+        return address;
+    }
+
+    public String getPhoneE164() {
+        return phoneE164;
+    }
+
+    public String getPhoneType() {
+        return phoneType;
+    }
+
+    public boolean isWhatsappEnabled() {
+        return whatsappEnabled;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public String getWebsite() {
+        return website;
+    }
+
+    public String getInstagram() {
+        return instagram;
+    }
+
+    public String getFacebook() {
+        return facebook;
+    }
+
+    public String getTagline() {
+        return tagline;
+    }
+
+    public String getAbout() {
+        return about;
+    }
+
+    public List<ServiceItem> getServices() {
+        return services;
+    }
+
+    public Map<Weekday, List<TimeRange>> getOpeningHours() {
+        return openingHours;
+    }
+
+    public String getLocale() {
+        return locale;
+    }
+
+    public Theme getTheme() {
+        return theme;
+    }
+
+    public TemplateCode getPreferredTemplate() {
+        return preferredTemplate;
+    }
+
+    public String getPhotoPath() {
+        return photoPath;
+    }
+
+    public String getTimeZone() {
+        return timeZone;
+    }
+
+    public String getNotes() {
+        return notes;
+    }
+
+    public ClientStatus getStatus() {
+        return status;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+}

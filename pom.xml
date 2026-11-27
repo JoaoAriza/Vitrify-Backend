@@ -25,6 +25,10 @@
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <bucket4j.version>8.23.0</bucket4j.version>
+        <libphonenumber.version>9.0.44</libphonenumber.version>
+        <libphonenumber-geocoder.version>3.44</libphonenumber-geocoder.version>
+        <thumbnailator.version>0.4.21</thumbnailator.version>
+        <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
     </properties>
 
     <dependencies>
@@ -55,6 +59,30 @@
             <groupId>com.bucket4j</groupId>
             <artifactId>bucket4j_jdk17-core</artifactId>
             <version>${bucket4j.version}</version>
+        </dependency>
+
+        <!-- Telefone: E.164, tipo (celular/fixo) e fuso pelo prefixo -->
+        <dependency>
+            <groupId>com.googlecode.libphonenumber</groupId>
+            <artifactId>libphonenumber</artifactId>
+            <version>${libphonenumber.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.googlecode.libphonenumber</groupId>
+            <artifactId>geocoder</artifactId>
+            <version>${libphonenumber-geocoder.version}</version>
+        </dependency>
+
+        <!-- Foto: redimensiona respeitando a orientação EXIF; leitor de WebP para o ImageIO -->
+        <dependency>
+            <groupId>net.coobird</groupId>
+            <artifactId>thumbnailator</artifactId>
+            <version>${thumbnailator.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>${twelvemonkeys.version}</version>
         </dependency>
 
         <!-- Banco: JPA + Flyway (no Boot 4 o Flyway precisa do starter próprio) -->
