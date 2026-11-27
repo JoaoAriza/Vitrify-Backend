@@ -3,38 +3,34 @@ package com.joao.vitrify;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.jayway.jsonpath.JsonPath;
+import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 /** Fase 0: o app sobe, o Flyway aplica V1–V3 e o health responde UP. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@IntegrationTest
 class VitrifyApplicationTests {
 
     private static final List<String> SUPPORTED_LOCALES =
             List.of("pt-BR", "pt-PT", "es", "en", "fr", "de", "it");
 
-    @Autowired
-    private MockMvcTester mvc;
+    @LocalServerPort
+    private int port;
 
     @Autowired
     private JdbcTemplate jdbc;
 
     @Test
-    void healthResponde200ComStatusUp() {
-        assertThat(mvc.get().uri("/actuator/health"))
-                .hasStatusOk()
-                .bodyJson()
-                .extractingPath("$.status")
-                .isEqualTo("UP");
+    void healthRespondeUpSemLogin() {
+        HttpResponse<String> response = new ApiClient(port).get("/actuator/health");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat((String) JsonPath.read(response.body(), "$.status")).isEqualTo("UP");
     }
 
     @Test

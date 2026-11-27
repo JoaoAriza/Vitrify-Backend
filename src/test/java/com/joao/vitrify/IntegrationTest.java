@@ -1,0 +1,31 @@
+package com.joao.vitrify;
+
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+
+/**
+ * Teste de integração: app inteiro numa porta aleatória + Postgres do Testcontainers.
+ * Toda classe com esta anotação reaproveita o mesmo contexto (e o mesmo container).
+ *
+ * <p>As credenciais do seed são fixas aqui — os testes nunca dependem do .env real.
+ */
+@Target(ElementType.TYPE)
+@Retention(RetentionPolicy.RUNTIME)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+            "app.admin.email=" + IntegrationTest.ADMIN_EMAIL_AS_TYPED,
+            "app.admin.password=" + IntegrationTest.ADMIN_SEED_PASSWORD,
+        })
+@Import(TestcontainersConfiguration.class)
+public @interface IntegrationTest {
+
+    /** Com maiúsculas de propósito: o seed precisa normalizar. */
+    String ADMIN_EMAIL_AS_TYPED = "Admin@Vitrify.Test";
+    String ADMIN_EMAIL = "admin@vitrify.test";
+    String ADMIN_SEED_PASSWORD = "senha-do-seed";
+}
