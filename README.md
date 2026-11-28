@@ -157,7 +157,8 @@ envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai colada
 | `POST /api/clients/{id}/do-not-contact` | põe o cliente na lista (pedido de parada / LGPD) |
 
 - **Tipos**: `AMOSTRA` (primeiro contato, com a imagem da vitrine), `TEXTO` (conversa depois
-  dele, não conta no limite) e `VIDEO` — recusado com 409 até existir `AMOSTRA_ACEITA` (Fase 6).
+  dele, não conta no limite) e `VIDEO` — só com o cliente em `AMOSTRA_ACEITA` (regra 10; ver
+  "Histórico e resultado").
 - **Trava do primeiro contato** (`FirstContactGuard`), checada com a linha da fila do dia
   travada (`SELECT … FOR UPDATE`), então dois cliques ao mesmo tempo não furam o limite:
   não contatar · telefone sem WhatsApp · telefone/`place_id` que já recebeu amostra em outro
@@ -245,6 +246,31 @@ clico e envio (HANDOFF §4.9).
 - **Retenção**: resultado não importado sai depois de 30 dias (ao subir e a cada 6 h).
 - Os testes usam um Google simulado (WireMock, `src/test/resources/wiremock/`) — nunca a API real.
 
+## Histórico e resultado (resumo)
+
+| Endpoint | O que faz |
+|---|---|
+| `PUT /api/clients/{id}/outcome` | registra um resultado (fica no histórico): `AMOSTRA_ACEITA` · `FECHADO` (`dealValue`, `currency` — vazio = a do país, `chosenTemplate`) · `RECUSOU` (`refusalReason`; `OUTRO` exige `refusalNote`; `addToDoNotContact`); `decidedOn` opcional (não pode ser futuro) |
+| `POST /api/clients/{id}/responded` · `POST /api/clients/{id}/notes` | "o cliente respondeu" (com nota opcional) · nota livre |
+| `GET /api/clients/{id}/timeline` | tudo o que aconteceu, mais recente primeiro, + quando vira "sem resposta" |
+| `GET /api/videos/pending` | painel "Vídeos a enviar": quem aceitou a amostra, com o status do vídeo |
+| `POST /api/clients/{id}/send-video` | `{waUrl, videoUrl}`: registra o envio do vídeo (fora do limite diário) |
+
+- **Funil** (§4.6): `ENVIADO → RESPONDEU → AMOSTRA_ACEITA → VIDEO_ENVIADO → FECHADO`, com
+  `RECUSOU` e `SEM_RESPOSTA` a qualquer momento depois do contato. Resultado só depois do
+  primeiro contato; "sem resposta" não se registra à mão.
+- **"Sem resposta" automático** (`NoResponseJob`, ao subir e de hora em hora): quem espera o
+  cliente (`ENVIADO`, `RESPONDEU`, `VIDEO_ENVIADO`) e passou N dias (Configurações, padrão 7)
+  sem nenhuma atualização — envio, resposta, nota ou resultado — vira `SEM_RESPOSTA`, com um
+  resultado "automático" na timeline. Se o cliente aparecer depois, "respondeu" volta o funil.
+- **Vídeo só depois do aceite** (regra 10): `send-video` exige `AMOSTRA_ACEITA` (ou reenvio em
+  `VIDEO_ENVIADO`), vídeo `PRONTO`, fora do "não contatar" e template de vídeo no idioma do
+  cliente; não conta no limite diário; "desfazer" em 10 s volta para `AMOSTRA_ACEITA`.
+- **Recusas** alimentam o freio de qualidade da Fila do dia; "bloqueou ou denunciou" com
+  `addToDoNotContact` põe o cliente no "não contatar" na hora. Moeda sem país mapeado: BRL.
+- **Timeline**: cadastro (e a busca de origem), vitrines, Fila do dia (pulado/adiado), envios
+  (desfeitos riscados), respostas, notas, resultados e "não contatar".
+
 ## Testes
 
 ```powershell
@@ -268,7 +294,7 @@ Tudo com bind explícito em `127.0.0.1` — nada fica exposto na rede local.
 src/main/java/com/joao/vitrify/   módulos por feature (auth, search, client, showcase,
                                   outreach, outcome, report, settings, shared)
 src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates de mensagem,
-                                  V4 campos de importação dos resultados do Google
+                                  V4 campos de importação dos resultados do Google, V5 client_event
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
@@ -287,7 +313,7 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 | 4 | Contato manual: telefone, idioma, templates, wa.me | ✅ |
 | 4b | Fila do dia com trava de limite | ✅ |
 | 5 | Busca Google Places + trava de cota | ✅ (falta a 1ª busca real, com a chave no `.env`) |
-| 6 | Histórico, resultado e job "sem resposta" | ⏳ |
+| 6 | Histórico, resultado e job "sem resposta" | ✅ |
 | 7 | Relatórios + dashboard + CSV | ⏳ |
 | 8 | Busca com grade (quadtree) | ⏳ |
 | 9 | `vitrify-qa` (REST Assured + Playwright E2E) | ⏳ |
