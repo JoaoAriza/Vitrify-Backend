@@ -4,8 +4,15 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
+import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Pasta dos arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos). Padrão: ../storage,
@@ -13,9 +20,18 @@ import org.springframework.stereotype.Component;
  *
  * <p>No banco ficam caminhos RELATIVOS a esta raiz ("uploads/…jpg"); {@link #resolve}
  * recusa qualquer caminho que escape dela.
+ *
+ * <p>Arquivo e banco andam juntos: {@link #deleteOnRollback} e {@link #deleteAfterCommit}
+ * amarram a limpeza ao resultado da transação — sem isso, um erro no meio deixaria arquivo
+ * órfão no disco ou registro apontando para arquivo apagado.
  */
 @Component
 public class Storage {
+
+    public static final String UPLOADS = "uploads";
+    public static final String SHOWCASES = "showcases";
+
+    private static final Logger log = LoggerFactory.getLogger(Storage.class);
 
     private final Path root;
 
@@ -23,12 +39,11 @@ public class Storage {
         this.root = root.toAbsolutePath().normalize();
         try {
             Files.createDirectories(this.root.resolve(UPLOADS));
+            Files.createDirectories(this.root.resolve(SHOWCASES));
         } catch (IOException e) {
             throw new UncheckedIOException("não foi possível criar a pasta de storage: " + this.root, e);
         }
     }
-
-    public static final String UPLOADS = "uploads";
 
     public Path root() {
         return root;
@@ -44,5 +59,79 @@ public class Storage {
 
     public String relativize(Path absolute) {
         return root.relativize(absolute).toString().replace('\\', '/');
+    }
+
+    /** Grava de forma atômica (arquivo temporário + move): quem lê nunca vê arquivo pela metade. */
+    public void write(String relativePath, byte[] bytes) {
+        Path target = resolve(relativePath);
+        try {
+            Files.createDirectories(target.getParent());
+            Path temp = Files.createTempFile(target.getParent(), ".tmp-", ".part");
+            Files.write(temp, bytes);
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new UncheckedIOException("falha ao gravar " + relativePath, e);
+        }
+    }
+
+    public byte[] read(String relativePath) {
+        try {
+            return Files.readAllBytes(resolve(relativePath));
+        } catch (IOException e) {
+            throw new UncheckedIOException("arquivo não encontrado no storage: " + relativePath, e);
+        }
+    }
+
+    public boolean exists(String relativePath) {
+        return relativePath != null && Files.isRegularFile(resolve(relativePath));
+    }
+
+    /** Apaga arquivo ou pasta inteira, sem lançar erro (só registra no log). */
+    public void deleteQuietly(String relativePath) {
+        if (relativePath == null) {
+            return;
+        }
+        Path path = resolve(relativePath);
+        if (path.equals(root)) {
+            throw new IllegalArgumentException("não apaga a raiz do storage");
+        }
+        try (Stream<Path> walk = Files.exists(path) ? Files.walk(path) : Stream.empty()) {
+            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(p);
+            }
+        } catch (IOException | RuntimeException e) {
+            log.warn("Não foi possível apagar {}: {}", relativePath, e.getMessage());
+        }
+    }
+
+    /** Apaga depois do commit (ou já, se não houver transação). */
+    public void deleteAfterCommit(String relativePath) {
+        if (relativePath == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    deleteQuietly(relativePath);
+                }
+            });
+        } else {
+            deleteQuietly(relativePath);
+        }
+    }
+
+    /** Apaga se a transação atual desfizer (o que foi gravado nela não pode ficar órfão). */
+    public void deleteOnRollback(String relativePath) {
+        if (relativePath != null && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != STATUS_COMMITTED) {
+                        deleteQuietly(relativePath);
+                    }
+                }
+            });
+        }
     }
 }
