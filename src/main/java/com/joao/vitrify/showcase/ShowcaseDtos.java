@@ -4,17 +4,18 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-final class ShowcaseDtos {
+public final class ShowcaseDtos {
 
     private ShowcaseDtos() {
     }
 
     /**
-     * @param previewUrl  HTML completo (só neste PC, logado)
-     * @param pngReady    PNGs já gerados; se false, o primeiro pedido gera
-     * @param videoStatus nulo nos modelos sem vídeo (só o preferido tem)
+     * @param previewUrl   HTML completo (só neste PC, logado)
+     * @param pngReady     PNGs já gerados; se false, o primeiro pedido gera
+     * @param videoStatus  nulo nos modelos sem vídeo (só o preferido tem)
+     * @param videoUrl     envio.mp4 (o que vai para o cliente, só depois do aceite) — quando PRONTO
      */
-    record ShowcaseResponse(
+    public record ShowcaseResponse(
             UUID id,
             UUID clientId,
             TemplateCode templateCode,
@@ -27,6 +28,12 @@ final class ShowcaseDtos {
             boolean pngReady,
             boolean zipReady,
             VideoStatus videoStatus,
+            int videoAttempts,
+            String videoError,
+            Integer videoDurationMs,
+            String videoUrl,
+            String videoMasterUrl,
+            String videoPosterUrl,
             Instant createdAt) {
     }
 
@@ -35,6 +42,6 @@ final class ShowcaseDtos {
      * não instalado) — {@code problems} diz o que faltou, e o PNG é gerado de novo quando
      * for pedido.
      */
-    record GenerationResponse(int version, List<ShowcaseResponse> showcases, List<String> problems) {
+    public record GenerationResponse(int version, List<ShowcaseResponse> showcases, List<String> problems) {
     }
 }

@@ -1,11 +1,9 @@
 package com.joao.vitrify.showcase;
 
 import com.joao.vitrify.shared.error.ApiException;
-import com.joao.vitrify.shared.storage.Storage;
 import com.joao.vitrify.showcase.ShowcaseDtos.GenerationResponse;
 import com.joao.vitrify.showcase.ShowcaseDtos.ShowcaseResponse;
 import com.joao.vitrify.showcase.ShowcaseScreenshotter.Device;
-import com.joao.vitrify.showcase.publish.PublishTarget;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -27,15 +25,12 @@ class ShowcaseController {
 
     private final ShowcaseService showcases;
     private final ShowcaseArtifacts artifacts;
-    private final PublishTarget publishTarget;
-    private final Storage storage;
+    private final ShowcaseMapper mapper;
 
-    ShowcaseController(ShowcaseService showcases, ShowcaseArtifacts artifacts, PublishTarget publishTarget,
-                       Storage storage) {
+    ShowcaseController(ShowcaseService showcases, ShowcaseArtifacts artifacts, ShowcaseMapper mapper) {
         this.showcases = showcases;
         this.artifacts = artifacts;
-        this.publishTarget = publishTarget;
-        this.storage = storage;
+        this.mapper = mapper;
     }
 
     /** Gera os 3 modelos numa versão nova; depois do commit, os PNGs e os ZIPs. */
@@ -59,7 +54,7 @@ class ShowcaseController {
             }
         }
 
-        List<ShowcaseResponse> body = created.stream().map(s -> toResponse(showcases.get(s.getId()))).toList();
+        List<ShowcaseResponse> body = created.stream().map(s -> mapper.toResponse(showcases.get(s.getId()))).toList();
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new GenerationResponse(created.getFirst().getVersion(), body, problems));
     }
@@ -70,7 +65,7 @@ class ShowcaseController {
         return showcases.listByClient(clientId).stream()
                 .sorted(Comparator.comparingInt(Showcase::getVersion).reversed()
                         .thenComparing(Showcase::getTemplateCode))
-                .map(this::toResponse)
+                .map(mapper::toResponse)
                 .toList();
     }
 
@@ -98,21 +93,4 @@ class ShowcaseController {
                 .body(zip);
     }
 
-    private ShowcaseResponse toResponse(Showcase s) {
-        String base = "/api/showcases/" + s.getId();
-        return new ShowcaseResponse(
-                s.getId(),
-                s.getClientId(),
-                s.getTemplateCode(),
-                s.getVersion(),
-                s.getSlug(),
-                publishTarget.urlOf(s),
-                base + "/png?device=desktop",
-                base + "/png?device=mobile",
-                base + "/zip",
-                storage.exists(s.getPngDesktopPath()) && storage.exists(s.getPngMobilePath()),
-                storage.exists(s.getZipPath()),
-                s.getVideoStatus(),
-                s.getCreatedAt());
-    }
 }
