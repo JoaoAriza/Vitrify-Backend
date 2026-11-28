@@ -24,6 +24,14 @@ Copy-Item .env.example .env              # preencha; o .env nunca vai para o git
 git config core.hooksPath .githooks      # pre-commit: gitleaks + bloqueio de .env/storage
 ```
 
+Chromium headless para os PNGs das vitrines (uma vez por máquina, ~100 MB, vai para
+`%LOCALAPPDATA%\ms-playwright`). O app nunca baixa navegador sozinho: sem isto, as vitrines
+são geradas, mas os PNGs não, e a resposta diz o comando.
+
+```powershell
+mvn exec:java -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args="install --only-shell chromium"
+```
+
 ## Rodando
 
 ```powershell
@@ -67,6 +75,29 @@ normalizados. A foto tem formato conferido pelos magic bytes, dimensões checada
 decodificar (máx. 40 MP), orientação EXIF aplicada, redução para 1920 px e re-encode em JPEG sem
 metadados; o arquivo vai para `../storage/uploads/{uuid}.jpg` (variável `STORAGE_DIR`).
 
+## Vitrines (resumo)
+
+| Endpoint | O que faz |
+|---|---|
+| `POST /api/clients/{id}/showcases` | gera os 3 modelos (clássico, moderno, minimal) numa versão nova + PNGs + ZIPs |
+| `GET /api/clients/{id}/showcases` | todas as versões, da mais nova para a mais antiga |
+| `GET /preview/{slug}` | HTML autocontido (CSS, fontes e foto em data URI), CSP sem scripts |
+| `GET /api/showcases/{id}/png?device=desktop\|mobile` | PNG 1440 px ou 390 px (2x) — o que vai no WhatsApp |
+| `GET /api/showcases/{id}/zip` | site estático publicável: `index.html` + `assets/` |
+
+- **Render**: Thymeleaf standalone (`templates/showcase/`), só `th:text`/`th:href` com dado do
+  cliente; o HTML não tem script e a CSP proíbe todos.
+- **Idioma**: rótulos em `showcase/i18n/labels_{locale}.properties` (7 idiomas); dias da semana
+  pelo Java no idioma do cliente.
+- **Fontes**: woff2 latinos dos pacotes Fontsource (OFL), em `showcase/fonts/` com a licença de
+  cada família — nada de Google Fonts remoto.
+- **Sem foto**: gradiente das cores do tema + ícone próprio da categoria (desenhos do projeto).
+- **Cores**: secundária/destaque opcionais são derivadas; toda cor de texto é escolhida pelo
+  contraste (WCAG).
+- **Versões**: regerar cria a versão seguinte; cada versão guarda o snapshot dos dados e uma
+  cópia da foto em `../storage/showcases/{cliente}/v{n}/`, junto com PNGs e ZIPs.
+- **Vídeo** (fase 3b): a vitrine do modelo preferido nasce com `videoStatus = PENDENTE`.
+
 ## Testes
 
 ```powershell
@@ -101,7 +132,7 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 | 0 | Setup: docker-compose, Boot 4 + Flyway, frontend com proxy | ✅ |
 | 1 | Auth (sessão + CSRF, BCrypt, rate limit no login) | ✅ |
 | 2 | Cadastro manual + foto + tema | ✅ |
-| 3 | Vitrines (3 modelos, preview, PNG, ZIP) | ⏳ |
+| 3 | Vitrines (3 modelos, preview, PNG, ZIP) | ✅ |
 | 3b | Vídeo da vitrine (Playwright + FFmpeg) | ⏳ |
 | 4 | Contato manual: telefone, idioma, templates, wa.me | ⏳ |
 | 4b | Fila do dia com trava de limite | ⏳ |
