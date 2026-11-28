@@ -1,0 +1,176 @@
+package com.joao.vitrify.showcase.render;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.joao.vitrify.client.ServiceItem;
+import com.joao.vitrify.client.TimeRange;
+import com.joao.vitrify.client.Weekday;
+import com.joao.vitrify.client.theme.FontPair;
+import com.joao.vitrify.client.theme.Theme;
+import com.joao.vitrify.client.theme.ThemeMode;
+import com.joao.vitrify.showcase.TemplateCode;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+
+/** Render dos 3 modelos sem subir o Spring (HANDOFF §4.4 e regra 6). */
+class ShowcaseRendererTest {
+
+    static final String XSS = "<script>alert('x')</script>\"><img src=x onerror=alert(1)>";
+
+    private final ShowcaseRenderer renderer = new ShowcaseRenderer(new ShowcaseFonts());
+
+    static ShowcaseData data(boolean photo, String locale, String name) {
+        Map<Weekday, List<TimeRange>> hours = new EnumMap<>(Weekday.class);
+        for (Weekday day : List.of(Weekday.MON, Weekday.TUE, Weekday.WED, Weekday.THU, Weekday.FRI)) {
+            hours.put(day, List.of(new TimeRange("09:00", "12:00"), new TimeRange("14:00", "19:00")));
+        }
+        hours.put(Weekday.SAT, List.of(new TimeRange("08:00", "13:00")));
+        hours.put(Weekday.SUN, List.of());
+        return new ShowcaseData(name, "Barbearia", "Maringá", "PR", "BR", "Av. Brasil, 1234 — Zona 7",
+                "+5544999998888", "+55 44 99999-8888", true, "contato@navalha.com.br",
+                "https://navalha.com.br", "https://www.instagram.com/barbearia.navalha", null,
+                "Corte e barba desde 2010",
+                "Atendimento sem pressa, com hora marcada.\n\nCafé e cerveja gelada enquanto você espera.",
+                List.of(new ServiceItem("Corte", "Tesoura ou máquina", "R$ 45"),
+                        new ServiceItem("Barba", null, "R$ 35"),
+                        new ServiceItem("Corte + barba", "O combo da casa", "R$ 70")),
+                hours, locale, new Theme("#1f2937", "#111827", "#d4a017", ThemeMode.LIGHT, FontPair.FORTE),
+                photo, photo ? 1200 : 0, photo ? 800 : 0, 2026);
+    }
+
+    static byte[] photo() throws IOException {
+        BufferedImage image = new BufferedImage(1200, 800, BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        g.setPaint(new java.awt.GradientPaint(0, 0, new Color(60, 40, 30), 1200, 800, new Color(200, 160, 90)));
+        g.fillRect(0, 0, 1200, 800);
+        g.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(image, "jpeg", out);
+        return out.toByteArray();
+    }
+
+    @ParameterizedTest
+    @EnumSource(TemplateCode.class)
+    void rendeComESemFotoEGravaParaInspecao(TemplateCode template) throws IOException {
+        for (boolean withPhoto : new boolean[] {true, false}) {
+            String html = renderer.render(template, data(withPhoto, "pt-BR", "Barbearia Navalha"),
+                    RenderMode.INLINE, withPhoto ? photo() : null);
+
+            assertThat(html).startsWith("<!DOCTYPE html>").contains("<html lang=\"pt-BR\">");
+            assertThat(html).contains("Barbearia Navalha", "Corte + barba", "R$ 70", "Segunda-feira", "Fechado");
+            assertThat(html).contains("https://wa.me/5544999998888?text=Ol%C3%A1%21%20Vi%20o%20site");
+            assertThat(html).doesNotContainPattern("\\sth:[a-z-]+=");
+            if (withPhoto) {
+                assertThat(html).contains("data:image/jpeg;base64,");
+            } else {
+                assertThat(html).doesNotContain("data:image/jpeg").contains("<svg");
+            }
+            Path out = Path.of("target", "showcase-preview", template.code() + (withPhoto ? "-foto" : "-sem-foto") + ".html");
+            Files.createDirectories(out.getParent());
+            Files.writeString(out, html, StandardCharsets.UTF_8);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(TemplateCode.class)
+    void dadoDoClienteSaiEscapadoENaoHaNenhumScript(TemplateCode template) {
+        ShowcaseData base = data(false, "pt-BR", XSS);
+        ShowcaseData hostile = new ShowcaseData(XSS, XSS, XSS, XSS, "BR", XSS, base.phoneE164(), XSS, true,
+                null, null, null, null, XSS, XSS, List.of(new ServiceItem(XSS, XSS, XSS)), base.openingHours(),
+                "pt-BR", base.theme(), false, 0, 0, 2026);
+
+        String html = renderer.render(template, hostile, RenderMode.INLINE, null);
+
+        assertThat(html).doesNotContainIgnoringCase("<script").doesNotContain("<img src=x");
+        // O payload aparece, mas só como texto: os sinais viram entidades.
+        assertThat(html).contains("&lt;script&gt;", "&lt;img src=x onerror=alert(1)&gt;");
+        // As aspas do payload não fecham o atributo (title/description/alt): viram &quot;.
+        assertThat(html).doesNotContain("\"><img").contains("&quot;&gt;&lt;img");
+    }
+
+    @ParameterizedTest
+    @EnumSource(TemplateCode.class)
+    void inlineNaoBuscaNadaNaRedeNemNoGoogleFonts(TemplateCode template) throws IOException {
+        String html = renderer.render(template, data(true, "pt-BR", "Navalha"), RenderMode.INLINE, photo());
+
+        assertThat(html).doesNotContain("fonts.googleapis", "fonts.gstatic", "<link");
+        // Todo src= é data URI; http(s) só aparece em links (href) para fora.
+        var src = Pattern.compile("\\ssrc=\"([^\"]*)\"").matcher(html);
+        while (src.find()) {
+            assertThat(src.group(1)).startsWith("data:");
+        }
+        assertThat(html).contains("@font-face{font-family:'Montserrat'", "data:font/woff2;base64,");
+        assertThat(html).contains("Content-Security-Policy", "default-src 'none'");
+    }
+
+    @Test
+    void exportUsaAssetsRelativos() throws IOException {
+        String html = renderer.render(TemplateCode.CLASSICO, data(true, "pt-BR", "Navalha"), RenderMode.EXPORT, null);
+
+        assertThat(html).contains("href=\"assets/style.css\"", "src=\"assets/photo.jpg\"");
+        assertThat(html).doesNotContain("data:font/woff2", "data:image/jpeg");
+        assertThat(renderer.exportStylesheet(TemplateCode.CLASSICO, data(true, "pt-BR", "Navalha")))
+                .contains("src:url(fonts/montserrat-latin-700-normal.woff2)", "src:url(fonts/open-sans-latin-400-normal.woff2)")
+                .contains(".hero");
+    }
+
+    @ParameterizedTest(name = "{0} → {1} / {2} / {3}")
+    @CsvSource({
+        "pt-BR, Serviços, Segunda-feira, Chamar no WhatsApp",
+        "pt-PT, Serviços, Segunda-feira, Falar no WhatsApp",
+        "es,    Servicios, Lunes, Escríbenos por WhatsApp",
+        "en,    Services, Monday, Chat on WhatsApp",
+        "fr,    Services, Lundi, Écrire sur WhatsApp",
+        "de,    Leistungen, Montag, Per WhatsApp schreiben",
+        "it,    Servizi, Lunedì, Scrivici su WhatsApp",
+    })
+    void rotulosEDiasNoIdiomaDoCliente(String locale, String services, String monday, String cta) {
+        String html = renderer.render(TemplateCode.CLASSICO, data(false, locale, "Navalha"), RenderMode.INLINE, null);
+
+        assertThat(html).contains("<html lang=\"" + locale + "\">", ">" + services + "<", monday, cta);
+    }
+
+    @Test
+    void semWhatsappOBotaoViraLigarSemAbaNova() {
+        ShowcaseData d = data(false, "pt-BR", "Navalha");
+        ShowcaseData fixo = new ShowcaseData(d.businessName(), d.category(), d.city(), d.region(), d.countryCode(),
+                d.address(), "+554432221234", "+55 44 3222-1234", false, null, null, null, null, null, null,
+                List.of(), null, "pt-BR", d.theme(), false, 0, 0, 2026);
+
+        String html = renderer.render(TemplateCode.MINIMAL, fixo, RenderMode.INLINE, null);
+
+        assertThat(html).doesNotContain("wa.me", "class=\"wa-float\"").contains("href=\"tel:+554432221234\"", "Ligar agora");
+        assertThat(html).doesNotContain("target=\"_blank\" href=\"tel:").doesNotContain("href=\"tel:+554432221234\" target");
+    }
+
+    @Test
+    void corClaraNaoViraTituloIlegivelNemTextoBrancoSobreAmarelo() {
+        String vars = ShowcaseRenderer.cssVariables(new Theme("#ffeb3b", null, null, ThemeMode.LIGHT, FontPair.MODERNA));
+
+        assertThat(vars).contains("--on-primary:#111111").contains("--heading:#16181d");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Barbearia, tesoura", "Salão de beleza, tesoura", "Padaria, padaria", "Pet shop, pata",
+        "Lava-rápido, carro", "Estética automotiva, carro", "Lavanderia, loja", "Acomodação, loja",
+        "Clínica veterinária, pata", "Oficina mecânica, chave", "Qualquer coisa, loja",
+    })
+    void iconeDaCategoria(String category, String icon) {
+        assertThat(CategoryIcon.forCategory(category).fragment()).isEqualTo(icon);
+    }
+}
