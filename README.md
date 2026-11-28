@@ -39,6 +39,11 @@ PATH do usuário — abra um terminal novo depois; `FFMPEG_PATH=ffmpeg` no `.env
 winget install Gyan.FFmpeg
 ```
 
+Chave do Google (fase 5, HANDOFF §11): projeto no Google Cloud com faturamento, **Places API
+(New)** habilitada, chave restrita **por API** (sem restrição por IP) em `GOOGLE_MAPS_API_KEY`
+no `.env`, e um alerta de orçamento (ex.: US$ 1). Sem a chave, o resto do app funciona e a
+tela de busca avisa o que falta.
+
 ## Rodando
 
 ```powershell
@@ -204,11 +209,49 @@ clico e envio (HANDOFF §4.9).
   libera o próximo mesmo sem a tela aberta. Com o PC dormindo nada se perde — a próxima chamada
   faz o mesmo, liberando um por vez (nunca vários de uma vez).
 
+## Busca no Google Places (resumo)
+
+| Endpoint | O que faz |
+|---|---|
+| `POST /api/searches` | `{countryCode, region?, city, district?, categoryLabel, placesType?, filters}` → cria `RUNNING` (409 sem chave ou sem cota) e executa em segundo plano |
+| `GET /api/searches` · `GET /api/searches/{id}` | últimas 50 buscas · uma busca (a tela faz polling a cada 2 s) |
+| `GET /api/searches/{id}/results?semSite=&comTelefone=&notaMin=&minAvaliacoes=&descartados=` | resultados com badge do site, tipo do telefone, score e o que já se sabia do negócio |
+| `POST /api/searches/{id}/results/{resultId}/import` · `POST /api/searches/{id}/results/import` | importar um (vira cliente `MAPS` pré-preenchido) · em lote `{resultIds}` (cada um na sua transação; os recusados voltam com o motivo) |
+| `POST /api/search-results/{id}/discard` | descartar (`{"discarded": false}` restaura) |
+| `GET /api/place-types` · `GET /api/usage/maps` | lista curada de tipos · uso do mês × cota grátis × limite local, custo estimado |
+| `PUT /api/settings/maps` | limite local de requisições por mês (0 até o teto do `.env`) |
+
+- **Chamada**: Text Search (New), `POST /v1/places:searchText` com o field mask fixo do HANDOFF
+  (SKU Text Search Enterprise; nada de `reviews` nem `photos`), `includedType` +
+  `strictTypeFiltering` quando o tipo é da lista curada (23 tipos, conferidos na Table A do
+  Places em 28/11/2026), `languageCode` = idioma do país, `regionCode`, `pageSize: 20`, até 3
+  páginas por `pageToken` (60 resultados). Retry com backoff em 429/5xx (até 3); `pageToken`
+  recusado → espera 2 s e tenta 1 vez. Timeout de 10 s para conectar e 30 s para responder.
+- **Trava de cota** (`MapsQuota`): antes de **cada** chamada (retries incluídos), conta o mês e
+  reserva a chamada em `api_usage_log` sob um lock do Postgres; no limite, não chama e a busca
+  para com o motivo ("Parou na página 2 de 3: …"). Limite = o de Configurações, nunca acima de
+  `MAPS_MONTHLY_LIMIT_ENTERPRISE` (padrão 900; o Google dá 1.000 grátis). O mês é contado no
+  horário do Pacífico (o do Google) — o lado seguro.
+- **Resultados**: só `OPERATIONAL`; o mesmo lugar em duas páginas entra uma vez. Site
+  classificado em `NONE`/`SOCIAL`/`SITE` (Instagram, Facebook, Linktree, wa.me… contam como rede
+  social). Score: sem site +40, só rede social +30, celular +20, 20+ avaliações +10.
+- **Importar** não chama o Google de novo: nome, endereço, cidade/UF (dos componentes do
+  endereço), telefone, site/Instagram/Facebook e horário de funcionamento vêm do resultado; o
+  tema começa neutro. Mesmo `place_id` já cadastrado → liga ao cadastro existente. Sem telefone
+  ou na lista "não contatar" → recusado com o motivo.
+- **`known_place`** (só `place_id` + status, para sempre): VISTO → DESCARTADO → IMPORTADO →
+  CONTATADO (o primeiro contato da fila marca; o "desfazer" volta para IMPORTADO). A tela de
+  resultados mostra "Já contatado em 12/11", "Já importado", "Visto em…".
+- **Retenção**: resultado não importado sai depois de 30 dias (ao subir e a cada 6 h).
+- Os testes usam um Google simulado (WireMock, `src/test/resources/wiremock/`) — nunca a API real.
+
 ## Testes
 
 ```powershell
 mvn test    # sobe um Postgres descartável via Testcontainers (Docker precisa estar ligado)
 ```
+
+O Google Places é simulado com WireMock (respostas em `src/test/resources/wiremock/`).
 
 ## Portas
 
@@ -224,7 +267,8 @@ Tudo com bind explícito em `127.0.0.1` — nada fica exposto na rede local.
 ```
 src/main/java/com/joao/vitrify/   módulos por feature (auth, search, client, showcase,
                                   outreach, outcome, report, settings, shared)
-src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates de mensagem
+src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates de mensagem,
+                                  V4 campos de importação dos resultados do Google
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
@@ -242,7 +286,7 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 | 3b | Vídeo da vitrine (Playwright + FFmpeg) | ✅ |
 | 4 | Contato manual: telefone, idioma, templates, wa.me | ✅ |
 | 4b | Fila do dia com trava de limite | ✅ |
-| 5 | Busca Google Places + trava de cota | ⏳ |
+| 5 | Busca Google Places + trava de cota | ✅ (falta a 1ª busca real, com a chave no `.env`) |
 | 6 | Histórico, resultado e job "sem resposta" | ⏳ |
 | 7 | Relatórios + dashboard + CSV | ⏳ |
 | 8 | Busca com grade (quadtree) | ⏳ |
