@@ -86,6 +86,9 @@ class SecurityConfig {
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 .securityContext(context -> context.securityContextRepository(securityContextRepository))
+                // O dashboard mostra /preview/{slug} em iframe (mesma origem pelo proxy do Vite).
+                // DENY, o padrão, quebraria isso; qualquer outra origem continua barrada.
+                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 // API pura: nada de guardar a requisição para redirecionar depois do login.
                 .requestCache(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

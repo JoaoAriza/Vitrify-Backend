@@ -1,0 +1,180 @@
+package com.joao.vitrify.showcase;
+
+import com.joao.vitrify.showcase.render.ShowcaseData;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+/**
+ * Uma vitrine = um modelo numa versão. "Gerar vitrines" cria as 3 de uma vez com a mesma
+ * versão; regerar cria a versão seguinte e nunca altera as anteriores (o envio registra
+ * qual versão foi mandada).
+ */
+@Entity
+@Table(name = "showcase")
+public class Showcase {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(name = "client_id", nullable = false, updatable = false)
+    private UUID clientId;
+
+    @Column(name = "template_code", nullable = false, updatable = false)
+    private TemplateCode templateCode;
+
+    @Column(nullable = false, updatable = false)
+    private int version;
+
+    @Column(nullable = false, unique = true, updatable = false)
+    private String slug;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "data_snapshot", nullable = false, updatable = false)
+    private ShowcaseData dataSnapshot;
+
+    /** HTML no modo INLINE (autocontido): preview, PNG e vídeo leem daqui. */
+    @Column(nullable = false, updatable = false)
+    private String html;
+
+    @Column(name = "png_desktop_path")
+    private String pngDesktopPath;
+
+    @Column(name = "png_mobile_path")
+    private String pngMobilePath;
+
+    @Column(name = "zip_path")
+    private String zipPath;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "video_status")
+    private VideoStatus videoStatus;
+
+    @Column(name = "video_attempts", nullable = false)
+    private int videoAttempts;
+
+    @Column(name = "video_error")
+    private String videoError;
+
+    @Column(name = "video_master_path")
+    private String videoMasterPath;
+
+    @Column(name = "video_send_path")
+    private String videoSendPath;
+
+    @Column(name = "video_poster_path")
+    private String videoPosterPath;
+
+    @Column(name = "video_duration_ms")
+    private Integer videoDurationMs;
+
+    protected Showcase() {
+        // JPA
+    }
+
+    public Showcase(UUID clientId, TemplateCode templateCode, int version, String slug, ShowcaseData dataSnapshot,
+                    String html, boolean withVideo) {
+        this.clientId = clientId;
+        this.templateCode = templateCode;
+        this.version = version;
+        this.slug = slug;
+        this.dataSnapshot = dataSnapshot;
+        this.html = html;
+        this.videoStatus = withVideo ? VideoStatus.PENDENTE : null;
+        this.createdAt = Instant.now();
+    }
+
+    public void setPngPaths(String desktop, String mobile) {
+        this.pngDesktopPath = desktop;
+        this.pngMobilePath = mobile;
+    }
+
+    public void setZipPath(String zipPath) {
+        this.zipPath = zipPath;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getClientId() {
+        return clientId;
+    }
+
+    public TemplateCode getTemplateCode() {
+        return templateCode;
+    }
+
+    public int getVersion() {
+        return version;
+    }
+
+    public String getSlug() {
+        return slug;
+    }
+
+    public ShowcaseData getDataSnapshot() {
+        return dataSnapshot;
+    }
+
+    public String getHtml() {
+        return html;
+    }
+
+    public String getPngDesktopPath() {
+        return pngDesktopPath;
+    }
+
+    public String getPngMobilePath() {
+        return pngMobilePath;
+    }
+
+    public String getZipPath() {
+        return zipPath;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public VideoStatus getVideoStatus() {
+        return videoStatus;
+    }
+
+    public int getVideoAttempts() {
+        return videoAttempts;
+    }
+
+    public String getVideoError() {
+        return videoError;
+    }
+
+    public String getVideoMasterPath() {
+        return videoMasterPath;
+    }
+
+    public String getVideoSendPath() {
+        return videoSendPath;
+    }
+
+    public String getVideoPosterPath() {
+        return videoPosterPath;
+    }
+
+    public Integer getVideoDurationMs() {
+        return videoDurationMs;
+    }
+}

@@ -12,6 +12,7 @@ import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
 import com.joao.vitrify.shared.i18n.CountryInfo;
 import com.joao.vitrify.shared.i18n.SupportedLocales;
+import com.joao.vitrify.shared.storage.Storage;
 import com.joao.vitrify.shared.web.Urls;
 import java.time.DateTimeException;
 import java.time.ZoneId;
@@ -37,12 +38,15 @@ public class ClientService {
     private final PhoneNumbers phones;
     private final CountryCatalog countries;
     private final PhotoFiles photoFiles;
+    private final Storage storage;
 
-    ClientService(ClientRepository clients, PhoneNumbers phones, CountryCatalog countries, PhotoFiles photoFiles) {
+    ClientService(ClientRepository clients, PhoneNumbers phones, CountryCatalog countries, PhotoFiles photoFiles,
+                  Storage storage) {
         this.clients = clients;
         this.phones = phones;
         this.countries = countries;
         this.photoFiles = photoFiles;
+        this.storage = storage;
     }
 
     @Transactional(readOnly = true)
@@ -75,8 +79,10 @@ public class ClientService {
     public void delete(UUID id) {
         Client client = find(id);
         clients.delete(client);
-        // Só some do disco se o delete do banco for confirmado.
+        // Só some do disco se o delete do banco for confirmado. As vitrines (cascade no banco)
+        // levam junto a pasta com PNGs, ZIPs e a cópia da foto de cada versão.
         photoFiles.deleteAfterCommit(client.getPhotoPath());
+        storage.deleteAfterCommit(Storage.SHOWCASES + "/" + client.getId());
     }
 
     Client find(UUID id) {

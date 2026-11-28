@@ -144,6 +144,13 @@ public class Client {
         this.notes = f.notes();
     }
 
+    /** Funil (§4.6): a primeira vitrine tira o cliente de NOVO. Regerar não mexe no status. */
+    public void markShowcaseGenerated() {
+        if (status == ClientStatus.NOVO) {
+            status = ClientStatus.VITRINE_GERADA;
+        }
+    }
+
     /** @return o caminho anterior (para apagar o arquivo depois do commit), ou null */
     public String replacePhoto(String newPhotoPath) {
         String previous = this.photoPath;

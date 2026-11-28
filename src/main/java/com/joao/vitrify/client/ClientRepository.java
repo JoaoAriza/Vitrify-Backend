@@ -1,12 +1,25 @@
 package com.joao.vitrify.client;
 
+import jakarta.persistence.LockModeType;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ClientRepository extends JpaRepository<Client, UUID>, JpaSpecificationExecutor<Client> {
+
+    /**
+     * SELECT … FOR UPDATE: duas gerações de vitrine ao mesmo tempo (dois cliques, duas abas)
+     * calculariam a mesma versão; com a linha travada, a segunda espera a primeira.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Client c where c.id = :id")
+    Optional<Client> findByIdForUpdate(@Param("id") UUID id);
 
     /** Busca livre por nome, cidade ou telefone (dígitos). */
     static Specification<Client> matching(String query) {
