@@ -25,8 +25,10 @@ import org.springframework.context.annotation.Import;
             // Sem fila de vídeo em segundo plano: cada gerar vitrine dispararia minutos de
             // Chromium + FFmpeg. O teste de vídeo chama a geração direto.
             "app.video.worker-enabled=false",
+            // Sem agendador da Fila do dia: o relógio é parado e cada chamada à API faz a manutenção.
+            "app.queue.scheduler-enabled=false",
         })
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
 public @interface IntegrationTest {
 
     /** Com maiúsculas de propósito: o seed precisa normalizar. */

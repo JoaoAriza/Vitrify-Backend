@@ -25,10 +25,22 @@ public abstract class LoggedInIntegrationTest {
     @Autowired
     private LoginRateLimiter rateLimiter;
 
+    @Autowired
+    protected TestClock clock;
+
     protected ApiClient api;
 
     @BeforeEach
     void loginAsAdmin() {
+        // Relógio real e Fila do dia zerada com as configurações padrão da V1: um teste que
+        // parou o tempo ou mexeu nas janelas não vaza para o próximo.
+        clock.reset();
+        jdbc.update("delete from daily_queue");
+        jdbc.update("delete from outcome");
+        jdbc.update("""
+                update app_settings set daily_send_cap = default, min_send_interval_s = default,
+                       client_window = default, owner_availability = default, queue_generation_time = default,
+                       diversity_max_pct = default, brake_refusal_pct = default, brake_block_count = default""");
         // O contexto é compartilhado com os testes de auth, que trocam a senha e gastam o rate limit.
         jdbc.update("update app_user set password_hash = ?, password_changed_at = null",
                 passwordEncoder.encode(IntegrationTest.ADMIN_SEED_PASSWORD));

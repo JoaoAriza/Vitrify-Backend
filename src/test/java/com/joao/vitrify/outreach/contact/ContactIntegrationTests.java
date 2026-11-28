@@ -9,6 +9,8 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -21,9 +23,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Fase 4 (HANDOFF §10): "link abre WhatsApp com texto correto em pt-BR, es e en; envio
- * registrado" — mais a trava do primeiro contato (§4.9) que a Fila do dia vai reaproveitar.
+ * registrado" — mais a trava do primeiro contato (§4.9). Desde a 4b o primeiro contato só sai
+ * pela Fila do dia: "Enviar agora" = fixar o cliente na fila de hoje + abrir o item.
  */
 class ContactIntegrationTests extends LoggedInIntegrationTest {
+
+    /** Quarta-feira, 10:00 em São Paulo: dentro da janela padrão de um cliente no Brasil. */
+    static final Instant WEDNESDAY_10H_BRT = Instant.parse("2026-12-02T13:00:00Z");
 
     @Autowired
     private ShowcaseService showcases;
@@ -32,9 +38,8 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
     void reset() {
         jdbc.update("delete from client");
         jdbc.update("delete from do_not_contact");
-        jdbc.update("""
-                update app_settings set sender_name = 'João', sender_company = null,
-                       daily_send_cap = 20, min_send_interval_s = 180""");
+        jdbc.update("update app_settings set sender_name = 'João', sender_company = null");
+        clock.set(WEDNESDAY_10H_BRT);
     }
 
     /** Cliente com vitrine gerada (só HTML: o PNG é gerado quando pedido). */
@@ -49,8 +54,14 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         return id;
     }
 
+    /** "Enviar agora" da tela do cliente: fixa na fila de hoje e abre o item. */
     private HttpResponse<String> sendFirst(String clientId) {
-        return api.post("/api/clients/" + clientId + "/contacts", "{\"kind\":\"AMOSTRA\"}");
+        HttpResponse<String> pinned = api.post("/api/queue/pin/" + clientId, "");
+        if (pinned.statusCode() != 200) {
+            return pinned;
+        }
+        String itemId = JsonPath.read(pinned.body(), "$.id");
+        return api.post("/api/queue/items/" + itemId + "/open", "");
     }
 
     private static String decodedText(String url) {
@@ -70,34 +81,41 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
 
         HttpResponse<String> response = sendFirst(id);
 
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
-        String url = JsonPath.read(response.body(), "$.url");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        String url = JsonPath.read(response.body(), "$.waUrl");
         assertThat(url).startsWith("https://wa.me/5544999998888?text=Ol%C3%A1%21%20Tudo%20bem%3F%20");
         String text = decodedText(url);
         assertThat(text).startsWith("Olá! Tudo bem? Meu nome é João e desenvolvo sites para negócios locais.")
                 .contains("Vi o perfil de Padaria da Vila no Google Maps")
                 .isEqualTo(JsonPath.read(response.body(), "$.message"));
         assertThat((String) JsonPath.read(response.body(), "$.locale")).isEqualTo("pt-BR");
-        assertThat((String) JsonPath.read(response.body(), "$.showcase.pngUrl")).endsWith("/png?device=mobile");
+        assertThat((String) JsonPath.read(response.body(), "$.pngUrl")).endsWith("/png?device=mobile");
 
-        var row = jdbc.queryForMap("select kind, phone_e164, locale, message_rendered, showcase_id, template_id, undone "
-                + "from contact_attempt where client_id = ?::uuid", id);
+        var row = jdbc.queryForMap("select kind, phone_e164, locale, message_rendered, showcase_id, template_id, "
+                + "queue_item_id, undone from contact_attempt where client_id = ?::uuid", id);
         assertThat(row).containsEntry("kind", "AMOSTRA").containsEntry("phone_e164", "+5544999998888")
                 .containsEntry("locale", "pt-BR").containsEntry("message_rendered", text).containsEntry("undone", false);
         assertThat(row.get("showcase_id")).isNotNull();
         assertThat(row.get("template_id")).isNotNull();
+        assertThat(row.get("queue_item_id")).isNotNull();
         assertThat((String) JsonPath.read(api.get("/api/clients/" + id).body(), "$.status")).isEqualTo("ENVIADO");
     }
 
     @Test
     void espanholEInglesSaemNoIdiomaDoPais() {
+        // 12:30 em São Paulo = 09:30 na Cidade do México e 10:30 em Nova York: as três janelas abertas.
+        clock.set(Instant.parse("2026-12-02T15:30:00Z"));
         noInterval();
         String mx = client("Panadería Sol", "MX", "55 1234 5678", "Ciudad de México");
         String us = client("Joe's Diner", "US", "(212) 736-5000", "New York");
 
-        String es = decodedText(JsonPath.read(sendFirst(mx).body(), "$.url"));
-        String en = decodedText(JsonPath.read(sendFirst(us).body(), "$.url"));
+        HttpResponse<String> esResponse = sendFirst(mx);
+        HttpResponse<String> enResponse = sendFirst(us);
 
+        assertThat(esResponse.statusCode()).as(esResponse.body()).isEqualTo(200);
+        assertThat(enResponse.statusCode()).as(enResponse.body()).isEqualTo(200);
+        String es = decodedText(JsonPath.read(esResponse.body(), "$.waUrl"));
+        String en = decodedText(JsonPath.read(enResponse.body(), "$.waUrl"));
         assertThat(es).startsWith("¡Hola! ¿Qué tal? Me llamo João").contains("Vi el perfil de Panadería Sol en Google Maps");
         assertThat(en).startsWith("Hi! I'm João and I build websites").contains("I came across Joe's Diner on Google Maps");
     }
@@ -105,10 +123,21 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
     // ── Trava ─────────────────────────────────────────────────────────────────
 
     @Test
+    void primeiroContatoNaoSaiMaisDiretoPelaTelaDoCliente() {
+        String id = client("Padaria da Vila", "BR", "(44) 99999-8888", "Maringá");
+
+        HttpResponse<String> response = api.post("/api/clients/" + id + "/contacts", "{\"kind\":\"AMOSTRA\"}");
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(response.body(), "$.detail")).contains("Fila do dia").contains("Enviar agora");
+        assertThat(jdbc.queryForObject("select count(*) from contact_attempt", Integer.class)).isZero();
+    }
+
+    @Test
     void mesmoClienteOuMesmoTelefoneNaoRecebeSegundoPrimeiroContato() {
         noInterval();
         String first = client("Padaria da Vila", "BR", "(44) 99999-8888", "Maringá");
-        assertThat(sendFirst(first).statusCode()).isEqualTo(201);
+        assertThat(sendFirst(first).statusCode()).isEqualTo(200);
 
         HttpResponse<String> again = sendFirst(first);
         String duplicate = client("Padaria da Vila (cadastro repetido)", "BR", "44 99999-8888", "Maringá");
@@ -124,7 +153,7 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
     void intervaloMinimoEntrePrimeirosContatos() {
         String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
         String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
-        assertThat(sendFirst(a).statusCode()).isEqualTo(201);
+        assertThat(sendFirst(a).statusCode()).isEqualTo(200);
 
         HttpResponse<String> response = sendFirst(b);
 
@@ -133,6 +162,9 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         String preview = api.get("/api/clients/" + b + "/contact-preview").body();
         assertThat((String) JsonPath.read(preview, "$.nextAllowedAt")).isNotNull();
         assertThat((Boolean) JsonPath.read(preview, "$.canSend")).isFalse();
+
+        clock.advance(Duration.ofMinutes(3));
+        assertThat(sendFirst(b).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -142,10 +174,10 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
         String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
         String c = client("Padaria C", "BR", "(44) 99999-0003", "Maringá");
-        assertThat(sendFirst(a).statusCode()).isEqualTo(201);
+        assertThat(sendFirst(a).statusCode()).isEqualTo(200);
         // Conversa depois do 1º contato: livre e fora do limite.
         assertThat(api.post("/api/clients/" + a + "/contacts", "{\"kind\":\"TEXTO\"}").statusCode()).isEqualTo(201);
-        assertThat(sendFirst(b).statusCode()).isEqualTo(201);
+        assertThat(sendFirst(b).statusCode()).isEqualTo(200);
 
         HttpResponse<String> third = sendFirst(c);
 
@@ -167,7 +199,7 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
             List<Future<HttpResponse<String>>> results = pool.invokeAll(List.<Callable<HttpResponse<String>>>of(
                     () -> sendFirst(a), () -> sendFirst(b)));
             List<Integer> statuses = List.of(results.get(0).get().statusCode(), results.get(1).get().statusCode());
-            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+            assertThat(statuses).containsExactlyInAnyOrder(200, 409);
         } finally {
             pool.shutdown();
         }
@@ -176,27 +208,26 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
-    void desfazerEm10sDevolveAVagaEOStatus() {
+    void desfazerEm10sDevolveAVagaEOClienteVoltaParaAFila() {
         noInterval();
         jdbc.update("update app_settings set daily_send_cap = 1");
         String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
-        String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
         String contactId = JsonPath.read(sendFirst(a).body(), "$.contactId");
 
         HttpResponse<String> undo = api.post("/api/contacts/" + contactId + "/undo", "");
 
         assertThat(undo.statusCode()).isEqualTo(200);
         assertThat((Boolean) JsonPath.read(undo.body(), "$.undone")).isTrue();
-        assertThat((String) JsonPath.read(api.get("/api/clients/" + a).body(), "$.status")).isEqualTo("VITRINE_GERADA");
-        // A vaga do dia voltou: outro cliente pode receber.
-        assertThat(sendFirst(b).statusCode()).isEqualTo(201);
+        // Desfeito pela tela do cliente: ele volta para a fila de hoje e a vaga (limite 1) volta.
+        assertThat((String) JsonPath.read(api.get("/api/clients/" + a).body(), "$.status")).isEqualTo("NA_FILA");
+        assertThat(sendFirst(a).statusCode()).isEqualTo(200);
     }
 
     @Test
     void depoisDe10sODesfazerEhRecusadoEOEnvioConta() {
         String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
         String contactId = JsonPath.read(sendFirst(a).body(), "$.contactId");
-        jdbc.update("update contact_attempt set sent_at = now() - interval '20 seconds' where id = ?::uuid", contactId);
+        clock.advance(Duration.ofSeconds(20));
 
         HttpResponse<String> undo = api.post("/api/contacts/" + contactId + "/undo", "");
 
@@ -245,6 +276,21 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void foraDaJanelaDoClienteAPreviaDizQuandoAbre() {
+        clock.set(Instant.parse("2026-12-02T15:00:00Z")); // 12:00 em São Paulo: entre as duas faixas
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+
+        String preview = api.get("/api/clients/" + a + "/contact-preview").body();
+        HttpResponse<String> send = sendFirst(a);
+
+        assertThat((List<String>) JsonPath.read(preview, "$.blockers"))
+                .anyMatch(b -> b.contains("Fora da janela de envio agora: a próxima abre às 14:00"));
+        assertThat((String) JsonPath.read(preview, "$.windowOpensAt")).isEqualTo("2026-12-02T17:00:00Z");
+        assertThat(send.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(send.body(), "$.detail")).contains("Fora da janela");
+    }
+
+    @Test
     void prevVisualizacaoDoPrimeiroContatoNuncaEntregaOLink() {
         String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
 
@@ -252,7 +298,7 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
 
         assertThat((Boolean) JsonPath.read(preview, "$.canSend")).isTrue();
         assertThat((String) JsonPath.read(preview, "$.message")).contains("Padaria A");
-        assertThat((Object) JsonPath.read(preview, "$.url")).isNull(); // só sai pelo POST, que passa pela trava
+        assertThat((Object) JsonPath.read(preview, "$.url")).isNull(); // só sai pelo open da fila, que passa pela trava
     }
 
     // ── Conversa depois do 1º contato ────────────────────────────────────────
@@ -276,6 +322,7 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
     void historicoMostraOsEnviosDoMaisNovoParaOMaisAntigo() {
         String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
         sendFirst(a);
+        clock.advance(Duration.ofSeconds(1));
         api.post("/api/clients/" + a + "/contacts", "{\"kind\":\"TEXTO\"}");
 
         String history = api.get("/api/clients/" + a + "/contacts").body();
