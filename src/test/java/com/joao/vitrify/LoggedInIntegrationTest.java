@@ -44,7 +44,7 @@ public abstract class LoggedInIntegrationTest {
                 update app_settings set daily_send_cap = default, min_send_interval_s = default,
                        client_window = default, owner_availability = default, queue_generation_time = default,
                        diversity_max_pct = default, brake_refusal_pct = default, brake_block_count = default,
-                       maps_monthly_limit_enterprise = default""");
+                       maps_monthly_limit_enterprise = default, no_response_days = default""");
         // O contexto é compartilhado com os testes de auth, que trocam a senha e gastam o rate limit.
         jdbc.update("update app_user set password_hash = ?, password_changed_at = null",
                 passwordEncoder.encode(IntegrationTest.ADMIN_SEED_PASSWORD));
