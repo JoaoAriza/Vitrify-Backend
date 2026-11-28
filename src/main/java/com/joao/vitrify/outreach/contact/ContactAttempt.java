@@ -1,0 +1,138 @@
+package com.joao.vitrify.outreach.contact;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Todo envio gera um registro (HANDOFF §5): qual vitrine (versão), qual template, em que
+ * idioma e o texto exato que saiu. kind = AMOSTRA é o que conta no limite diário.
+ */
+@Entity
+@Table(name = "contact_attempt")
+public class ContactAttempt {
+
+    /** "Desfazer" por 10 s depois de abrir o WhatsApp (HANDOFF §4.5 e §4.9). */
+    public static final Duration UNDO_WINDOW = Duration.ofSeconds(10);
+    /** Folga do lado do servidor para a latência do clique. */
+    static final Duration UNDO_GRACE = Duration.ofSeconds(3);
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(name = "client_id", nullable = false, updatable = false)
+    private UUID clientId;
+
+    @Column(name = "showcase_id", updatable = false)
+    private UUID showcaseId;
+
+    @Column(name = "queue_item_id", updatable = false)
+    private UUID queueItemId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false)
+    private ContactKind kind;
+
+    @Column(nullable = false, updatable = false)
+    private String channel;
+
+    @Column(name = "phone_e164", nullable = false, updatable = false)
+    private String phoneE164;
+
+    @Column(nullable = false, updatable = false)
+    private String locale;
+
+    @Column(name = "template_id", updatable = false)
+    private UUID templateId;
+
+    @Column(name = "message_rendered", nullable = false, updatable = false)
+    private String messageRendered;
+
+    @Column(name = "sent_at", nullable = false, updatable = false)
+    private Instant sentAt;
+
+    @Column(nullable = false)
+    private boolean undone;
+
+    protected ContactAttempt() {
+        // JPA
+    }
+
+    ContactAttempt(UUID clientId, UUID showcaseId, ContactKind kind, String phoneE164, String locale,
+                   UUID templateId, String messageRendered, Instant sentAt) {
+        this.clientId = clientId;
+        this.showcaseId = showcaseId;
+        this.kind = kind;
+        this.channel = "WHATSAPP";
+        this.phoneE164 = phoneE164;
+        this.locale = locale;
+        this.templateId = templateId;
+        this.messageRendered = messageRendered;
+        this.sentAt = sentAt;
+    }
+
+    Instant undoDeadline() {
+        return sentAt.plus(UNDO_WINDOW);
+    }
+
+    boolean canUndo(Instant now) {
+        return !undone && !now.isAfter(undoDeadline().plus(UNDO_GRACE));
+    }
+
+    void undo() {
+        this.undone = true;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getClientId() {
+        return clientId;
+    }
+
+    public UUID getShowcaseId() {
+        return showcaseId;
+    }
+
+    public UUID getQueueItemId() {
+        return queueItemId;
+    }
+
+    public ContactKind getKind() {
+        return kind;
+    }
+
+    public String getPhoneE164() {
+        return phoneE164;
+    }
+
+    public String getLocale() {
+        return locale;
+    }
+
+    public UUID getTemplateId() {
+        return templateId;
+    }
+
+    public String getMessageRendered() {
+        return messageRendered;
+    }
+
+    public Instant getSentAt() {
+        return sentAt;
+    }
+
+    public boolean isUndone() {
+        return undone;
+    }
+}

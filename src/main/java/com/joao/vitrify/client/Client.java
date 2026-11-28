@@ -151,6 +151,20 @@ public class Client {
         }
     }
 
+    /** Primeiro contato enviado: o funil anda para ENVIADO (§4.6). */
+    public void markFirstContactSent() {
+        if (status == ClientStatus.NOVO || status == ClientStatus.VITRINE_GERADA || status == ClientStatus.NA_FILA) {
+            status = ClientStatus.ENVIADO;
+        }
+    }
+
+    /** "Desfazer" o primeiro contato: volta para antes do envio. */
+    public void revertFirstContact() {
+        if (status == ClientStatus.ENVIADO) {
+            status = ClientStatus.VITRINE_GERADA;
+        }
+    }
+
     /** @return o caminho anterior (para apagar o arquivo depois do commit), ou null */
     public String replacePhoto(String newPhotoPath) {
         String previous = this.photoPath;

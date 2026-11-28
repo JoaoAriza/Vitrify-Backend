@@ -79,6 +79,8 @@ public final class ClientDtos {
             Contrast.Report themeContrast,
             TemplateCode preferredTemplate,
             boolean hasPhoto,
+            /* telefone ou place_id na lista "não contatar" */
+            boolean doNotContact,
             String notes,
             ClientStatus status,
             Instant createdAt,

@@ -14,8 +14,10 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Year;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -78,6 +80,22 @@ public class ShowcaseService {
             throw new ApiException(HttpStatus.NOT_FOUND, "Cliente não encontrado.");
         }
         return showcases.findByClientIdOrderByVersionDesc(clientId);
+    }
+
+    /**
+     * A vitrine que vai no primeiro contato quando o dono não escolhe: a da versão mais nova,
+     * do modelo do vídeo (o preferido) — ou a primeira da versão, se nenhuma tiver vídeo.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Showcase> defaultForContact(UUID clientId) {
+        List<Showcase> all = showcases.findByClientIdOrderByVersionDesc(clientId);
+        if (all.isEmpty()) {
+            return Optional.empty();
+        }
+        int latest = all.getFirst().getVersion();
+        List<Showcase> latestVersion = all.stream().filter(s -> s.getVersion() == latest).toList();
+        return latestVersion.stream().filter(Showcase::hasVideo).findFirst()
+                .or(() -> latestVersion.stream().min(Comparator.comparing(Showcase::getTemplateCode)));
     }
 
     @Transactional(readOnly = true)

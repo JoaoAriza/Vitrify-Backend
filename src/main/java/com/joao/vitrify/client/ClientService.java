@@ -6,6 +6,7 @@ import com.joao.vitrify.client.ClientDtos.ClientSummary;
 import com.joao.vitrify.client.ClientDtos.PageResponse;
 import com.joao.vitrify.client.photo.PhotoFiles;
 import com.joao.vitrify.client.theme.Contrast;
+import com.joao.vitrify.outreach.dnc.DoNotContactService;
 import com.joao.vitrify.outreach.phone.PhoneInfo;
 import com.joao.vitrify.outreach.phone.PhoneNumbers;
 import com.joao.vitrify.shared.error.ApiException;
@@ -39,14 +40,16 @@ public class ClientService {
     private final CountryCatalog countries;
     private final PhotoFiles photoFiles;
     private final Storage storage;
+    private final DoNotContactService doNotContact;
 
     ClientService(ClientRepository clients, PhoneNumbers phones, CountryCatalog countries, PhotoFiles photoFiles,
-                  Storage storage) {
+                  Storage storage, DoNotContactService doNotContact) {
         this.clients = clients;
         this.phones = phones;
         this.countries = countries;
         this.photoFiles = photoFiles;
         this.storage = storage;
+        this.doNotContact = doNotContact;
     }
 
     @Transactional(readOnly = true)
@@ -262,6 +265,7 @@ public class ClientService {
                 Contrast.report(c.getTheme()),
                 c.getPreferredTemplate(),
                 c.getPhotoPath() != null,
+                doNotContact.isBlocked(c.getPhoneE164(), c.getPlaceId()),
                 c.getNotes(),
                 c.getStatus(),
                 c.getCreatedAt(),
