@@ -32,6 +32,13 @@ são geradas, mas os PNGs não, e a resposta diz o comando.
 mvn exec:java -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args="install --only-shell chromium"
 ```
 
+FFmpeg completo para o vídeo das vitrines (não o que vem com o Playwright). O winget põe no
+PATH do usuário — abra um terminal novo depois; `FFMPEG_PATH=ffmpeg` no `.env` já basta.
+
+```powershell
+winget install Gyan.FFmpeg
+```
+
 ## Rodando
 
 ```powershell
@@ -96,7 +103,34 @@ metadados; o arquivo vai para `../storage/uploads/{uuid}.jpg` (variável `STORAG
   contraste (WCAG).
 - **Versões**: regerar cria a versão seguinte; cada versão guarda o snapshot dos dados e uma
   cópia da foto em `../storage/showcases/{cliente}/v{n}/`, junto com PNGs e ZIPs.
-- **Vídeo** (fase 3b): a vitrine do modelo preferido nasce com `videoStatus = PENDENTE`.
+- **Vídeo**: a vitrine do modelo preferido nasce com `videoStatus = PENDENTE` (ver abaixo).
+
+## Vídeo da vitrine (resumo)
+
+| Endpoint | O que faz |
+|---|---|
+| `GET /api/showcases/{id}/video?variant=master\|envio\|poster` | arquivos do vídeo pronto (atende `Range`) |
+| `POST /api/showcases/{id}/video/regenerate` | volta para a fila com as tentativas zeradas (202) |
+
+- **Quando**: depois do commit de "Gerar vitrines" (`@TransactionalEventListener`), numa fila
+  de **1 thread** (Chromium + FFmpeg pesam). Ao subir o app: o que estava GERANDO vira ERRO
+  ("interrompido") e PENDENTE/ERRO com menos de 3 tentativas voltam para a fila — só da
+  versão mais recente de cada cliente.
+- **Captura** quadro a quadro (não o `recordVideo` do Playwright): tela 390×844 em 3x, fontes
+  prontas, imagens decodificadas, animações zeradas; 1 s parado → rolagem cúbica a ~700 px/s →
+  1,5 s parado; 8–20 s. Os PNGs vão direto no stdin do FFmpeg (nada de quadros em disco).
+- **Saídas** em `../storage/videos/{cliente}/v{n}/`:
+  - `master.mp4` — 1080 px, 60 fps, libx264 slow CRF 14, sem áudio;
+  - `envio.mp4` — o que vai para o cliente: 30 fps, 2 passadas, perfil Main **sem B-frames**
+    (o WhatsApp no Android não toca High com B-frames), sem áudio, ≤ 15 MB. Bitrate: o da
+    fórmula do HANDOFF (teto de 15 MB), limitado ao bitrate do próprio master (piso 2,5 Mbps) —
+    mais bits que o master não deixa nada mais nítido, só o upload mais pesado;
+  - `poster.jpg` — o primeiro quadro.
+- **Validação** com `ffprobe` (codec h264, perfil Main, 0 B-frames, sem áudio, 1080 px, ≤ 15 MB);
+  falhou → `ERRO` com o motivo na tela.
+- **Gerar não é enviar**: o vídeo só vai para o cliente depois de `AMOSTRA_ACEITA` (regra 10).
+- Uma vitrine típica leva ~1 min. Os testes de vídeo (Chromium + FFmpeg de verdade) levam
+  ~3 min e são pulados se o FFmpeg não estiver instalado.
 
 ## Testes
 
@@ -133,7 +167,7 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 | 1 | Auth (sessão + CSRF, BCrypt, rate limit no login) | ✅ |
 | 2 | Cadastro manual + foto + tema | ✅ |
 | 3 | Vitrines (3 modelos, preview, PNG, ZIP) | ✅ |
-| 3b | Vídeo da vitrine (Playwright + FFmpeg) | ⏳ |
+| 3b | Vídeo da vitrine (Playwright + FFmpeg) | ✅ |
 | 4 | Contato manual: telefone, idioma, templates, wa.me | ⏳ |
 | 4b | Fila do dia com trava de limite | ⏳ |
 | 5 | Busca Google Places + trava de cota | ⏳ |
