@@ -30,6 +30,7 @@ public class Storage {
 
     public static final String UPLOADS = "uploads";
     public static final String SHOWCASES = "showcases";
+    public static final String VIDEOS = "videos";
 
     private static final Logger log = LoggerFactory.getLogger(Storage.class);
 
@@ -40,6 +41,7 @@ public class Storage {
         try {
             Files.createDirectories(this.root.resolve(UPLOADS));
             Files.createDirectories(this.root.resolve(SHOWCASES));
+            Files.createDirectories(this.root.resolve(VIDEOS));
         } catch (IOException e) {
             throw new UncheckedIOException("não foi possível criar a pasta de storage: " + this.root, e);
         }

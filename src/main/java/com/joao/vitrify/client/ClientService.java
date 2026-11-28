@@ -83,6 +83,7 @@ public class ClientService {
         // levam junto a pasta com PNGs, ZIPs e a cópia da foto de cada versão.
         photoFiles.deleteAfterCommit(client.getPhotoPath());
         storage.deleteAfterCommit(Storage.SHOWCASES + "/" + client.getId());
+        storage.deleteAfterCommit(Storage.VIDEOS + "/" + client.getId());
     }
 
     Client find(UUID id) {

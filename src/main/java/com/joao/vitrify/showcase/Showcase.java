@@ -106,6 +106,40 @@ public class Showcase {
         this.zipPath = zipPath;
     }
 
+    // ── Vídeo (§4.4.1) ───────────────────────────────────────────────────────
+
+    public boolean hasVideo() {
+        return videoStatus != null;
+    }
+
+    /** PENDENTE/ERRO (ou GERANDO interrompido) → GERANDO, contando a tentativa. */
+    public void startVideo() {
+        this.videoStatus = VideoStatus.GERANDO;
+        this.videoAttempts++;
+        this.videoError = null;
+    }
+
+    public void videoReady(String masterPath, String sendPath, String posterPath, long durationMillis) {
+        this.videoStatus = VideoStatus.PRONTO;
+        this.videoMasterPath = masterPath;
+        this.videoSendPath = sendPath;
+        this.videoPosterPath = posterPath;
+        this.videoDurationMs = (int) durationMillis;
+        this.videoError = null;
+    }
+
+    public void videoFailed(String error) {
+        this.videoStatus = VideoStatus.ERRO;
+        this.videoError = error == null ? "Erro desconhecido." : error.length() > 2000 ? error.substring(0, 2000) : error;
+    }
+
+    /** "Regerar vídeo": volta para a fila com as tentativas zeradas. */
+    public void resetVideo() {
+        this.videoStatus = VideoStatus.PENDENTE;
+        this.videoAttempts = 0;
+        this.videoError = null;
+    }
+
     public UUID getId() {
         return id;
     }

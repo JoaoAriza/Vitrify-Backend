@@ -20,6 +20,7 @@ import java.util.UUID;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,15 +34,17 @@ public class ShowcaseService {
     private final ShowcaseRenderer renderer;
     private final PhoneNumbers phones;
     private final Storage storage;
+    private final ApplicationEventPublisher events;
     private final Clock clock = Clock.systemDefaultZone();
 
     ShowcaseService(ClientRepository clients, ShowcaseRepository showcases, ShowcaseRenderer renderer,
-                    PhoneNumbers phones, Storage storage) {
+                    PhoneNumbers phones, Storage storage, ApplicationEventPublisher events) {
         this.clients = clients;
         this.showcases = showcases;
         this.renderer = renderer;
         this.phones = phones;
         this.storage = storage;
+        this.events = events;
     }
 
     @Transactional
@@ -63,7 +66,10 @@ public class ShowcaseService {
                     data, html, template == videoTemplate));
         }
         client.markShowcaseGenerated();
-        return showcases.saveAll(created);
+        List<Showcase> saved = showcases.saveAll(created);
+        saved.stream().filter(Showcase::hasVideo).findFirst().ifPresent(video ->
+                events.publishEvent(new ShowcaseVersionCreated(clientId, version, video.getId())));
+        return saved;
     }
 
     @Transactional(readOnly = true)

@@ -78,7 +78,7 @@ public class ShowcaseScreenshotter implements DisposableBean {
         }
     }
 
-    static final String INSTALL_COMMAND =
+    public static final String INSTALL_COMMAND =
             "mvn exec:java -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args=\"install --only-shell chromium\"";
 
     /** Página muito comprida (30 serviços…) vira um PNG enorme que o WhatsApp destrói: corta. */
