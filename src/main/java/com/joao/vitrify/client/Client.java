@@ -181,6 +181,54 @@ public class Client {
         }
     }
 
+    /** Já recebeu o primeiro contato (é daqui em diante que resultado e resposta fazem sentido). */
+    public boolean wasContacted() {
+        return switch (status) {
+            case ENVIADO, RESPONDEU, AMOSTRA_ACEITA, VIDEO_ENVIADO, FECHADO, RECUSOU, SEM_RESPOSTA -> true;
+            case NOVO, VITRINE_GERADA, NA_FILA -> false;
+        };
+    }
+
+    /** O cliente respondeu (§4.6): sai de ENVIADO ou de um "sem resposta" que era só demora. */
+    public void markResponded() {
+        if (status == ClientStatus.ENVIADO || status == ClientStatus.SEM_RESPOSTA) {
+            status = ClientStatus.RESPONDEU;
+        }
+    }
+
+    /**
+     * Resultado registrado (§4.6): amostra aceita, fechou ou recusou. Registrar "amostra
+     * aceita" de novo depois do vídeo enviado não desfaz o envio.
+     */
+    public void applyOutcome(ClientStatus result) {
+        if (!wasContacted()) {
+            throw new IllegalStateException("resultado antes do primeiro contato");
+        }
+        switch (result) {
+            case AMOSTRA_ACEITA -> {
+                if (status != ClientStatus.VIDEO_ENVIADO) {
+                    status = ClientStatus.AMOSTRA_ACEITA;
+                }
+            }
+            case FECHADO, RECUSOU, SEM_RESPOSTA -> status = result;
+            default -> throw new IllegalArgumentException("resultado inválido: " + result);
+        }
+    }
+
+    /** O vídeo saiu (só depois do aceite — regra 10). */
+    public void markVideoSent() {
+        if (status == ClientStatus.AMOSTRA_ACEITA) {
+            status = ClientStatus.VIDEO_ENVIADO;
+        }
+    }
+
+    /** "Desfazer" o envio do vídeo. */
+    public void revertVideoSent() {
+        if (status == ClientStatus.VIDEO_ENVIADO) {
+            status = ClientStatus.AMOSTRA_ACEITA;
+        }
+    }
+
     /** "Desfazer" o primeiro contato: volta para antes do envio. */
     public void revertFirstContact() {
         if (status == ClientStatus.ENVIADO) {

@@ -110,6 +110,11 @@ public class AppSettings {
         this.signature = signature;
     }
 
+    /** Dias sem atualização até o cliente virar "sem resposta" (1–90; o banco também confere). */
+    public void updateNoResponseDays(int days) {
+        this.noResponseDays = Math.clamp(days, 1, 90);
+    }
+
     public void updateSendLimits(int dailySendCap, int minSendIntervalS) {
         this.dailySendCap = Math.clamp(dailySendCap, 1, HARD_DAILY_CAP);
         this.minSendIntervalS = Math.max(0, minSendIntervalS);

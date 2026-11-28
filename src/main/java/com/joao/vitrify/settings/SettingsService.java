@@ -40,6 +40,9 @@ public class SettingsService {
         current.updateSender(blankToNull(request.senderName()), blankToNull(request.senderCompany()),
                 blankToNull(request.signature()));
         current.updateSendLimits(request.dailySendCap(), request.minSendIntervalMinutes() * 60);
+        if (request.noResponseDays() != null) {
+            current.updateNoResponseDays(request.noResponseDays());
+        }
         return current;
     }
 

@@ -1,0 +1,122 @@
+package com.joao.vitrify.outcome;
+
+import com.joao.vitrify.showcase.TemplateCode;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+/**
+ * Um resultado registrado (HANDOFF §4.6). Cada registro é uma linha: o histórico fica, e o
+ * freio de qualidade da Fila do dia (§4.9) conta as recusas daqui.
+ */
+@Entity
+@Table(name = "outcome")
+public class Outcome {
+
+    public enum Result { AMOSTRA_ACEITA, FECHADO, RECUSOU, SEM_RESPOSTA }
+
+    public enum RefusalReason {
+        JA_TEM_SITE, PRECO, SEM_INTERESSE, SEM_TEMPO_AGORA, NAO_E_O_DONO, BLOQUEOU_OU_DENUNCIOU, OUTRO
+    }
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(name = "client_id", nullable = false, updatable = false)
+    private UUID clientId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false)
+    private Result result;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "refusal_reason", updatable = false)
+    private RefusalReason refusalReason;
+
+    @Column(name = "refusal_note", updatable = false)
+    private String refusalNote;
+
+    @Column(name = "deal_value", updatable = false)
+    private BigDecimal dealValue;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(length = 3, updatable = false)
+    private String currency;
+
+    @Column(name = "chosen_template", updatable = false)
+    private TemplateCode chosenTemplate;
+
+    @Column(name = "decided_at", nullable = false, updatable = false)
+    private Instant decidedAt;
+
+    @Column(updatable = false)
+    private String notes;
+
+    protected Outcome() {
+        // JPA
+    }
+
+    Outcome(UUID clientId, Result result, RefusalReason refusalReason, String refusalNote, BigDecimal dealValue,
+            String currency, TemplateCode chosenTemplate, Instant decidedAt, String notes) {
+        this.clientId = clientId;
+        this.result = result;
+        this.refusalReason = refusalReason;
+        this.refusalNote = refusalNote;
+        this.dealValue = dealValue;
+        this.currency = currency;
+        this.chosenTemplate = chosenTemplate;
+        this.decidedAt = decidedAt;
+        this.notes = notes;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getClientId() {
+        return clientId;
+    }
+
+    public Result getResult() {
+        return result;
+    }
+
+    public RefusalReason getRefusalReason() {
+        return refusalReason;
+    }
+
+    public String getRefusalNote() {
+        return refusalNote;
+    }
+
+    public BigDecimal getDealValue() {
+        return dealValue;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public TemplateCode getChosenTemplate() {
+        return chosenTemplate;
+    }
+
+    public Instant getDecidedAt() {
+        return decidedAt;
+    }
+
+    public String getNotes() {
+        return notes;
+    }
+}

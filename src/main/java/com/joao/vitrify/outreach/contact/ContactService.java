@@ -2,6 +2,7 @@ package com.joao.vitrify.outreach.contact;
 
 import com.joao.vitrify.client.Client;
 import com.joao.vitrify.client.ClientRepository;
+import com.joao.vitrify.client.ClientStatus;
 import com.joao.vitrify.outreach.dnc.DoNotContactService;
 import com.joao.vitrify.outreach.template.MessageComposer;
 import com.joao.vitrify.outreach.template.MessageTemplate;
@@ -12,6 +13,7 @@ import com.joao.vitrify.settings.SettingsService;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.showcase.Showcase;
 import com.joao.vitrify.showcase.ShowcaseService;
+import com.joao.vitrify.showcase.VideoStatus;
 import com.joao.vitrify.showcase.publish.PublishTarget;
 import java.time.Clock;
 import java.time.Instant;
@@ -99,7 +101,7 @@ public class ContactService {
         return switch (kind) {
             case AMOSTRA -> firstContactPreview(client, current, showcaseId, templateId);
             case TEXTO -> conversationPreview(client, current, templateId);
-            case VIDEO -> throw videoNotYet();
+            case VIDEO -> videoPreview(client, current);
         };
     }
 
@@ -112,7 +114,7 @@ public class ContactService {
         return switch (kind) {
             case AMOSTRA -> throw new ApiException(HttpStatus.CONFLICT, FIRST_CONTACT_VIA_QUEUE);
             case TEXTO -> sendConversation(clientId, templateId);
-            case VIDEO -> throw videoNotYet();
+            case VIDEO -> sendVideo(clientId);
         };
     }
 
@@ -131,6 +133,10 @@ public class ContactService {
                 && !attempts.existsByClientIdAndKindAndUndoneFalse(attempt.getClientId(), ContactKind.AMOSTRA)) {
             clients.findById(attempt.getClientId()).ifPresent(Client::revertFirstContact);
             events.publishEvent(new FirstContactUndone(attempt.getId(), attempt.getClientId(), attempt.getQueueItemId()));
+        }
+        if (attempt.getKind() == ContactKind.VIDEO
+                && !attempts.existsByClientIdAndKindAndUndoneFalse(attempt.getClientId(), ContactKind.VIDEO)) {
+            clients.findById(attempt.getClientId()).ifPresent(Client::revertVideoSent);
         }
         return attempt;
     }
@@ -247,6 +253,60 @@ public class ContactService {
         return new Sent(attempt, preview.url(), null, attempt.undoDeadline());
     }
 
+    // ── Vídeo, só depois do aceite (regra 10; fora do limite diário) ─────────
+
+    static final String VIDEO_AFTER_ACCEPT = "O vídeo só vai para o cliente depois que ele aceitar a amostra "
+            + "(registre o resultado \"amostra aceita\" no Histórico).";
+
+    private Preview videoPreview(Client client, AppSettings current) {
+        List<String> blockers = new ArrayList<>();
+        if (doNotContact.isBlocked(client.getPhoneE164(), client.getPlaceId())) {
+            blockers.add("Este cliente está na lista \"não contatar\".");
+        }
+        if (client.getStatus() != ClientStatus.AMOSTRA_ACEITA && client.getStatus() != ClientStatus.VIDEO_ENVIADO) {
+            blockers.add(VIDEO_AFTER_ACCEPT);
+        }
+        Showcase video = showcases.defaultForContact(client.getId()).filter(Showcase::hasVideo).orElse(null);
+        if (video == null) {
+            blockers.add("Este cliente ainda não tem vídeo: gere as vitrines.");
+        } else if (video.getVideoStatus() == VideoStatus.ERRO) {
+            blockers.add("O vídeo falhou" + (video.getVideoError() == null ? "" : ": " + video.getVideoError())
+                    + ". Tente de novo na aba Vitrines.");
+        } else if (video.getVideoStatus() != VideoStatus.PRONTO) {
+            blockers.add("O vídeo ainda está sendo gerado (" + video.getVideoStatus().name().toLowerCase(java.util.Locale.ROOT)
+                    + "). Volte em alguns minutos.");
+        }
+        Optional<MessageTemplate> template = templates.defaultFor(client.getLocale(), TemplatePurpose.VIDEO);
+        String message = null;
+        if (template.isEmpty()) {
+            blockers.add("Não há template padrão de envio do vídeo em " + client.getLocale() + ". Crie um em Configurações.");
+        } else {
+            try {
+                message = composer.compose(template.get().getBody(), client, current, link(video));
+            } catch (ApiException e) {
+                blockers.add(e.getMessage());
+            }
+        }
+        return new Preview(ContactKind.VIDEO, client.getLocale(), message, null, List.copyOf(blockers),
+                template.map(MessageTemplate::getId).orElse(null), template.map(MessageTemplate::getName).orElse(null),
+                video, 0, current.effectiveDailyCap(), null, null, null, null);
+    }
+
+    /** Registra o envio do vídeo (não conta no limite diário) e anda o funil para VIDEO_ENVIADO. */
+    private Sent sendVideo(UUID clientId) {
+        Client client = findClient(clientId);
+        Preview preview = videoPreview(client, settings.get());
+        if (!preview.canSend()) {
+            throw new ApiException(HttpStatus.CONFLICT, String.join(" ", preview.blockers()));
+        }
+        ContactAttempt attempt = attempts.saveAndFlush(new ContactAttempt(client.getId(), preview.showcase().getId(),
+                ContactKind.VIDEO, client.getPhoneE164(), client.getLocale(), preview.templateId(), preview.message(),
+                clock.instant()));
+        client.markVideoSent();
+        return new Sent(attempt, WhatsAppLinks.chat(client.getPhoneE164(), preview.message()), preview.showcase(),
+                attempt.undoDeadline());
+    }
+
     // ── Apoio ─────────────────────────────────────────────────────────────────
 
     private Optional<Showcase> chooseShowcase(Client client, UUID showcaseId) {
@@ -276,8 +336,4 @@ public class ContactService {
         return clients.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Cliente não encontrado."));
     }
 
-    private static ApiException videoNotYet() {
-        return new ApiException(HttpStatus.CONFLICT,
-                "O vídeo só vai para o cliente depois que ele aceitar a amostra (painel \"Vídeos a enviar\").");
-    }
 }

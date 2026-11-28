@@ -32,7 +32,10 @@ class SettingsController {
             @Max(value = AppSettings.HARD_DAILY_CAP, message = "No máximo " + AppSettings.HARD_DAILY_CAP + " por dia.")
             int dailySendCap,
             @Min(value = 0, message = "Não pode ser negativo.") @Max(value = 120, message = "No máximo 120 minutos.")
-            int minSendIntervalMinutes) {
+            int minSendIntervalMinutes,
+            /* null = mantém (telas antigas não mandam) */
+            @Min(value = 1, message = "No mínimo 1 dia.") @Max(value = 90, message = "No máximo 90 dias.")
+            Integer noResponseDays) {
     }
 
     /**
@@ -54,14 +57,16 @@ class SettingsController {
             int brakeRefusalPct,
             int brakeBlockCount,
             int mapsMonthlyLimitEnterprise,
-            int mapsHardLimit) {
+            int mapsHardLimit,
+            int noResponseDays) {
 
         static SettingsResponse of(AppSettings s, int mapsHardLimit) {
             return new SettingsResponse(s.getSenderName(), s.getSenderCompany(), s.getSignature(),
                     s.effectiveDailyCap(), s.getMinSendIntervalS() / 60, AppSettings.HARD_DAILY_CAP,
                     s.ownerZone().getId(), s.getClientWindow(), s.getOwnerAvailability(),
                     HH_MM.format(s.getQueueGenerationTime()), s.getDiversityMaxPct(), s.getBrakeRefusalPct(),
-                    s.getBrakeBlockCount(), Math.min(s.getMapsMonthlyLimitEnterprise(), mapsHardLimit), mapsHardLimit);
+                    s.getBrakeBlockCount(), Math.min(s.getMapsMonthlyLimitEnterprise(), mapsHardLimit), mapsHardLimit,
+                    s.getNoResponseDays());
         }
     }
 
