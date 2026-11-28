@@ -139,12 +139,13 @@ envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai colada
 
 | Endpoint | O que faz |
 |---|---|
-| `GET /api/clients/{id}/contact-preview?kind=&showcaseId=&templateId=` | texto pronto + bloqueios + contador do dia (não registra nada) |
-| `POST /api/clients/{id}/contacts` | `{kind, showcaseId?, templateId?}` → registra e devolve o link `wa.me` |
+| `GET /api/clients/{id}/contact-preview?kind=&showcaseId=&templateId=` | texto pronto + bloqueios + contador do dia + janela (não registra nada) |
+| `POST /api/clients/{id}/contacts` | `{kind: "TEXTO", templateId?}` → registra a conversa e devolve o link `wa.me` (o primeiro contato → 409: sai pela Fila do dia) |
 | `POST /api/contacts/{id}/undo` | desfaz um envio em até 10 s |
 | `GET /api/clients/{id}/contacts` | histórico de envios do cliente |
 | `GET /api/clients/{id}/whatsapp-link` | link da conversa sem texto (409 antes do primeiro contato) |
 | `GET` · `PUT /api/settings` | remetente (nome, empresa, assinatura), limite diário e intervalo mínimo |
+| `PUT /api/settings/queue` | Fila do dia: janela do cliente, minha disponibilidade, horário de geração, diversificação e freio |
 | `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (amostra / vídeo) |
 | `POST /api/message-templates/preview` | prévia com dados de exemplo e variáveis desconhecidas |
 | `GET` · `POST /api/do-not-contact`, `DELETE /api/do-not-contact/{id}` | lista de não contatar (telefone e/ou `place_id`) |
@@ -152,11 +153,12 @@ envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai colada
 
 - **Tipos**: `AMOSTRA` (primeiro contato, com a imagem da vitrine), `TEXTO` (conversa depois
   dele, não conta no limite) e `VIDEO` — recusado com 409 até existir `AMOSTRA_ACEITA` (Fase 6).
-- **Trava do primeiro contato** (`FirstContactGuard`), checada com a linha de `app_settings`
+- **Trava do primeiro contato** (`FirstContactGuard`), checada com a linha da fila do dia
   travada (`SELECT … FOR UPDATE`), então dois cliques ao mesmo tempo não furam o limite:
   não contatar · telefone sem WhatsApp · telefone/`place_id` que já recebeu amostra em outro
-  cadastro · limite diário (padrão 20, teto fixo 50 no código e no banco) · intervalo mínimo
-  entre primeiros contatos (padrão 3 min). "Hoje" é o dia no fuso do dono (`America/Sao_Paulo`).
+  cadastro · limite diário (padrão 20, teto fixo 50 no código e no banco; metade com o freio) ·
+  intervalo mínimo entre primeiros contatos (padrão 3 min) · janela do cliente aberta agora e
+  dentro da minha disponibilidade. "Hoje" é o dia no fuso do dono (`America/Sao_Paulo`).
 - **Templates**: variáveis `{{estabelecimento}}`, `{{cidade}}`, `{{meuNome}}`,
   `{{minhaEmpresa}}`, `{{link}}`; variável desconhecida é recusada ao salvar. Seeds em pt-BR,
   pt-PT, es, en, fr, de, it (V3). Cada idioma + finalidade tem exatamente um padrão.
@@ -165,6 +167,42 @@ envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai colada
   texto; um `+` de verdade sai como `%2B`).
 - **Desfazer**: 10 s (+3 s de folga para a rede); o envio desfeito sai da contagem do dia e o
   cliente volta de `ENVIADO` para `VITRINE_GERADA` se não sobrou outra amostra ativa.
+
+## Fila do dia (resumo)
+
+O primeiro contato só sai por aqui: o sistema escolhe, prepara e libera um por vez; eu reviso,
+clico e envio (HANDOFF §4.9).
+
+| Endpoint | O que faz |
+|---|---|
+| `GET /api/queue/today` | a fila de hoje: itens (com mensagem, PNG e janela de cada um), contador X/limite, freio, próxima liberação e a lista "revisar" |
+| `POST /api/queue/today/generate` | gera a fila (ou completa as vagas que sobraram) |
+| `POST /api/queue/today/start` · `/pause` · `/resume` | "Iniciar dia", "Pausar envios de hoje", retomar |
+| `POST /api/queue/items/{id}/skip` · `/replace` · `/move` | pular (motivo opcional), substituir pelo próximo do pool, reordenar `{position}` |
+| `POST /api/queue/pin/{clientId}` | fixar no topo / "Enviar agora" da tela do cliente — entra se houver vaga no limite |
+| `POST /api/queue/items/{id}/open` | revalida a trava inteira e registra o envio → `{waUrl, pngUrl, …}`; 409 com o motivo |
+| `POST /api/queue/items/{id}/undo` | desfaz em até 10 s: a vaga volta e o item volta a ser a vez dele |
+
+- **Geração**: às 07:00 (horário configurável) com o app rodando, ou na primeira abertura do dia.
+  Pool: `VITRINE_GERADA` com vitrine, WhatsApp, fora do "não contatar", nunca recebeu primeiro
+  contato (nem o mesmo telefone/`place_id`), com template padrão no idioma dele e janela que
+  cruza com a minha disponibilidade no que resta do dia. Ordem: adiados (quem foi mais adiado
+  primeiro) → score do lead → mais antigo. Diversificação: no máximo 50% do limite para a mesma
+  categoria na mesma cidade. Nunca passa do limite do dia (já descontando os enviados).
+- **Liberação**: depois de "Iniciar dia", **um por vez** — entre os de janela aberta agora, o que
+  fecha a janela mais cedo; empate, a ordem da fila. Respeita limite e intervalo. Quem virou
+  "não contatar" (ou foi contatado por outro cadastro) depois da geração sai sozinho.
+- **Janelas** (`SendWindows`): janela do cliente (padrão seg–sex, 09:00–11:30 e 14:00–17:30) no
+  fuso dele, cruzada com a minha disponibilidade (padrão seg–sex, 08:00–19:00 em
+  `America/Sao_Paulo`). Fuso do cliente: o do cadastro → o padrão do país → o meu.
+- **Virada do dia** (meia-noite no meu fuso): o que não saiu vira `ADIADO` e volta amanhã com
+  prioridade; no 3º adiamento sai da seleção automática e vai para "revisar" (só volta se fixar).
+- **Freio de qualidade** (`QualityBrake`): em 7 dias, ≥ 30% das respostas "sem interesse" (com
+  pelo menos 5 respostas; "sem resposta" não conta) ou 2+ "bloqueou/denunciou" → o limite cai
+  pela metade por 7 dias. Calculado dos resultados registrados (sem estado guardado).
+- **Agendador** (`app.queue.scheduler-enabled`, a cada 15 s): gera no horário, vira o dia e
+  libera o próximo mesmo sem a tela aberta. Com o PC dormindo nada se perde — a próxima chamada
+  faz o mesmo, liberando um por vez (nunca vários de uma vez).
 
 ## Testes
 
@@ -203,7 +241,7 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 | 3 | Vitrines (3 modelos, preview, PNG, ZIP) | ✅ |
 | 3b | Vídeo da vitrine (Playwright + FFmpeg) | ✅ |
 | 4 | Contato manual: telefone, idioma, templates, wa.me | ✅ |
-| 4b | Fila do dia com trava de limite | ⏳ |
+| 4b | Fila do dia com trava de limite | ✅ |
 | 5 | Busca Google Places + trava de cota | ⏳ |
 | 6 | Histórico, resultado e job "sem resposta" | ⏳ |
 | 7 | Relatórios + dashboard + CSV | ⏳ |
