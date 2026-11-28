@@ -9,12 +9,14 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.time.format.DateTimeFormatter;
+import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Configurações do dono (linha única, id = 1, criada pela V1). Mapeia todas as colunas;
- * as da Fila do dia (janelas, geração, diversificação, freio) só ganham tela na fase 4b.
+ * Configurações do dono (linha única, id = 1, criada pela V1): remetente, trava de envio e
+ * Fila do dia (janelas, geração, diversificação, freio).
  */
 @Entity
 @Table(name = "app_settings")
@@ -27,6 +29,8 @@ public class AppSettings {
     public static final int HARD_DAILY_CAP = 50;
 
     public static final short SINGLETON_ID = 1;
+
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
     /** Horário do dono ou janela do cliente: dias ("MON"…) e faixas "HH:mm". */
     public record Slot(String start, String end) {
@@ -75,8 +79,14 @@ public class AppSettings {
     @Column(name = "owner_availability", nullable = false)
     private OwnerAvailability ownerAvailability;
 
-    @Column(name = "queue_generation_time", nullable = false)
-    private LocalTime queueGenerationTime;
+    /**
+     * Coluna "time" (hora de parede, sem fuso) lida e gravada como texto HH:mm: com
+     * hibernate.jdbc.time_zone=UTC o Hibernate converteria um LocalTime de/para UTC e 07:00
+     * viraria 04:00 no fuso da JVM.
+     */
+    @Column(name = "queue_generation_time", nullable = false, columnDefinition = "time")
+    @ColumnTransformer(read = "to_char(queue_generation_time, 'HH24:MI')", write = "cast(? as time)")
+    private String queueGenerationTime;
 
     @Column(name = "diversity_max_pct", nullable = false)
     private int diversityMaxPct;
@@ -103,6 +113,18 @@ public class AppSettings {
     public void updateSendLimits(int dailySendCap, int minSendIntervalS) {
         this.dailySendCap = Math.clamp(dailySendCap, 1, HARD_DAILY_CAP);
         this.minSendIntervalS = Math.max(0, minSendIntervalS);
+    }
+
+    /** Fila do dia (§4.8): já validado pelo SettingsService. */
+    public void updateQueue(ClientWindow clientWindow, OwnerAvailability ownerAvailability,
+                            LocalTime queueGenerationTime, int diversityMaxPct, int brakeRefusalPct,
+                            int brakeBlockCount) {
+        this.clientWindow = clientWindow;
+        this.ownerAvailability = ownerAvailability;
+        this.queueGenerationTime = HH_MM.format(queueGenerationTime);
+        this.diversityMaxPct = diversityMaxPct;
+        this.brakeRefusalPct = brakeRefusalPct;
+        this.brakeBlockCount = brakeBlockCount;
     }
 
     @PreUpdate
@@ -158,7 +180,7 @@ public class AppSettings {
     }
 
     public LocalTime getQueueGenerationTime() {
-        return queueGenerationTime;
+        return LocalTime.parse(queueGenerationTime, HH_MM);
     }
 
     public int getDiversityMaxPct() {

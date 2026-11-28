@@ -18,6 +18,9 @@ public interface ContactAttemptRepository extends JpaRepository<ContactAttempt, 
 
     boolean existsByClientIdAndKindAndUndoneFalse(UUID clientId, ContactKind kind);
 
+    /** O envio (não desfeito) de um item da Fila do dia — para o "desfazer" da fila. */
+    Optional<ContactAttempt> findFirstByQueueItemIdAndUndoneFalseOrderBySentAtDesc(UUID queueItemId);
+
     /** Primeiro contato já feito para este cliente OU para o mesmo telefone em outro cadastro. */
     @Query("""
             select c from ContactAttempt c

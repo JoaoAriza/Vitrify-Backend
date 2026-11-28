@@ -69,7 +69,13 @@ public class ContactAttempt {
 
     ContactAttempt(UUID clientId, UUID showcaseId, ContactKind kind, String phoneE164, String locale,
                    UUID templateId, String messageRendered, Instant sentAt) {
+        this(clientId, showcaseId, null, kind, phoneE164, locale, templateId, messageRendered, sentAt);
+    }
+
+    ContactAttempt(UUID clientId, UUID showcaseId, UUID queueItemId, ContactKind kind, String phoneE164,
+                   String locale, UUID templateId, String messageRendered, Instant sentAt) {
         this.clientId = clientId;
+        this.queueItemId = queueItemId;
         this.showcaseId = showcaseId;
         this.kind = kind;
         this.channel = "WHATSAPP";
@@ -80,7 +86,7 @@ public class ContactAttempt {
         this.sentAt = sentAt;
     }
 
-    Instant undoDeadline() {
+    public Instant undoDeadline() {
         return sentAt.plus(UNDO_WINDOW);
     }
 

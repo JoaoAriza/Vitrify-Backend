@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
+import java.time.format.DateTimeFormatter;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -11,12 +12,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Configurações (HANDOFF §4.8). Nesta fase: remetente ({{meuNome}}, {{minhaEmpresa}}) e a
- * trava de envio. Janelas, geração da fila e freio entram na fase 4b.
+ * Configurações (HANDOFF §4.8):
+ * GET /api/settings — tudo
+ * PUT /api/settings — remetente ({{meuNome}}, {{minhaEmpresa}}) e a trava de envio
+ * PUT /api/settings/queue — Fila do dia: janelas, geração, diversificação e freio
  */
 @RestController
 @RequestMapping("/api/settings")
 class SettingsController {
+
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
     record SettingsRequest(
             @Size(max = 120) String senderName,
@@ -40,12 +45,20 @@ class SettingsController {
             int dailySendCap,
             int minSendIntervalMinutes,
             int hardDailyCap,
-            String ownerTimeZone) {
+            String ownerTimeZone,
+            AppSettings.ClientWindow clientWindow,
+            AppSettings.OwnerAvailability ownerAvailability,
+            String queueGenerationTime,
+            int diversityMaxPct,
+            int brakeRefusalPct,
+            int brakeBlockCount) {
 
         static SettingsResponse of(AppSettings s) {
             return new SettingsResponse(s.getSenderName(), s.getSenderCompany(), s.getSignature(),
                     s.effectiveDailyCap(), s.getMinSendIntervalS() / 60, AppSettings.HARD_DAILY_CAP,
-                    s.ownerZone().getId());
+                    s.ownerZone().getId(), s.getClientWindow(), s.getOwnerAvailability(),
+                    HH_MM.format(s.getQueueGenerationTime()), s.getDiversityMaxPct(), s.getBrakeRefusalPct(),
+                    s.getBrakeBlockCount());
         }
     }
 
@@ -63,5 +76,10 @@ class SettingsController {
     @PutMapping
     SettingsResponse update(@Valid @RequestBody SettingsRequest request) {
         return SettingsResponse.of(settings.update(request));
+    }
+
+    @PutMapping("/queue")
+    SettingsResponse updateQueue(@RequestBody QueueSettingsRequest request) {
+        return SettingsResponse.of(settings.updateQueue(request));
     }
 }

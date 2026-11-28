@@ -19,14 +19,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Contato pelo WhatsApp (HANDOFF §4.5): monta a mensagem no idioma do cliente, gera o link
- * wa.me e registra o envio. O primeiro contato (AMOSTRA) passa pela trava; depois dele, as
- * mensagens de conversa (TEXTO) não contam no limite.
+ * wa.me e registra o envio. O primeiro contato (AMOSTRA) só sai pela Fila do dia (§4.9),
+ * que chama {@link #recordFirstContact} com o lock da fila; depois dele, as mensagens de
+ * conversa (TEXTO) saem daqui e não contam no limite.
  */
 @Service
 public class ContactService {
@@ -44,7 +46,10 @@ public class ContactService {
             Showcase showcase,
             long sentToday,
             int dailyCap,
-            Instant nextAllowedAt) {
+            Instant nextAllowedAt,
+            Instant windowOpensAt,
+            Instant windowClosesAt,
+            String brakeReason) {
 
         public boolean canSend() {
             return blockers.isEmpty();
@@ -55,6 +60,9 @@ public class ContactService {
     public record Sent(ContactAttempt attempt, String url, Showcase showcase, Instant undoUntil) {
     }
 
+    static final String FIRST_CONTACT_VIA_QUEUE = "O primeiro contato sai pela Fila do dia: use \"Enviar agora\", "
+            + "que põe o cliente na fila de hoje e passa pela trava de limite.";
+
     private final ContactAttemptRepository attempts;
     private final ClientRepository clients;
     private final FirstContactGuard guard;
@@ -64,11 +72,13 @@ public class ContactService {
     private final SettingsService settings;
     private final ShowcaseService showcases;
     private final PublishTarget publishTarget;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     ContactService(ContactAttemptRepository attempts, ClientRepository clients, FirstContactGuard guard,
                    DoNotContactService doNotContact, MessageTemplateService templates, MessageComposer composer,
-                   SettingsService settings, ShowcaseService showcases, PublishTarget publishTarget) {
+                   SettingsService settings, ShowcaseService showcases, PublishTarget publishTarget,
+                   ApplicationEventPublisher events, Clock clock) {
         this.attempts = attempts;
         this.clients = clients;
         this.guard = guard;
@@ -78,7 +88,8 @@ public class ContactService {
         this.settings = settings;
         this.showcases = showcases;
         this.publishTarget = publishTarget;
-        this.clock = Clock.systemUTC();
+        this.events = events;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -93,13 +104,13 @@ public class ContactService {
     }
 
     /**
-     * Registra o envio e devolve o link. AMOSTRA: trava completa dentro do lock das
-     * configurações (409 com o motivo se não pode). TEXTO: só depois do primeiro contato.
+     * Registra uma mensagem de conversa (TEXTO) e devolve o link. O primeiro contato não sai
+     * por aqui: 409 apontando para a Fila do dia.
      */
     @Transactional
     public Sent send(UUID clientId, ContactKind kind, UUID showcaseId, UUID templateId) {
         return switch (kind) {
-            case AMOSTRA -> sendFirstContact(clientId, showcaseId, templateId);
+            case AMOSTRA -> throw new ApiException(HttpStatus.CONFLICT, FIRST_CONTACT_VIA_QUEUE);
             case TEXTO -> sendConversation(clientId, templateId);
             case VIDEO -> throw videoNotYet();
         };
@@ -119,6 +130,7 @@ public class ContactService {
         if (attempt.getKind() == ContactKind.AMOSTRA
                 && !attempts.existsByClientIdAndKindAndUndoneFalse(attempt.getClientId(), ContactKind.AMOSTRA)) {
             clients.findById(attempt.getClientId()).ifPresent(Client::revertFirstContact);
+            events.publishEvent(new FirstContactUndone(attempt.getId(), attempt.getClientId(), attempt.getQueueItemId()));
         }
         return attempt;
     }
@@ -133,47 +145,68 @@ public class ContactService {
         return attempt.undoDeadline();
     }
 
-    // ── Primeiro contato ─────────────────────────────────────────────────────
+    // ── Primeiro contato (a Fila do dia chama) ───────────────────────────────
 
-    private Preview firstContactPreview(Client client, AppSettings current, UUID showcaseId, UUID templateId) {
-        FirstContactGuard.Result checks = guard.check(client, current, clock.instant());
-        List<String> blockers = new ArrayList<>(checks.blockers());
+    /** A mensagem do primeiro contato e tudo o que impede de mandá-la agora. */
+    public Preview firstContactPreview(Client client, AppSettings current) {
+        return firstContactPreview(client, current, null, null);
+    }
 
+    /**
+     * Grava o primeiro contato já checado por {@link #firstContactPreview}. Só a Fila do dia
+     * chama, com o lock dela: é o lock que garante que a checagem ainda vale.
+     */
+    public ContactAttempt recordFirstContact(Client client, Preview preview, UUID queueItemId) {
+        if (!preview.canSend() || preview.kind() != ContactKind.AMOSTRA) {
+            throw new IllegalStateException("primeiro contato sem passar pela trava");
+        }
+        ContactAttempt attempt = attempts.saveAndFlush(new ContactAttempt(client.getId(), preview.showcase().getId(),
+                queueItemId, ContactKind.AMOSTRA, client.getPhoneE164(), client.getLocale(), preview.templateId(),
+                preview.message(), clock.instant()));
+        client.markFirstContactSent();
+        return attempt;
+    }
+
+    /** A mensagem e a amostra do primeiro contato, sem a trava (para listar a fila). */
+    public record Draft(String message, MessageTemplate template, Showcase showcase, List<String> problems) {
+    }
+
+    /** Só monta a mensagem: problemas de conteúdo (sem vitrine, sem template, sem "Meu nome"). */
+    public Draft firstContactDraft(Client client, AppSettings current) {
+        return draft(client, current, null, null);
+    }
+
+    private Draft draft(Client client, AppSettings current, UUID showcaseId, UUID templateId) {
+        List<String> problems = new ArrayList<>();
         Showcase showcase = chooseShowcase(client, showcaseId).orElse(null);
         if (showcase == null) {
-            blockers.add("Gere as vitrines antes do primeiro contato: o PNG da amostra vai junto.");
+            problems.add("Gere as vitrines antes do primeiro contato: o PNG da amostra vai junto.");
         }
         Optional<MessageTemplate> template = chooseTemplate(client.getLocale(), TemplatePurpose.AMOSTRA, templateId);
         String message = null;
         if (template.isEmpty()) {
-            blockers.add("Não há template de primeiro contato padrão em " + client.getLocale()
+            problems.add("Não há template de primeiro contato padrão em " + client.getLocale()
                     + ". Crie um em Configurações.");
         } else {
             try {
                 message = composer.compose(template.get().getBody(), client, current, link(showcase));
             } catch (ApiException e) {
-                blockers.add(e.getMessage());
+                problems.add(e.getMessage());
             }
         }
-        return new Preview(ContactKind.AMOSTRA, client.getLocale(), message, null, List.copyOf(blockers),
-                template.map(MessageTemplate::getId).orElse(null), template.map(MessageTemplate::getName).orElse(null),
-                showcase, checks.sentToday(), checks.dailyCap(), checks.nextAllowedAt());
+        return new Draft(message, template.orElse(null), showcase, List.copyOf(problems));
     }
 
-    private Sent sendFirstContact(UUID clientId, UUID showcaseId, UUID templateId) {
-        // Lock antes de tudo: quem chegar depois espera e já vê este envio na contagem.
-        AppSettings current = settings.lockForFirstContact();
-        Client client = findClient(clientId);
-        Preview preview = firstContactPreview(client, current, showcaseId, templateId);
-        if (!preview.canSend()) {
-            throw new ApiException(HttpStatus.CONFLICT, String.join(" ", preview.blockers()));
-        }
-        ContactAttempt attempt = attempts.saveAndFlush(new ContactAttempt(client.getId(), preview.showcase().getId(),
-                ContactKind.AMOSTRA, client.getPhoneE164(), client.getLocale(), preview.templateId(),
-                preview.message(), clock.instant()));
-        client.markFirstContactSent();
-        return new Sent(attempt, WhatsAppLinks.chat(client.getPhoneE164(), preview.message()), preview.showcase(),
-                attempt.undoDeadline());
+    private Preview firstContactPreview(Client client, AppSettings current, UUID showcaseId, UUID templateId) {
+        FirstContactGuard.Result checks = guard.check(client, current, clock.instant());
+        Draft draft = draft(client, current, showcaseId, templateId);
+        List<String> blockers = new ArrayList<>(checks.blockers());
+        blockers.addAll(draft.problems());
+        MessageTemplate template = draft.template();
+        return new Preview(ContactKind.AMOSTRA, client.getLocale(), draft.message(), null, List.copyOf(blockers),
+                template == null ? null : template.getId(), template == null ? null : template.getName(),
+                draft.showcase(), checks.sentToday(), checks.dailyCap(), checks.nextAllowedAt(),
+                checks.windowOpensAt(), checks.windowClosesAt(), checks.brake().reason());
     }
 
     // ── Conversa (depois do primeiro contato) ────────────────────────────────
@@ -184,7 +217,7 @@ public class ContactService {
             blockers.add("Este cliente está na lista \"não contatar\".");
         }
         if (!attempts.existsByClientIdAndKindAndUndoneFalse(client.getId(), ContactKind.AMOSTRA)) {
-            blockers.add("O primeiro contato sai por \"Enviar agora\", que passa pela trava de limite.");
+            blockers.add(FIRST_CONTACT_VIA_QUEUE);
         }
         // Na conversa o template é opcional: sem ele, o link só abre o chat.
         MessageTemplate template = templateId == null ? null : templates.get(templateId);
@@ -199,7 +232,7 @@ public class ContactService {
         String url = blockers.isEmpty() ? WhatsAppLinks.chat(client.getPhoneE164(), message) : null;
         return new Preview(ContactKind.TEXTO, client.getLocale(), message, url, List.copyOf(blockers),
                 template == null ? null : template.getId(), template == null ? null : template.getName(), null,
-                0, current.effectiveDailyCap(), null);
+                0, current.effectiveDailyCap(), null, null, null, null);
     }
 
     private Sent sendConversation(UUID clientId, UUID templateId) {

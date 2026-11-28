@@ -158,6 +158,20 @@ public class Client {
         }
     }
 
+    /** Entrou na Fila do dia. */
+    public void markQueued() {
+        if (status == ClientStatus.VITRINE_GERADA) {
+            status = ClientStatus.NA_FILA;
+        }
+    }
+
+    /** Saiu da fila sem envio (pulado, adiado, substituído): volta para o pool. */
+    public void unqueue() {
+        if (status == ClientStatus.NA_FILA) {
+            status = ClientStatus.VITRINE_GERADA;
+        }
+    }
+
     /** "Desfazer" o primeiro contato: volta para antes do envio. */
     public void revertFirstContact() {
         if (status == ClientStatus.ENVIADO) {

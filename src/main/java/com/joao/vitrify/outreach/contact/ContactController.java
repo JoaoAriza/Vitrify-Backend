@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * GET  /api/clients/{id}/contact-preview?kind=AMOSTRA|TEXTO — o que sairia e por que não pode
  * GET  /api/clients/{id}/whatsapp-link — link da conversa (só depois do 1º contato; senão 409)
- * POST /api/clients/{id}/contacts — registra e devolve o link (AMOSTRA passa pela trava)
+ * POST /api/clients/{id}/contacts — registra a conversa e devolve o link (AMOSTRA → 409: sai pela Fila do dia)
  * POST /api/contacts/{id}/undo — até 10 s depois
  * GET  /api/clients/{id}/contacts — histórico
  */
@@ -40,7 +40,8 @@ class ContactController {
     record PreviewResponse(ContactKind kind, String locale, String message, String url, boolean canSend,
                            List<String> blockers, UUID templateId, String templateName, ShowcaseRef showcase,
                            String phoneType, boolean whatsappEnabled, long sentToday, int dailyCap,
-                           Instant nextAllowedAt) {
+                           Instant nextAllowedAt, Instant windowOpensAt, Instant windowClosesAt,
+                           String brakeReason) {
     }
 
     record WhatsappLinkResponse(String url, String message, String locale, String phoneType) {
@@ -79,7 +80,8 @@ class ContactController {
         Client client = clients.findById(clientId).orElseThrow();
         return new PreviewResponse(p.kind(), p.locale(), p.message(), p.url(), p.canSend(), p.blockers(),
                 p.templateId(), p.templateName(), ShowcaseRef.of(p.showcase()), client.getPhoneType(),
-                client.isWhatsappEnabled(), p.sentToday(), p.dailyCap(), p.nextAllowedAt());
+                client.isWhatsappEnabled(), p.sentToday(), p.dailyCap(), p.nextAllowedAt(), p.windowOpensAt(),
+                p.windowClosesAt(), p.brakeReason());
     }
 
     /** Spec §6: link da conversa, só para quem já recebeu o primeiro contato (senão 409). */
