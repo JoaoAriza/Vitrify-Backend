@@ -1,0 +1,68 @@
+package com.joao.vitrify.outreach.template;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Substituição simples de {{variável}} (HANDOFF §4.5). Sem lógica, sem expressão: o texto é
+ * do dono, os valores vêm do cadastro e das configurações. Variável desconhecida é erro.
+ */
+public final class MessageRenderer {
+
+    public static final String ESTABELECIMENTO = "estabelecimento";
+    public static final String CIDADE = "cidade";
+    public static final String MEU_NOME = "meuNome";
+    public static final String MINHA_EMPRESA = "minhaEmpresa";
+    public static final String LINK = "link";
+
+    public static final List<String> VARIABLES = List.of(ESTABELECIMENTO, CIDADE, MEU_NOME, MINHA_EMPRESA, LINK);
+
+    private static final Pattern VARIABLE = Pattern.compile("\\{\\{\\s*([A-Za-z]+)\\s*}}");
+
+    private MessageRenderer() {
+    }
+
+    /** Variáveis usadas no texto, na ordem em que aparecem (sem repetir). */
+    public static Set<String> variablesIn(String body) {
+        Set<String> found = new LinkedHashSet<>();
+        Matcher m = VARIABLE.matcher(body == null ? "" : body);
+        while (m.find()) {
+            found.add(m.group(1));
+        }
+        return found;
+    }
+
+    public static List<String> unknownVariables(String body) {
+        List<String> unknown = new ArrayList<>();
+        for (String name : variablesIn(body)) {
+            if (!VARIABLES.contains(name)) {
+                unknown.add(name);
+            }
+        }
+        return unknown;
+    }
+
+    /**
+     * Troca cada {{variável}} conhecida pelo valor (null vira vazio — ex.: {{link}} enquanto
+     * só existe localhost). Variável desconhecida fica como está, para a prévia mostrar o erro.
+     * Espaço duplo que sobrar de um valor vazio é colapsado.
+     */
+    public static String render(String body, Map<String, String> values) {
+        Matcher m = VARIABLE.matcher(body);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String name = m.group(1);
+            String value = VARIABLES.contains(name) ? values.getOrDefault(name, "") : m.group();
+            m.appendReplacement(out, Matcher.quoteReplacement(value == null ? "" : value));
+        }
+        m.appendTail(out);
+        // Só colapsa espaço duplo. Não mexe em espaço antes de pontuação: o francês usa
+        // ("Bonjour !", "Voulez-vous en voir plus ?").
+        return out.toString().replaceAll("[ \\t]{2,}", " ").strip();
+    }
+}
