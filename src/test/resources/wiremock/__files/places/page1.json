@@ -1,0 +1,69 @@
+{
+  "places": [
+    {
+      "id": "ChIJ-teste-pao-quente",
+      "displayName": { "text": "Padaria Pão Quente", "languageCode": "pt-BR" },
+      "formattedAddress": "Av. Brasil, 100 - Zona 7, Maringá - PR, 87020-000, Brasil",
+      "addressComponents": [
+        { "longText": "100", "shortText": "100", "types": ["street_number"] },
+        { "longText": "Zona 7", "shortText": "Zona 7", "types": ["sublocality_level_1", "sublocality", "political"] },
+        { "longText": "Maringá", "shortText": "Maringá", "types": ["administrative_area_level_2", "political"] },
+        { "longText": "Paraná", "shortText": "PR", "types": ["administrative_area_level_1", "political"] },
+        { "longText": "Brasil", "shortText": "BR", "types": ["country", "political"] }
+      ],
+      "primaryType": "bakery",
+      "businessStatus": "OPERATIONAL",
+      "internationalPhoneNumber": "+55 44 99999-1111",
+      "rating": 4.6,
+      "userRatingCount": 120,
+      "regularOpeningHours": {
+        "periods": [
+          { "open": { "day": 1, "hour": 7, "minute": 0 }, "close": { "day": 1, "hour": 19, "minute": 0 } },
+          { "open": { "day": 2, "hour": 7, "minute": 0 }, "close": { "day": 2, "hour": 19, "minute": 0 } },
+          { "open": { "day": 0, "hour": 7, "minute": 0 }, "close": { "day": 0, "hour": 12, "minute": 30 } }
+        ],
+        "weekdayDescriptions": ["segunda-feira: 07:00–19:00"]
+      },
+      "googleMapsUri": "https://maps.google.com/?cid=1001"
+    },
+    {
+      "id": "ChIJ-teste-estrela",
+      "displayName": { "text": "Panificadora Estrela", "languageCode": "pt-BR" },
+      "formattedAddress": "R. Neo Alves Martins, 200 - Centro, Maringá - PR, Brasil",
+      "addressComponents": [
+        { "longText": "Maringá", "shortText": "Maringá", "types": ["locality", "political"] },
+        { "longText": "Paraná", "shortText": "PR", "types": ["administrative_area_level_1", "political"] }
+      ],
+      "primaryType": "bakery",
+      "businessStatus": "OPERATIONAL",
+      "internationalPhoneNumber": "+55 44 3025-2222",
+      "websiteUri": "https://www.instagram.com/panificadora.estrela/",
+      "rating": 4.2,
+      "userRatingCount": 15,
+      "googleMapsUri": "https://maps.google.com/?cid=1002"
+    },
+    {
+      "id": "ChIJ-teste-fechada",
+      "displayName": { "text": "Confeitaria Doce Vida", "languageCode": "pt-BR" },
+      "formattedAddress": "R. Santos Dumont, 300, Maringá - PR, Brasil",
+      "primaryType": "bakery",
+      "businessStatus": "CLOSED_PERMANENTLY",
+      "internationalPhoneNumber": "+55 44 99666-5555",
+      "googleMapsUri": "https://maps.google.com/?cid=1003"
+    },
+    {
+      "id": "ChIJ-teste-central",
+      "displayName": { "text": "Padaria Central", "languageCode": "pt-BR" },
+      "formattedAddress": "Av. Herval, 400 - Centro, Maringá - PR, Brasil",
+      "primaryType": "bakery",
+      "businessStatus": "OPERATIONAL",
+      "internationalPhoneNumber": "+55 44 99888-3333",
+      "websiteUri": "https://padariacentral.com.br/",
+      "rating": 4.8,
+      "userRatingCount": 300,
+      "googleMapsUri": "https://maps.google.com/?cid=1004",
+      "campoNovoQueOGoogleInventou": { "qualquer": "coisa" }
+    }
+  ],
+  "nextPageToken": "token-pagina-2"
+}

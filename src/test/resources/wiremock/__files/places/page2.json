@@ -1,0 +1,26 @@
+{
+  "places": [
+    {
+      "id": "ChIJ-teste-bom-dia",
+      "displayName": { "text": "Padaria Bom Dia", "languageCode": "pt-BR" },
+      "formattedAddress": "R. Pioneiro, 500 - Jardim Alvorada, Maringá - PR, Brasil",
+      "primaryType": "bakery",
+      "businessStatus": "OPERATIONAL",
+      "rating": 3.9,
+      "userRatingCount": 8,
+      "googleMapsUri": "https://maps.google.com/?cid=1005"
+    },
+    {
+      "id": "ChIJ-teste-pao-quente",
+      "displayName": { "text": "Padaria Pão Quente", "languageCode": "pt-BR" },
+      "formattedAddress": "Av. Brasil, 100 - Zona 7, Maringá - PR, 87020-000, Brasil",
+      "primaryType": "bakery",
+      "businessStatus": "OPERATIONAL",
+      "internationalPhoneNumber": "+55 44 99999-1111",
+      "rating": 4.6,
+      "userRatingCount": 120,
+      "googleMapsUri": "https://maps.google.com/?cid=1001"
+    }
+  ],
+  "nextPageToken": "token-pagina-3"
+}

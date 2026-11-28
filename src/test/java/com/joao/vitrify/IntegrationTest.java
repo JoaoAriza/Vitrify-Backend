@@ -27,8 +27,12 @@ import org.springframework.context.annotation.Import;
             "app.video.worker-enabled=false",
             // Sem agendador da Fila do dia: o relógio é parado e cada chamada à API faz a manutenção.
             "app.queue.scheduler-enabled=false",
+            // Nada agendado (fila, retenção): cada teste chama o que precisa.
+            "app.scheduling.enabled=false",
+            // Teto de cota fixo nos testes (independe do .env).
+            "app.places.monthly-limit-enterprise=900",
         })
-@Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
+@Import({TestcontainersConfiguration.class, TestClockConfiguration.class, PlacesMockConfiguration.class})
 public @interface IntegrationTest {
 
     /** Com maiúsculas de propósito: o seed precisa normalizar. */

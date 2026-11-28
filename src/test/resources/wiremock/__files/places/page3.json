@@ -1,0 +1,15 @@
+{
+  "places": [
+    {
+      "id": "ChIJ-teste-vila-nova",
+      "displayName": { "text": "Padaria Vila Nova", "languageCode": "pt-BR" },
+      "formattedAddress": "R. Vila Nova, 600 - Vila Nova, Maringá - PR, Brasil",
+      "primaryType": "bakery",
+      "businessStatus": "OPERATIONAL",
+      "internationalPhoneNumber": "+55 44 99777-4444",
+      "rating": 4.4,
+      "userRatingCount": 25,
+      "googleMapsUri": "https://maps.google.com/?cid=1006"
+    }
+  ]
+}
