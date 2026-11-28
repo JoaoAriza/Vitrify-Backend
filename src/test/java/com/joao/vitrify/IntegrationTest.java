@@ -22,6 +22,9 @@ import org.springframework.context.annotation.Import;
             "app.admin.password=" + IntegrationTest.ADMIN_SEED_PASSWORD,
             // Fotos dos testes ficam em target/, nunca no storage real.
             "app.storage.root=target/test-storage",
+            // Sem fila de vídeo em segundo plano: cada gerar vitrine dispararia minutos de
+            // Chromium + FFmpeg. O teste de vídeo chama a geração direto.
+            "app.video.worker-enabled=false",
         })
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {
