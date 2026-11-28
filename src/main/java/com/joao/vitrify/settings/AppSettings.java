@@ -1,0 +1,175 @@
+package com.joao.vitrify.settings;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.List;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+/**
+ * Configurações do dono (linha única, id = 1, criada pela V1). Mapeia todas as colunas;
+ * as da Fila do dia (janelas, geração, diversificação, freio) só ganham tela na fase 4b.
+ */
+@Entity
+@Table(name = "app_settings")
+public class AppSettings {
+
+    /**
+     * Teto de primeiros contatos por dia FIXO NO CÓDIGO (HANDOFF §4.9): passar disso exige
+     * mudar o código, de propósito. A tela aceita de 1 até aqui; o banco também recusa > 50.
+     */
+    public static final int HARD_DAILY_CAP = 50;
+
+    public static final short SINGLETON_ID = 1;
+
+    /** Horário do dono ou janela do cliente: dias ("MON"…) e faixas "HH:mm". */
+    public record Slot(String start, String end) {
+    }
+
+    public record ClientWindow(List<String> days, List<Slot> slots) {
+    }
+
+    public record OwnerAvailability(String timeZone, List<String> days, List<Slot> slots) {
+    }
+
+    @Id
+    private short id;
+
+    @Column(name = "sender_name")
+    private String senderName;
+
+    @Column(name = "sender_company")
+    private String senderCompany;
+
+    private String signature;
+
+    @Column(name = "no_response_days", nullable = false)
+    private int noResponseDays;
+
+    @Column(name = "fallback_locale", nullable = false)
+    private String fallbackLocale;
+
+    @Column(name = "maps_monthly_limit_enterprise", nullable = false)
+    private int mapsMonthlyLimitEnterprise;
+
+    @Column(name = "maps_monthly_limit_essentials", nullable = false)
+    private int mapsMonthlyLimitEssentials;
+
+    @Column(name = "daily_send_cap", nullable = false)
+    private int dailySendCap;
+
+    @Column(name = "min_send_interval_s", nullable = false)
+    private int minSendIntervalS;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "client_window", nullable = false)
+    private ClientWindow clientWindow;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "owner_availability", nullable = false)
+    private OwnerAvailability ownerAvailability;
+
+    @Column(name = "queue_generation_time", nullable = false)
+    private LocalTime queueGenerationTime;
+
+    @Column(name = "diversity_max_pct", nullable = false)
+    private int diversityMaxPct;
+
+    @Column(name = "brake_refusal_pct", nullable = false)
+    private int brakeRefusalPct;
+
+    @Column(name = "brake_block_count", nullable = false)
+    private int brakeBlockCount;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected AppSettings() {
+        // JPA
+    }
+
+    public void updateSender(String senderName, String senderCompany, String signature) {
+        this.senderName = senderName;
+        this.senderCompany = senderCompany;
+        this.signature = signature;
+    }
+
+    public void updateSendLimits(int dailySendCap, int minSendIntervalS) {
+        this.dailySendCap = Math.clamp(dailySendCap, 1, HARD_DAILY_CAP);
+        this.minSendIntervalS = Math.max(0, minSendIntervalS);
+    }
+
+    @PreUpdate
+    void touch() {
+        this.updatedAt = Instant.now();
+    }
+
+    /** Fuso do dono: define o que é "hoje" para o limite diário. */
+    public ZoneId ownerZone() {
+        String zone = ownerAvailability == null ? null : ownerAvailability.timeZone();
+        return ZoneId.of(zone == null || zone.isBlank() ? "America/Sao_Paulo" : zone);
+    }
+
+    /** O limite em vigor nunca passa do teto do código, mesmo que alguém mexa no banco. */
+    public int effectiveDailyCap() {
+        return Math.clamp(dailySendCap, 1, HARD_DAILY_CAP);
+    }
+
+    public String getSenderName() {
+        return senderName;
+    }
+
+    public String getSenderCompany() {
+        return senderCompany;
+    }
+
+    public String getSignature() {
+        return signature;
+    }
+
+    public int getNoResponseDays() {
+        return noResponseDays;
+    }
+
+    public String getFallbackLocale() {
+        return fallbackLocale;
+    }
+
+    public int getDailySendCap() {
+        return dailySendCap;
+    }
+
+    public int getMinSendIntervalS() {
+        return minSendIntervalS;
+    }
+
+    public ClientWindow getClientWindow() {
+        return clientWindow;
+    }
+
+    public OwnerAvailability getOwnerAvailability() {
+        return ownerAvailability;
+    }
+
+    public LocalTime getQueueGenerationTime() {
+        return queueGenerationTime;
+    }
+
+    public int getDiversityMaxPct() {
+        return diversityMaxPct;
+    }
+
+    public int getBrakeRefusalPct() {
+        return brakeRefusalPct;
+    }
+
+    public int getBrakeBlockCount() {
+        return brakeBlockCount;
+    }
+}
