@@ -132,6 +132,40 @@ metadados; o arquivo vai para `../storage/uploads/{uuid}.jpg` (variável `STORAG
 - Uma vitrine típica leva ~1 min. Os testes de vídeo (Chromium + FFmpeg de verdade) levam
   ~3 min e são pulados se o FFmpeg não estiver instalado.
 
+## Contato pelo WhatsApp (resumo)
+
+Modo assistido: o app monta o link `wa.me` com o texto no idioma do cliente e **registra** o
+envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai colada à mão).
+
+| Endpoint | O que faz |
+|---|---|
+| `GET /api/clients/{id}/contact-preview?kind=&showcaseId=&templateId=` | texto pronto + bloqueios + contador do dia (não registra nada) |
+| `POST /api/clients/{id}/contacts` | `{kind, showcaseId?, templateId?}` → registra e devolve o link `wa.me` |
+| `POST /api/contacts/{id}/undo` | desfaz um envio em até 10 s |
+| `GET /api/clients/{id}/contacts` | histórico de envios do cliente |
+| `GET /api/clients/{id}/whatsapp-link` | link da conversa sem texto (409 antes do primeiro contato) |
+| `GET` · `PUT /api/settings` | remetente (nome, empresa, assinatura), limite diário e intervalo mínimo |
+| `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (amostra / vídeo) |
+| `POST /api/message-templates/preview` | prévia com dados de exemplo e variáveis desconhecidas |
+| `GET` · `POST /api/do-not-contact`, `DELETE /api/do-not-contact/{id}` | lista de não contatar (telefone e/ou `place_id`) |
+| `POST /api/clients/{id}/do-not-contact` | põe o cliente na lista (pedido de parada / LGPD) |
+
+- **Tipos**: `AMOSTRA` (primeiro contato, com a imagem da vitrine), `TEXTO` (conversa depois
+  dele, não conta no limite) e `VIDEO` — recusado com 409 até existir `AMOSTRA_ACEITA` (Fase 6).
+- **Trava do primeiro contato** (`FirstContactGuard`), checada com a linha de `app_settings`
+  travada (`SELECT … FOR UPDATE`), então dois cliques ao mesmo tempo não furam o limite:
+  não contatar · telefone sem WhatsApp · telefone/`place_id` que já recebeu amostra em outro
+  cadastro · limite diário (padrão 20, teto fixo 50 no código e no banco) · intervalo mínimo
+  entre primeiros contatos (padrão 3 min). "Hoje" é o dia no fuso do dono (`America/Sao_Paulo`).
+- **Templates**: variáveis `{{estabelecimento}}`, `{{cidade}}`, `{{meuNome}}`,
+  `{{minhaEmpresa}}`, `{{link}}`; variável desconhecida é recusada ao salvar. Seeds em pt-BR,
+  pt-PT, es, en, fr, de, it (V3). Cada idioma + finalidade tem exatamente um padrão.
+- **Link**: `https://wa.me/{dígitos do E.164}?text=…` com o texto em UTF-8 e espaço como `%20`
+  (o `URLEncoder` é de formulário e põe `+` no lugar do espaço, que o WhatsApp mostraria no
+  texto; um `+` de verdade sai como `%2B`).
+- **Desfazer**: 10 s (+3 s de folga para a rede); o envio desfeito sai da contagem do dia e o
+  cliente volta de `ENVIADO` para `VITRINE_GERADA` se não sobrou outra amostra ativa.
+
 ## Testes
 
 ```powershell
@@ -168,7 +202,7 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 | 2 | Cadastro manual + foto + tema | ✅ |
 | 3 | Vitrines (3 modelos, preview, PNG, ZIP) | ✅ |
 | 3b | Vídeo da vitrine (Playwright + FFmpeg) | ✅ |
-| 4 | Contato manual: telefone, idioma, templates, wa.me | ⏳ |
+| 4 | Contato manual: telefone, idioma, templates, wa.me | ✅ |
 | 4b | Fila do dia com trava de limite | ⏳ |
 | 5 | Busca Google Places + trava de cota | ⏳ |
 | 6 | Histórico, resultado e job "sem resposta" | ⏳ |
