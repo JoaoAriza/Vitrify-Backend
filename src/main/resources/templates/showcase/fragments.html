@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<!--/*
+  Pedaços comuns aos 3 modelos. Regra 6 do HANDOFF: dado do cliente só por th:text /
+  th:href / th:src / th:content (escapados). O único th:utext é o CSS, que é nosso.
+*/-->
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head th:fragment="head">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--/* Sem script nenhum: mesmo que um escape falhasse, nada executaria. */-->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex, nofollow">
+  <title th:text="${view.title}">Vitrine</title>
+  <meta name="description" th:if="${view.tagline}" th:content="${view.tagline}">
+  <meta name="theme-color" th:content="${view.themeColor}">
+  <style th:if="${view.inlineCss}" th:utext="${view.inlineCss}"></style>
+  <link th:unless="${view.inlineCss}" rel="stylesheet" href="assets/style.css">
+</head>
+
+<body>
+
+<!--/* ── Serviços ── */-->
+<ul th:fragment="serviceList" class="service-list">
+  <li th:each="service : ${view.services}" class="service">
+    <span class="service-name" th:text="${service.name}">Serviço</span>
+    <span class="service-price" th:if="${service.price}" th:text="${service.price}">R$ 0</span>
+    <p class="service-desc" th:if="${service.description}" th:text="${service.description}">Descrição</p>
+  </li>
+</ul>
+
+<div th:fragment="serviceCards" class="service-cards">
+  <article th:each="service : ${view.services}" class="service-card">
+    <h3 th:text="${service.name}">Serviço</h3>
+    <p class="service-desc" th:if="${service.description}" th:text="${service.description}">Descrição</p>
+    <span class="service-badge" th:if="${service.price}" th:text="${service.price}">R$ 0</span>
+  </article>
+</div>
+
+<!--/* ── Horário ── */-->
+<dl th:fragment="hours" class="hours">
+  <div th:each="row : ${view.hours}" class="hours-row" th:classappend="${row.closed} ? 'is-closed'">
+    <dt th:text="${row.day}">Segunda-feira</dt>
+    <dd th:text="${row.text}">08:00–18:00</dd>
+  </div>
+</dl>
+
+<!--/* ── Contato ── */-->
+<ul th:fragment="contactList" class="contact-list">
+  <!--/* Um item só para o número: ligar e, se tiver WhatsApp, abrir a conversa. */-->
+  <li class="contact-item">
+    <svg th:replace="~{icons :: ${view.primaryCtaIcon}}"></svg>
+    <span>
+      <span class="contact-label"
+            th:text="${view.whatsappUrl} ? 'WhatsApp · ' + ${view.labels['phone']} : ${view.labels['phone']}">Telefone</span>
+      <a th:href="${view.telUrl}" th:text="${view.phoneDisplay}">+55</a>
+      <th:block th:if="${view.whatsappUrl}"><br>
+        <a th:href="${view.whatsappUrl}" target="_blank" rel="noopener noreferrer"
+           th:text="${view.labels['whatsappCta']}">Chamar no WhatsApp</a>
+      </th:block>
+    </span>
+  </li>
+  <li class="contact-item" th:if="${view.email}">
+    <svg th:replace="~{icons :: ui-mail}"></svg>
+    <span>
+      <span class="contact-label" th:text="${view.labels['email']}">E-mail</span>
+      <a th:href="${view.mailtoUrl}" th:text="${view.email}">email</a>
+    </span>
+  </li>
+  <li class="contact-item" th:if="${view.address}">
+    <svg th:replace="~{icons :: ui-pin}"></svg>
+    <span>
+      <span class="contact-label" th:text="${view.labels['address']}">Endereço</span>
+      <span th:text="${view.address}">Rua</span><br>
+      <span class="muted" th:text="${view.cityLine}">Cidade</span><br>
+      <a th:href="${view.mapsUrl}" target="_blank" rel="noopener noreferrer" th:text="${view.labels['directions']}">Como chegar</a>
+    </span>
+  </li>
+  <li class="contact-item" th:unless="${view.address}">
+    <svg th:replace="~{icons :: ui-pin}"></svg>
+    <span>
+      <span class="contact-label" th:text="${view.labels['address']}">Endereço</span>
+      <span th:text="${view.cityLine}">Cidade</span>
+    </span>
+  </li>
+</ul>
+
+<ul th:fragment="socialList" class="social-list" th:if="${view.hasSocial}">
+  <li th:if="${view.website}">
+    <a th:href="${view.website}" target="_blank" rel="noopener noreferrer">
+      <svg th:replace="~{icons :: ui-globe}"></svg><span th:text="${view.websiteDisplay}">site</span>
+    </a>
+  </li>
+  <li th:if="${view.instagram}">
+    <a th:href="${view.instagram}" target="_blank" rel="noopener noreferrer">
+      <svg th:replace="~{icons :: ui-camera}"></svg><span th:text="${view.instagramDisplay}">@perfil</span>
+    </a>
+  </li>
+  <li th:if="${view.facebook}">
+    <a th:href="${view.facebook}" target="_blank" rel="noopener noreferrer">
+      <svg th:replace="~{icons :: ui-people}"></svg><span>Facebook</span>
+    </a>
+  </li>
+</ul>
+
+<!--/* ── Botão flutuante (só se o número tem WhatsApp) ── */-->
+<a th:fragment="whatsappFloat" th:if="${view.whatsappUrl}" class="wa-float" th:href="${view.whatsappUrl}"
+   target="_blank" rel="noopener noreferrer" th:aria-label="${view.labels['whatsappCta']}">
+  <svg th:replace="~{icons :: ui-chat}"></svg>
+  <span class="wa-float-label">WhatsApp</span>
+</a>
+
+<!--/* ── Rodapé ── */-->
+<footer th:fragment="footer" class="footer">
+  <div class="container">
+    <span>© <span th:text="${view.year}">2026</span> <span th:text="${view.name}">Nome</span>. <span th:text="${view.labels['rights']}">Todos os direitos reservados.</span></span>
+    <span th:text="${view.cityLine}">Cidade</span>
+  </div>
+</footer>
+
+</body>
+</html>

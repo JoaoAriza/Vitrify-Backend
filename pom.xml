@@ -29,6 +29,7 @@
         <libphonenumber-geocoder.version>3.44</libphonenumber-geocoder.version>
         <thumbnailator.version>0.4.21</thumbnailator.version>
         <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
+        <playwright.version>1.65.1</playwright.version>
     </properties>
 
     <dependencies>
@@ -83,6 +84,20 @@
             <groupId>com.twelvemonkeys.imageio</groupId>
             <artifactId>imageio-webp</artifactId>
             <version>${twelvemonkeys.version}</version>
+        </dependency>
+
+        <!-- Vitrine: Thymeleaf standalone (fora do MVC) gera HTML autocontido -->
+        <dependency>
+            <groupId>org.thymeleaf</groupId>
+            <artifactId>thymeleaf</artifactId>
+        </dependency>
+
+        <!-- PNG da vitrine (e o vídeo na fase 3b): Chromium headless. O navegador é
+             instalado à parte (ver README) — o app nunca baixa nada sozinho. -->
+        <dependency>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <version>${playwright.version}</version>
         </dependency>
 
         <!-- Banco: JPA + Flyway (no Boot 4 o Flyway precisa do starter próprio) -->

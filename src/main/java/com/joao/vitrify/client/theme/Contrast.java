@@ -68,6 +68,16 @@ public final class Contrast {
         return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     }
 
+    /** Mistura duas cores #rrggbb: t = 0 → a, t = 1 → b. */
+    public static String mix(String hexA, String hexB, double t) {
+        int a = Integer.parseInt(hexA.substring(1), 16);
+        int b = Integer.parseInt(hexB.substring(1), 16);
+        int r = (int) Math.round(((a >> 16) & 0xff) * (1 - t) + ((b >> 16) & 0xff) * t);
+        int g = (int) Math.round(((a >> 8) & 0xff) * (1 - t) + ((b >> 8) & 0xff) * t);
+        int bl = (int) Math.round((a & 0xff) * (1 - t) + (b & 0xff) * t);
+        return String.format(Locale.ROOT, "#%02x%02x%02x", r, g, bl);
+    }
+
     /** Luminância relativa (WCAG 2.x). */
     public static double luminance(String hex) {
         int rgb = Integer.parseInt(hex.substring(1), 16);

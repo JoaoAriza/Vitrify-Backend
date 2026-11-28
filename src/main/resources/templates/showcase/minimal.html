@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<!--/* Modelo "minimal": página única, tipografia grande, sem dependência de foto —
+       é o que melhor funciona sem foto (HANDOFF §4.4). */-->
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${view.lang}">
+<head th:replace="~{fragments :: head}"></head>
+<body th:class="${view.bodyClass}" th:style="${view.cssVariables}">
+
+<main class="page">
+  <header class="intro">
+    <span th:unless="${view.photoSrc}" class="intro-icon"><svg th:replace="~{icons :: ${view.icon}}"></svg></span>
+    <p class="eyebrow"><span th:text="${view.category}">Categoria</span> · <span th:text="${view.cityLine}">Cidade</span></p>
+    <h1 th:text="${view.name}">Nome</h1>
+    <p class="lead" th:if="${view.tagline}" th:text="${view.tagline}">Slogan</p>
+    <a class="btn btn-primary" th:href="${view.primaryCtaUrl}" th:target="${view.primaryCtaExternal} ? '_blank'" th:rel="${view.primaryCtaExternal} ? 'noopener noreferrer'">
+      <svg th:replace="~{icons :: ${view.primaryCtaIcon}}"></svg><span th:text="${view.primaryCtaLabel}">WhatsApp</span>
+    </a>
+  </header>
+
+  <img th:if="${view.photoSrc}" class="intro-photo" th:src="${view.photoSrc}" th:alt="${view.name}"
+       th:width="${view.photoWidth}" th:height="${view.photoHeight}" fetchpriority="high">
+
+  <section class="row" th:if="${view.hasAbout}">
+    <h2 class="row-label" th:text="${view.labels['about']}">Sobre</h2>
+    <div class="row-body prose">
+      <p th:each="paragraph : ${view.aboutParagraphs}" th:text="${paragraph}">Texto</p>
+    </div>
+  </section>
+
+  <section class="row" th:if="${view.hasServices}">
+    <h2 class="row-label" th:text="${view.labels['services']}">Serviços</h2>
+    <div class="row-body">
+      <ul th:replace="~{fragments :: serviceList}"></ul>
+    </div>
+  </section>
+
+  <section class="row" th:if="${view.hasHours}">
+    <h2 class="row-label" th:text="${view.labels['hours']}">Horário</h2>
+    <div class="row-body">
+      <dl th:replace="~{fragments :: hours}"></dl>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2 class="row-label" th:text="${view.labels['contact']}">Contato</h2>
+    <div class="row-body">
+      <ul th:replace="~{fragments :: contactList}"></ul>
+      <ul th:replace="~{fragments :: socialList}"></ul>
+    </div>
+  </section>
+</main>
+
+<footer th:replace="~{fragments :: footer}"></footer>
+<a th:replace="~{fragments :: whatsappFloat}"></a>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<!--/* Modelo "clássico": hero com foto (ou gradiente + ícone), sobre, serviços em lista,
+       horário, contato e botão flutuante de WhatsApp (HANDOFF §4.4). */-->
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${view.lang}">
+<head th:replace="~{fragments :: head}"></head>
+<body th:class="${view.bodyClass}" th:style="${view.cssVariables}">
+
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a class="brand" href="#inicio" th:text="${view.name}">Nome</a>
+    <nav class="topnav" th:aria-label="${view.labels['menu']}">
+      <a th:if="${view.hasAbout}" href="#sobre" th:text="${view.labels['about']}">Sobre</a>
+      <a th:if="${view.hasServices}" href="#servicos" th:text="${view.labels['services']}">Serviços</a>
+      <a th:if="${view.hasHours}" href="#horario" th:text="${view.labels['hours']}">Horário</a>
+      <a href="#contato" th:text="${view.labels['contact']}">Contato</a>
+    </nav>
+  </div>
+</header>
+
+<main id="inicio">
+  <section class="hero">
+    <img th:if="${view.photoSrc}" class="hero-photo" th:src="${view.photoSrc}" th:alt="${view.name}"
+         th:width="${view.photoWidth}" th:height="${view.photoHeight}" fetchpriority="high">
+    <div class="container hero-content">
+      <span th:unless="${view.photoSrc}" class="hero-icon"><svg th:replace="~{icons :: ${view.icon}}"></svg></span>
+      <p class="hero-kicker" th:text="${view.category}">Categoria</p>
+      <h1 th:text="${view.name}">Nome</h1>
+      <p class="hero-tagline" th:if="${view.tagline}" th:text="${view.tagline}">Slogan</p>
+      <div class="hero-actions">
+        <a class="btn btn-cta" th:href="${view.primaryCtaUrl}" th:target="${view.primaryCtaExternal} ? '_blank'" th:rel="${view.primaryCtaExternal} ? 'noopener noreferrer'">
+          <svg th:replace="~{icons :: ${view.primaryCtaIcon}}"></svg><span th:text="${view.primaryCtaLabel}">WhatsApp</span>
+        </a>
+        <a class="btn btn-outline" th:if="${view.hasServices}" href="#servicos" th:text="${view.labels['seeServices']}">Ver serviços</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="sobre" class="section" th:if="${view.hasAbout}">
+    <div class="container">
+      <div class="measure">
+        <h2 class="section-title" th:text="${view.labels['about']}">Sobre</h2>
+        <div class="prose">
+          <p th:each="paragraph : ${view.aboutParagraphs}" th:text="${paragraph}">Texto</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="servicos" class="section section-alt" th:if="${view.hasServices}">
+    <div class="container">
+      <div class="measure">
+        <h2 class="section-title" th:text="${view.labels['services']}">Serviços</h2>
+        <ul th:replace="~{fragments :: serviceList}"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container two-col">
+      <div id="horario" th:if="${view.hasHours}">
+        <h2 class="section-title" th:text="${view.labels['hours']}">Horário</h2>
+        <dl th:replace="~{fragments :: hours}"></dl>
+      </div>
+      <div id="contato">
+        <h2 class="section-title" th:text="${view.labels['contact']}">Contato</h2>
+        <ul th:replace="~{fragments :: contactList}"></ul>
+        <ul th:replace="~{fragments :: socialList}"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer th:replace="~{fragments :: footer}"></footer>
+<a th:replace="~{fragments :: whatsappFloat}"></a>
+</body>
+</html>

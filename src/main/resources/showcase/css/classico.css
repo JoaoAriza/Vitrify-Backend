@@ -1,0 +1,66 @@
+/* ── Modelo clássico ── */
+
+.topbar { background: var(--bg); border-bottom: 1px solid var(--border); }
+.topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4rem; }
+.brand {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 1.2rem;
+  line-height: 1.2;
+  color: var(--heading);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.topnav { display: none; gap: 1.75rem; }
+.topnav a { color: var(--text); font-weight: 600; font-size: 0.95rem; text-decoration: none; }
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  min-height: min(82vh, 720px);
+  overflow: hidden;
+  color: #ffffff;
+}
+.hero-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Escurece a foto de baixo para cima: o texto branco fica legível em qualquer foto. */
+.has-photo .hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.12) 0%, rgba(0, 0, 0, 0.55) 45%, rgba(0, 0, 0, 0.82) 100%);
+}
+.no-photo .hero {
+  align-items: center;
+  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+  color: var(--on-hero);
+}
+.hero-content { padding: 5rem 0 3.5rem; }
+.hero-icon { display: block; width: 4.5rem; height: 4.5rem; margin-bottom: 1.5rem; opacity: 0.9; }
+.hero-kicker {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+.hero h1 { margin-top: 0.6rem; max-width: 16ch; font-size: clamp(2.5rem, 8vw, 4.75rem); color: inherit; }
+.hero-tagline { max-width: 38ch; margin-top: 1.1rem; font-size: clamp(1.1rem, 2.6vw, 1.4rem); opacity: 0.95; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2.2rem; }
+
+.two-col { display: grid; gap: 3.5rem; }
+
+@media (min-width: 860px) {
+  .topnav { display: flex; }
+  .two-col { grid-template-columns: 1fr 1fr; gap: 4rem; }
+  .hero-content { padding: 7rem 0 5rem; }
+}
