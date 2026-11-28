@@ -1,0 +1,295 @@
+package com.joao.vitrify.outreach.contact;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.jayway.jsonpath.JsonPath;
+import com.joao.vitrify.LoggedInIntegrationTest;
+import com.joao.vitrify.showcase.ShowcaseService;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * Fase 4 (HANDOFF §10): "link abre WhatsApp com texto correto em pt-BR, es e en; envio
+ * registrado" — mais a trava do primeiro contato (§4.9) que a Fila do dia vai reaproveitar.
+ */
+class ContactIntegrationTests extends LoggedInIntegrationTest {
+
+    @Autowired
+    private ShowcaseService showcases;
+
+    @BeforeEach
+    void reset() {
+        jdbc.update("delete from client");
+        jdbc.update("delete from do_not_contact");
+        jdbc.update("""
+                update app_settings set sender_name = 'João', sender_company = null,
+                       daily_send_cap = 20, min_send_interval_s = 180""");
+    }
+
+    /** Cliente com vitrine gerada (só HTML: o PNG é gerado quando pedido). */
+    private String client(String name, String country, String phone, String city) {
+        HttpResponse<String> created = api.post("/api/clients", """
+                {"businessName":"%s","category":"Padaria","countryCode":"%s","city":"%s","phone":"%s",
+                 "theme":{"primary":"#0f766e","mode":"light","fontPair":"moderna"}}"""
+                .formatted(name, country, city, phone));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        String id = JsonPath.read(created.body(), "$.id");
+        showcases.createVersion(UUID.fromString(id));
+        return id;
+    }
+
+    private HttpResponse<String> sendFirst(String clientId) {
+        return api.post("/api/clients/" + clientId + "/contacts", "{\"kind\":\"AMOSTRA\"}");
+    }
+
+    private static String decodedText(String url) {
+        String query = URI.create(url).getRawQuery();
+        return URLDecoder.decode(query.substring("text=".length()), StandardCharsets.UTF_8);
+    }
+
+    private void noInterval() {
+        jdbc.update("update app_settings set min_send_interval_s = 0");
+    }
+
+    // ── Idiomas ───────────────────────────────────────────────────────────────
+
+    @Test
+    void ptBrAbreOWhatsappComOTextoDoTemplateERegistraOEnvio() {
+        String id = client("Padaria da Vila", "BR", "(44) 99999-8888", "Maringá");
+
+        HttpResponse<String> response = sendFirst(id);
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        String url = JsonPath.read(response.body(), "$.url");
+        assertThat(url).startsWith("https://wa.me/5544999998888?text=Ol%C3%A1%21%20Tudo%20bem%3F%20");
+        String text = decodedText(url);
+        assertThat(text).startsWith("Olá! Tudo bem? Meu nome é João e desenvolvo sites para negócios locais.")
+                .contains("Vi o perfil de Padaria da Vila no Google Maps")
+                .isEqualTo(JsonPath.read(response.body(), "$.message"));
+        assertThat((String) JsonPath.read(response.body(), "$.locale")).isEqualTo("pt-BR");
+        assertThat((String) JsonPath.read(response.body(), "$.showcase.pngUrl")).endsWith("/png?device=mobile");
+
+        var row = jdbc.queryForMap("select kind, phone_e164, locale, message_rendered, showcase_id, template_id, undone "
+                + "from contact_attempt where client_id = ?::uuid", id);
+        assertThat(row).containsEntry("kind", "AMOSTRA").containsEntry("phone_e164", "+5544999998888")
+                .containsEntry("locale", "pt-BR").containsEntry("message_rendered", text).containsEntry("undone", false);
+        assertThat(row.get("showcase_id")).isNotNull();
+        assertThat(row.get("template_id")).isNotNull();
+        assertThat((String) JsonPath.read(api.get("/api/clients/" + id).body(), "$.status")).isEqualTo("ENVIADO");
+    }
+
+    @Test
+    void espanholEInglesSaemNoIdiomaDoPais() {
+        noInterval();
+        String mx = client("Panadería Sol", "MX", "55 1234 5678", "Ciudad de México");
+        String us = client("Joe's Diner", "US", "(212) 736-5000", "New York");
+
+        String es = decodedText(JsonPath.read(sendFirst(mx).body(), "$.url"));
+        String en = decodedText(JsonPath.read(sendFirst(us).body(), "$.url"));
+
+        assertThat(es).startsWith("¡Hola! ¿Qué tal? Me llamo João").contains("Vi el perfil de Panadería Sol en Google Maps");
+        assertThat(en).startsWith("Hi! I'm João and I build websites").contains("I came across Joe's Diner on Google Maps");
+    }
+
+    // ── Trava ─────────────────────────────────────────────────────────────────
+
+    @Test
+    void mesmoClienteOuMesmoTelefoneNaoRecebeSegundoPrimeiroContato() {
+        noInterval();
+        String first = client("Padaria da Vila", "BR", "(44) 99999-8888", "Maringá");
+        assertThat(sendFirst(first).statusCode()).isEqualTo(201);
+
+        HttpResponse<String> again = sendFirst(first);
+        String duplicate = client("Padaria da Vila (cadastro repetido)", "BR", "44 99999-8888", "Maringá");
+        HttpResponse<String> otherRecord = sendFirst(duplicate);
+
+        assertThat(again.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(again.body(), "$.detail")).contains("já recebeu o primeiro contato");
+        assertThat(otherRecord.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(otherRecord.body(), "$.detail")).contains("em outro cadastro");
+    }
+
+    @Test
+    void intervaloMinimoEntrePrimeirosContatos() {
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
+        assertThat(sendFirst(a).statusCode()).isEqualTo(201);
+
+        HttpResponse<String> response = sendFirst(b);
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(response.body(), "$.detail")).contains("Intervalo mínimo de 3 min");
+        String preview = api.get("/api/clients/" + b + "/contact-preview").body();
+        assertThat((String) JsonPath.read(preview, "$.nextAllowedAt")).isNotNull();
+        assertThat((Boolean) JsonPath.read(preview, "$.canSend")).isFalse();
+    }
+
+    @Test
+    void limiteDiarioBloqueiaOProximoEConversaNaoConta() {
+        noInterval();
+        jdbc.update("update app_settings set daily_send_cap = 2");
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
+        String c = client("Padaria C", "BR", "(44) 99999-0003", "Maringá");
+        assertThat(sendFirst(a).statusCode()).isEqualTo(201);
+        // Conversa depois do 1º contato: livre e fora do limite.
+        assertThat(api.post("/api/clients/" + a + "/contacts", "{\"kind\":\"TEXTO\"}").statusCode()).isEqualTo(201);
+        assertThat(sendFirst(b).statusCode()).isEqualTo(201);
+
+        HttpResponse<String> third = sendFirst(c);
+
+        assertThat(third.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(third.body(), "$.detail")).contains("Limite de 2 primeiros contatos");
+        assertThat(jdbc.queryForObject("select count(*) from contact_attempt where kind = 'AMOSTRA'", Integer.class))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void duasChamadasSimultaneasNaUltimaVagaSoUmaPassa() throws Exception {
+        noInterval();
+        jdbc.update("update app_settings set daily_send_cap = 1");
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<HttpResponse<String>>> results = pool.invokeAll(List.<Callable<HttpResponse<String>>>of(
+                    () -> sendFirst(a), () -> sendFirst(b)));
+            List<Integer> statuses = List.of(results.get(0).get().statusCode(), results.get(1).get().statusCode());
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+        } finally {
+            pool.shutdown();
+        }
+        assertThat(jdbc.queryForObject("select count(*) from contact_attempt where kind = 'AMOSTRA'", Integer.class))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void desfazerEm10sDevolveAVagaEOStatus() {
+        noInterval();
+        jdbc.update("update app_settings set daily_send_cap = 1");
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
+        String contactId = JsonPath.read(sendFirst(a).body(), "$.contactId");
+
+        HttpResponse<String> undo = api.post("/api/contacts/" + contactId + "/undo", "");
+
+        assertThat(undo.statusCode()).isEqualTo(200);
+        assertThat((Boolean) JsonPath.read(undo.body(), "$.undone")).isTrue();
+        assertThat((String) JsonPath.read(api.get("/api/clients/" + a).body(), "$.status")).isEqualTo("VITRINE_GERADA");
+        // A vaga do dia voltou: outro cliente pode receber.
+        assertThat(sendFirst(b).statusCode()).isEqualTo(201);
+    }
+
+    @Test
+    void depoisDe10sODesfazerEhRecusadoEOEnvioConta() {
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        String contactId = JsonPath.read(sendFirst(a).body(), "$.contactId");
+        jdbc.update("update contact_attempt set sent_at = now() - interval '20 seconds' where id = ?::uuid", contactId);
+
+        HttpResponse<String> undo = api.post("/api/contacts/" + contactId + "/undo", "");
+
+        assertThat(undo.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(undo.body(), "$.detail")).contains("Passou o prazo de 10 s");
+        assertThat((String) JsonPath.read(api.get("/api/clients/" + a).body(), "$.status")).isEqualTo("ENVIADO");
+    }
+
+    @Test
+    void naoContatarBloqueiaEnvioELinkEApareceNoCadastro() {
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        assertThat(api.post("/api/clients/" + a + "/do-not-contact", "{\"reason\":\"Pediu para parar\"}").statusCode())
+                .isEqualTo(201);
+
+        HttpResponse<String> send = sendFirst(a);
+
+        assertThat(send.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(send.body(), "$.detail")).contains("não contatar");
+        assertThat((Boolean) JsonPath.read(api.get("/api/clients/" + a).body(), "$.doNotContact")).isTrue();
+        assertThat((List<String>) JsonPath.read(api.get("/api/clients/" + a + "/contact-preview").body(), "$.blockers"))
+                .anyMatch(b -> b.contains("não contatar"));
+    }
+
+    @Test
+    void fixoSemWhatsappESemVitrineSaoBloqueadosComOMotivo() {
+        HttpResponse<String> created = api.post("/api/clients", """
+                {"businessName":"Fixo","category":"Padaria","countryCode":"BR","city":"Maringá",
+                 "phone":"44 3222-1234","theme":{"primary":"#0f766e","mode":"light","fontPair":"moderna"}}""");
+        String id = JsonPath.read(created.body(), "$.id");
+
+        List<String> blockers = JsonPath.read(api.get("/api/clients/" + id + "/contact-preview").body(), "$.blockers");
+
+        assertThat(blockers).anyMatch(b -> b.contains("sem WhatsApp")).anyMatch(b -> b.contains("Gere as vitrines"));
+        assertThat(sendFirst(id).statusCode()).isEqualTo(409);
+    }
+
+    @Test
+    void semMeuNomeNasConfiguracoesOEnvioExplicaOQueFalta() {
+        jdbc.update("update app_settings set sender_name = null");
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+
+        HttpResponse<String> response = sendFirst(a);
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(response.body(), "$.detail")).contains("Meu nome");
+    }
+
+    @Test
+    void prevVisualizacaoDoPrimeiroContatoNuncaEntregaOLink() {
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+
+        String preview = api.get("/api/clients/" + a + "/contact-preview?kind=AMOSTRA").body();
+
+        assertThat((Boolean) JsonPath.read(preview, "$.canSend")).isTrue();
+        assertThat((String) JsonPath.read(preview, "$.message")).contains("Padaria A");
+        assertThat((Object) JsonPath.read(preview, "$.url")).isNull(); // só sai pelo POST, que passa pela trava
+    }
+
+    // ── Conversa depois do 1º contato ────────────────────────────────────────
+
+    @Test
+    void whatsappLinkDaConversaSoDepoisDoPrimeiroContato() {
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+
+        HttpResponse<String> before = api.get("/api/clients/" + a + "/whatsapp-link");
+        sendFirst(a);
+        HttpResponse<String> after = api.get("/api/clients/" + a + "/whatsapp-link");
+
+        assertThat(before.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(before.body(), "$.detail")).contains("Enviar agora");
+        assertThat(after.statusCode()).isEqualTo(200);
+        assertThat((String) JsonPath.read(after.body(), "$.url")).isEqualTo("https://wa.me/5544999990001");
+        assertThat((String) JsonPath.read(after.body(), "$.phoneType")).isEqualTo("MOBILE");
+    }
+
+    @Test
+    void historicoMostraOsEnviosDoMaisNovoParaOMaisAntigo() {
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        sendFirst(a);
+        api.post("/api/clients/" + a + "/contacts", "{\"kind\":\"TEXTO\"}");
+
+        String history = api.get("/api/clients/" + a + "/contacts").body();
+
+        assertThat((List<String>) JsonPath.read(history, "$[*].kind")).containsExactly("TEXTO", "AMOSTRA");
+    }
+
+    @Test
+    void videoSoDepoisDoAceite() {
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+
+        HttpResponse<String> response = api.post("/api/clients/" + a + "/contacts", "{\"kind\":\"VIDEO\"}");
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(response.body(), "$.detail")).contains("aceitar a amostra");
+    }
+}
