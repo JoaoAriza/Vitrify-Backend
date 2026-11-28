@@ -164,6 +164,7 @@ public class ContactService {
                 queueItemId, ContactKind.AMOSTRA, client.getPhoneE164(), client.getLocale(), preview.templateId(),
                 preview.message(), clock.instant()));
         client.markFirstContactSent();
+        events.publishEvent(new FirstContactRecorded(attempt.getId(), client.getId()));
         return attempt;
     }
 

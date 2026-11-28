@@ -118,6 +118,15 @@ public class Client {
         return client;
     }
 
+    /** Importado de uma busca no Google (HANDOFF §4.2): origem MAPS, com place_id e a busca. */
+    public static Client fromMaps(ClientFields fields, String placeId, UUID searchId) {
+        Client client = manual(fields);
+        client.source = ClientSource.MAPS;
+        client.placeId = placeId;
+        client.searchId = searchId;
+        return client;
+    }
+
     /** Campos editáveis. Origem, place_id, busca e status nunca vêm do formulário. */
     public void apply(ClientFields f) {
         this.businessName = f.businessName();

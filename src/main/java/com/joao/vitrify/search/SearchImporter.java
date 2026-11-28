@@ -1,0 +1,166 @@
+package com.joao.vitrify.search;
+
+import com.joao.vitrify.client.Client;
+import com.joao.vitrify.client.ClientDtos.ClientRequest;
+import com.joao.vitrify.client.ClientRepository;
+import com.joao.vitrify.client.ClientService;
+import com.joao.vitrify.client.theme.FontPair;
+import com.joao.vitrify.client.theme.Theme;
+import com.joao.vitrify.client.theme.ThemeMode;
+import com.joao.vitrify.outreach.dnc.DoNotContactService;
+import com.joao.vitrify.outreach.phone.PhoneInfo;
+import com.joao.vitrify.outreach.phone.PhoneNumbers;
+import com.joao.vitrify.shared.error.ApiException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * "Importar" (HANDOFF §4.2, passo 5): o resultado vira cliente MAPS pré-preenchido — nome,
+ * endereço, cidade, telefone, site/redes e horário —, sem nova chamada ao Google. O resto
+ * (tema, foto, serviços) eu completo no cadastro. Em lote, cada um numa transação própria:
+ * um que falha não desfaz os outros.
+ */
+@Component
+class SearchImporter {
+
+    /** Tema inicial neutro: as paletas por categoria ficam a um clique no cadastro. */
+    static final Theme DEFAULT_THEME = new Theme("#0f766e", null, null, ThemeMode.LIGHT, FontPair.MODERNA);
+
+    /** Resultado de um item. clientId != null = importado (ou já estava). */
+    record Outcome(UUID resultId, String businessName, UUID clientId, boolean alreadyImported, String error) {
+    }
+
+    private final SearchRepository searches;
+    private final SearchResultRepository results;
+    private final ClientRepository clients;
+    private final ClientService clientService;
+    private final DoNotContactService doNotContact;
+    private final PhoneNumbers phones;
+    private final KnownPlaces known;
+    private final TransactionTemplate tx;
+
+    SearchImporter(SearchRepository searches, SearchResultRepository results, ClientRepository clients,
+                   ClientService clientService, DoNotContactService doNotContact, PhoneNumbers phones,
+                   KnownPlaces known, PlatformTransactionManager transactions) {
+        this.searches = searches;
+        this.results = results;
+        this.clients = clients;
+        this.clientService = clientService;
+        this.doNotContact = doNotContact;
+        this.phones = phones;
+        this.known = known;
+        this.tx = new TransactionTemplate(transactions);
+    }
+
+    /** Um só: erro vira 409 com o motivo (a tela mostra ao lado do resultado). */
+    Outcome importOne(UUID searchId, UUID resultId) {
+        Outcome outcome = attempt(searchId, resultId);
+        if (outcome.error() != null) {
+            throw new ApiException(HttpStatus.CONFLICT, outcome.error());
+        }
+        return outcome;
+    }
+
+    List<Outcome> importMany(UUID searchId, List<UUID> resultIds) {
+        List<Outcome> outcomes = new ArrayList<>();
+        for (UUID resultId : resultIds.stream().distinct().toList()) {
+            outcomes.add(attempt(searchId, resultId));
+        }
+        return outcomes;
+    }
+
+    private Outcome attempt(UUID searchId, UUID resultId) {
+        try {
+            return tx.execute(status -> importInTransaction(searchId, resultId));
+        } catch (ApiException e) {
+            String name = results.findById(resultId).map(SearchResult::getDisplayName).orElse(null);
+            if (e.getStatus() == HttpStatus.NOT_FOUND) {
+                throw e;
+            }
+            return new Outcome(resultId, name, null, false, e.getMessage());
+        }
+    }
+
+    private Outcome importInTransaction(UUID searchId, UUID resultId) {
+        Search search = searches.findById(searchId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Busca não encontrada."));
+        SearchResult result = results.findById(resultId)
+                .filter(r -> r.getSearchId().equals(searchId))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Resultado não encontrado."));
+
+        if (result.getImportedClientId() != null && clients.existsById(result.getImportedClientId())) {
+            return new Outcome(resultId, result.getDisplayName(), result.getImportedClientId(), true, null);
+        }
+        Optional<Client> existing = clients.findFirstByPlaceId(result.getPlaceId());
+        if (existing.isPresent()) {
+            // Importado por outra busca: liga este resultado ao cadastro que já existe.
+            result.markImported(existing.get().getId());
+            known.mark(result.getPlaceId(), KnownPlaces.Status.IMPORTADO, existing.get().getId());
+            return new Outcome(resultId, result.getDisplayName(), existing.get().getId(), true, null);
+        }
+        if (result.getPhoneInternational() == null) {
+            throw conflict("Sem telefone no Google: dá para cadastrar à mão se você conseguir o número.");
+        }
+        PhoneInfo phone = phones.inspect(result.getPhoneInternational(), search.getCountryCode());
+        if (doNotContact.isBlocked(phone.valid() ? phone.e164() : null, result.getPlaceId())) {
+            throw conflict("Este negócio está na lista \"não contatar\".");
+        }
+
+        ClientRequest request = requestFrom(search, result);
+        UUID clientId;
+        try {
+            clientId = clientService.createFromMaps(request, result.getPlaceId(), searchId).id();
+        } catch (ApiException e) {
+            String details = e.getFieldErrors() == null || e.getFieldErrors().isEmpty()
+                    ? e.getMessage() : String.join(" ", e.getFieldErrors().values());
+            throw conflict("Não deu para importar: " + details);
+        }
+        result.markImported(clientId);
+        known.mark(result.getPlaceId(), KnownPlaces.Status.IMPORTADO, clientId);
+        return new Outcome(resultId, result.getDisplayName(), clientId, false, null);
+    }
+
+    /** O cadastro pré-preenchido: o que o Google deu + o que a busca sabe (país, categoria). */
+    static ClientRequest requestFrom(Search search, SearchResult result) {
+        String website = null;
+        String instagram = null;
+        String facebook = null;
+        if (result.getWebsiteUri() != null) {
+            String host = LeadScore.host(result.getWebsiteUri());
+            if (host != null && (host.equals("instagram.com") || host.endsWith(".instagram.com"))) {
+                instagram = result.getWebsiteUri();
+            } else if (host != null && (host.equals("facebook.com") || host.endsWith(".facebook.com")
+                    || host.equals("fb.com") || host.equals("fb.me"))) {
+                facebook = result.getWebsiteUri();
+            } else {
+                website = result.getWebsiteUri();
+            }
+        }
+        return new ClientRequest(
+                SearchWriter.cut(result.getDisplayName(), 200),
+                capitalize(search.getCategoryLabel()),
+                search.getCountryCode(),
+                result.getRegion() != null ? result.getRegion() : search.getRegion(),
+                result.getLocality() != null ? result.getLocality() : search.getCity(),
+                result.getFormattedAddress(),
+                result.getPhoneInternational(),
+                null, null, website, instagram, facebook, null, null, List.of(),
+                result.getOpeningHours(), null, null, DEFAULT_THEME, null, null);
+    }
+
+    private static String capitalize(String label) {
+        String trimmed = label.trim();
+        return trimmed.isEmpty() ? trimmed : trimmed.substring(0, 1).toUpperCase(Locale.ROOT) + trimmed.substring(1);
+    }
+
+    private static ApiException conflict(String message) {
+        return new ApiException(HttpStatus.CONFLICT, message);
+    }
+}

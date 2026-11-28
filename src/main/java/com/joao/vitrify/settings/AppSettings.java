@@ -155,6 +155,15 @@ public class AppSettings {
         return signature;
     }
 
+    /** Limite local de requisições de busca por mês (o teto é MAPS_MONTHLY_LIMIT_ENTERPRISE do .env). */
+    public int getMapsMonthlyLimitEnterprise() {
+        return mapsMonthlyLimitEnterprise;
+    }
+
+    public void updateMapsLimit(int limit) {
+        this.mapsMonthlyLimitEnterprise = Math.max(0, limit);
+    }
+
     public int getNoResponseDays() {
         return noResponseDays;
     }

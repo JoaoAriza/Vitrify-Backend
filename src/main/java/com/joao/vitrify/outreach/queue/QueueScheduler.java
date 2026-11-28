@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /**
@@ -13,10 +12,9 @@ import org.springframework.scheduling.annotation.Scheduled;
  * nada se perde — a próxima abertura da tela faz o mesmo, liberando um por vez.
  *
  * <p>Desligado nos testes ({@code app.queue.scheduler-enabled=false}): lá o relógio é parado
- * e cada chamada à API faz a manutenção.
+ * e cada chamada à API faz a manutenção. O @EnableScheduling fica em shared.time.SchedulingConfig.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableScheduling
 @ConditionalOnProperty(name = "app.queue.scheduler-enabled", havingValue = "true", matchIfMissing = true)
 class QueueScheduler {
 

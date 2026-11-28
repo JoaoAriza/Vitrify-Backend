@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
  * GET /api/settings — tudo
  * PUT /api/settings — remetente ({{meuNome}}, {{minhaEmpresa}}) e a trava de envio
  * PUT /api/settings/queue — Fila do dia: janelas, geração, diversificação e freio
+ * PUT /api/settings/maps — limite local de requisições de busca no Google por mês
  */
 @RestController
 @RequestMapping("/api/settings")
@@ -51,14 +52,16 @@ class SettingsController {
             String queueGenerationTime,
             int diversityMaxPct,
             int brakeRefusalPct,
-            int brakeBlockCount) {
+            int brakeBlockCount,
+            int mapsMonthlyLimitEnterprise,
+            int mapsHardLimit) {
 
-        static SettingsResponse of(AppSettings s) {
+        static SettingsResponse of(AppSettings s, int mapsHardLimit) {
             return new SettingsResponse(s.getSenderName(), s.getSenderCompany(), s.getSignature(),
                     s.effectiveDailyCap(), s.getMinSendIntervalS() / 60, AppSettings.HARD_DAILY_CAP,
                     s.ownerZone().getId(), s.getClientWindow(), s.getOwnerAvailability(),
                     HH_MM.format(s.getQueueGenerationTime()), s.getDiversityMaxPct(), s.getBrakeRefusalPct(),
-                    s.getBrakeBlockCount());
+                    s.getBrakeBlockCount(), Math.min(s.getMapsMonthlyLimitEnterprise(), mapsHardLimit), mapsHardLimit);
         }
     }
 
@@ -70,16 +73,24 @@ class SettingsController {
 
     @GetMapping
     SettingsResponse get() {
-        return SettingsResponse.of(settings.get());
+        return SettingsResponse.of(settings.get(), settings.mapsHardLimit());
     }
 
     @PutMapping
     SettingsResponse update(@Valid @RequestBody SettingsRequest request) {
-        return SettingsResponse.of(settings.update(request));
+        return SettingsResponse.of(settings.update(request), settings.mapsHardLimit());
+    }
+
+    record MapsLimitRequest(Integer mapsMonthlyLimitEnterprise) {
+    }
+
+    @PutMapping("/maps")
+    SettingsResponse updateMaps(@RequestBody MapsLimitRequest request) {
+        return SettingsResponse.of(settings.updateMapsLimit(request.mapsMonthlyLimitEnterprise()), settings.mapsHardLimit());
     }
 
     @PutMapping("/queue")
     SettingsResponse updateQueue(@RequestBody QueueSettingsRequest request) {
-        return SettingsResponse.of(settings.updateQueue(request));
+        return SettingsResponse.of(settings.updateQueue(request), settings.mapsHardLimit());
     }
 }

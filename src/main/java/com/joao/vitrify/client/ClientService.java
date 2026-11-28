@@ -71,6 +71,13 @@ public class ClientService {
         return toResponse(clients.saveAndFlush(client));
     }
 
+    /** Importação de um resultado do Google: as mesmas regras do cadastro manual, origem MAPS. */
+    @Transactional
+    public ClientResponse createFromMaps(ClientRequest request, String placeId, UUID searchId) {
+        Client client = Client.fromMaps(validate(request), placeId, searchId);
+        return toResponse(clients.saveAndFlush(client));
+    }
+
     @Transactional
     public ClientResponse update(UUID id, ClientRequest request) {
         Client client = find(id);

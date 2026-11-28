@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,9 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class SettingsService {
 
     private final AppSettingsRepository settings;
+    private final int mapsHardLimit;
 
-    SettingsService(AppSettingsRepository settings) {
+    SettingsService(AppSettingsRepository settings,
+                    @Value("${app.places.monthly-limit-enterprise:900}") int mapsHardLimit) {
         this.settings = settings;
+        this.mapsHardLimit = mapsHardLimit;
     }
 
     @Transactional(readOnly = true)
@@ -141,6 +145,22 @@ public class SettingsService {
         if (value == null || value < min || value > max) {
             errors.put(field, "Entre " + min + " e " + max + ".");
         }
+    }
+
+    /** Limite local de requisições de busca por mês: de 0 até o teto do .env. */
+    @Transactional
+    public AppSettings updateMapsLimit(Integer limit) {
+        if (limit == null || limit < 0 || limit > mapsHardLimit) {
+            throw ApiException.invalidFields(Map.of("mapsMonthlyLimitEnterprise",
+                    "Entre 0 e " + mapsHardLimit + " (o teto vem de MAPS_MONTHLY_LIMIT_ENTERPRISE no .env)."));
+        }
+        AppSettings current = load();
+        current.updateMapsLimit(limit);
+        return current;
+    }
+
+    public int mapsHardLimit() {
+        return mapsHardLimit;
     }
 
     private AppSettings load() {

@@ -150,6 +150,14 @@
             <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Google Places simulado: os testes nunca chamam a API real (HANDOFF §1, regra 4).
+             "standalone" traz o Jetty embutido e isolado: não briga com o Tomcat do Boot 4. -->
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock-standalone</artifactId>
+            <version>3.13.1</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

@@ -1,0 +1,139 @@
+package com.joao.vitrify.search;
+
+import com.joao.vitrify.outreach.phone.PhoneInfo;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** O que entra e sai da API de busca. */
+public final class SearchDtos {
+
+    private SearchDtos() {
+    }
+
+    /** POST /api/searches. placesType null = texto livre (sem includedType). */
+    public record CreateRequest(
+            String countryCode,
+            String region,
+            String city,
+            String district,
+            String categoryLabel,
+            String placesType,
+            Search.Filters filters) {
+    }
+
+    public record SearchView(
+            UUID id,
+            String countryCode,
+            String countryName,
+            String region,
+            String city,
+            String district,
+            String categoryLabel,
+            String placesType,
+            String textQuery,
+            Search.Filters filters,
+            Search.Status status,
+            int requestsUsed,
+            int resultsCount,
+            long importedCount,
+            String error,
+            Instant createdAt,
+            Instant finishedAt) {
+
+        static SearchView of(Search s, String countryName, long imported) {
+            return new SearchView(s.getId(), s.getCountryCode(), countryName, s.getRegion(), s.getCity(),
+                    s.getDistrict(), s.getCategoryLabel(), s.getPlacesType(), s.getTextQuery(), s.getFilters(),
+                    s.getStatus(), s.getRequestsUsed(), s.getResultsCount(), imported, s.getError(), s.getCreatedAt(),
+                    s.getFinishedAt());
+        }
+    }
+
+    /**
+     * O que já aconteceu com o negócio antes desta busca: CONTATADO/IMPORTADO (com o cliente)
+     * ou VISTO/DESCARTADO em outra busca.
+     */
+    public record KnownView(KnownPlaces.Status status, Instant since, UUID clientId) {
+    }
+
+    public record ResultView(
+            UUID id,
+            String placeId,
+            String displayName,
+            String formattedAddress,
+            String phone,
+            String phoneType,
+            boolean whatsappLikely,
+            String websiteUri,
+            LeadScore.WebsiteKind websiteKind,
+            BigDecimal rating,
+            Integer ratingCount,
+            String primaryType,
+            String googleMapsUri,
+            int score,
+            boolean discarded,
+            UUID importedClientId,
+            boolean doNotContact,
+            KnownView known) {
+
+        static ResultView of(SearchResult r, PhoneInfo phone, boolean doNotContact, KnownView known) {
+            boolean valid = phone != null && phone.valid();
+            return new ResultView(r.getId(), r.getPlaceId(), r.getDisplayName(), r.getFormattedAddress(),
+                    valid ? phone.international() : r.getPhoneInternational(), valid ? phone.type() : null,
+                    valid && phone.whatsappLikely(), r.getWebsiteUri(), r.getWebsiteKind(), r.getRating(),
+                    r.getRatingCount(), r.getPrimaryType(), r.getGoogleMapsUri(), r.getScore(), r.isDiscarded(),
+                    r.getImportedClientId(), doNotContact, known);
+        }
+    }
+
+    /**
+     * GET /api/searches/{id}/results?semSite=&comTelefone=&notaMin=&minAvaliacoes=&descartados=
+     * "Sem site" inclui quem só tem rede social (também precisa de site).
+     */
+    public record ResultFilters(Boolean semSite, Boolean comTelefone, Double notaMin, Integer minAvaliacoes,
+                                Boolean descartados) {
+
+        boolean matches(SearchResult r) {
+            if (!Boolean.TRUE.equals(descartados) && r.isDiscarded()) {
+                return false;
+            }
+            if (Boolean.TRUE.equals(semSite) && r.getWebsiteKind() == LeadScore.WebsiteKind.SITE) {
+                return false;
+            }
+            if (Boolean.TRUE.equals(comTelefone) && r.getPhoneInternational() == null) {
+                return false;
+            }
+            if (notaMin != null && (r.getRating() == null || r.getRating().doubleValue() < notaMin)) {
+                return false;
+            }
+            return minAvaliacoes == null || (r.getRatingCount() != null && r.getRatingCount() >= minAvaliacoes);
+        }
+    }
+
+    public record ImportRequest(List<UUID> resultIds) {
+    }
+
+    public record ImportResponse(UUID clientId, boolean alreadyImported) {
+    }
+
+    public record BatchImportResponse(List<SearchImporter.Outcome> imported, List<SearchImporter.Outcome> skipped) {
+    }
+
+    public record DiscardRequest(Boolean discarded) {
+    }
+
+    /** GET /api/usage/maps — o widget do painel. */
+    public record UsageView(
+            String month,
+            long used,
+            int freeTier,
+            int limit,
+            int hardLimit,
+            long remaining,
+            double estimatedCostUsd,
+            boolean blocked,
+            Instant resetsAt,
+            boolean keyConfigured) {
+    }
+}
