@@ -59,7 +59,7 @@ public class MapsQuota {
         }
 
         public double estimatedCostUsd() {
-            return Math.max(0, used - FREE_TIER) * USD_PER_REQUEST;
+            return costUsd(used);
         }
     }
 
@@ -127,6 +127,11 @@ public class MapsQuota {
                 .param("results", new SqlParameterValue(Types.INTEGER, resultsCount))
                 .param("id", usageId)
                 .update();
+    }
+
+    /** Custo estimado do mês em US$, em centavos (sem a sujeira do ponto flutuante). */
+    public static double costUsd(long requests) {
+        return Math.round(Math.max(0, requests - FREE_TIER) * USD_PER_REQUEST * 100) / 100.0;
     }
 
     /** Limite em vigor: o das Configurações, nunca acima do teto do .env (MAPS_MONTHLY_LIMIT_ENTERPRISE). */
