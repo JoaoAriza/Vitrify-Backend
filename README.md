@@ -42,7 +42,8 @@ winget install Gyan.FFmpeg
 Chave do Google (fase 5, HANDOFF §11): projeto no Google Cloud com faturamento, **Places API
 (New)** habilitada, chave restrita **por API** (sem restrição por IP) em `GOOGLE_MAPS_API_KEY`
 no `.env`, e um alerta de orçamento (ex.: US$ 1). Sem a chave, o resto do app funciona e a
-tela de busca avisa o que falta.
+tela de busca avisa o que falta. Para a busca na cidade inteira (fase 8), habilite também a
+**Geocoding API** na mesma chave (e inclua-a na restrição por API).
 
 ## Rodando
 
@@ -214,13 +215,14 @@ clico e envio (HANDOFF §4.9).
 
 | Endpoint | O que faz |
 |---|---|
-| `POST /api/searches` | `{countryCode, region?, city, district?, categoryLabel, placesType?, filters}` → cria `RUNNING` (409 sem chave ou sem cota) e executa em segundo plano |
+| `POST /api/searches` | `{countryCode, region?, city, district?, categoryLabel, placesType?, filters, mode?, requestBudget?}` → cria `RUNNING` (409 sem chave ou sem cota) e executa em segundo plano; `mode: "GRADE"` = a cidade inteira, com o teto confirmado |
+| `POST /api/searches/estimate` | o mesmo corpo → a grade e quanto ela pode custar, antes de executar (não chama o Text Search) |
 | `GET /api/searches` · `GET /api/searches/{id}` | últimas 50 buscas · uma busca (a tela faz polling a cada 2 s) |
 | `GET /api/searches/{id}/results?semSite=&comTelefone=&notaMin=&minAvaliacoes=&descartados=` | resultados com badge do site, tipo do telefone, score e o que já se sabia do negócio |
 | `POST /api/searches/{id}/results/{resultId}/import` · `POST /api/searches/{id}/results/import` | importar um (vira cliente `MAPS` pré-preenchido) · em lote `{resultIds}` (cada um na sua transação; os recusados voltam com o motivo) |
 | `POST /api/search-results/{id}/discard` | descartar (`{"discarded": false}` restaura) |
-| `GET /api/place-types` · `GET /api/usage/maps` | lista curada de tipos · uso do mês × cota grátis × limite local, custo estimado |
-| `PUT /api/settings/maps` | limite local de requisições por mês (0 até o teto do `.env`) |
+| `GET /api/place-types` · `GET /api/usage/maps` | lista curada de tipos · uso do mês × cota grátis × limite local, custo estimado (+ o uso do Geocoding) |
+| `PUT /api/settings/maps` | limites locais por mês: `mapsMonthlyLimitEnterprise` (busca) e `mapsMonthlyLimitEssentials` (Geocoding), de 0 até o teto do `.env` |
 
 - **Chamada**: Text Search (New), `POST /v1/places:searchText` com o field mask fixo do HANDOFF
   (SKU Text Search Enterprise; nada de `reviews` nem `photos`), `includedType` +
@@ -245,6 +247,27 @@ clico e envio (HANDOFF §4.9).
   resultados mostra "Já contatado em 12/11", "Já importado", "Visto em…".
 - **Retenção**: resultado não importado sai depois de 30 dias (ao subir e a cada 6 h).
 - Os testes usam um Google simulado (WireMock, `src/test/resources/wiremock/`) — nunca a API real.
+
+### Cidade inteira: busca em grade (fase 8)
+
+- **Estimativa antes**: `POST /api/searches/estimate` acha o retângulo da cidade no Geocoding
+  (`geometry.bounds`, ou o `viewport` se não vier), divide em células de ~8 km (de 1×1 até 6×6) e
+  devolve: células, mínimo (1 requisição por célula), máximo sem dividir nenhuma (3 por célula),
+  teto sugerido (o dobro, até o que sobra no mês) e quanto sobra. A tela mostra isso e só cria a
+  busca no "Confirmar", com o teto (`requestBudget`) que ficou no campo: entre o mínimo e o que
+  sobra no mês (400 fora disso). Bairro não vale na grade.
+- **Execução**: cada célula vai no `locationRestriction.rectangle` (o mesmo em todas as páginas),
+  com só a categoria no texto. Célula que volta cheia (60) é dividida em 4 (quadtree, até 4
+  níveis). O mesmo `place_id` em várias células entra uma vez. A busca mostra o andamento
+  (células feitas / previstas / divididas e requisições / teto).
+- **Teto da busca**: a trava conta as requisições desta busca junto com a do mês; ao chegar no
+  teto para sem chamar e termina `DONE` com o aviso "Parou antes de cobrir tudo: … N célula(s)
+  ficaram sem busca." (sem nenhuma página → `FAILED`).
+- **Geocoding** é outro SKU (Essentials: 10.000 grátis/mês, US$ 5 por 1.000), com trava própria
+  em `api_usage_log` (`sku = GEOCODING_ESSENTIALS`): limite em Configurações, nunca acima de
+  `MAPS_MONTHLY_LIMIT_ESSENTIALS` (padrão 9.000). As coordenadas ficam 30 dias em `geocode_cache`
+  (o máximo dos termos; a retenção apaga as vencidas), então estimar de novo e executar não
+  consultam outra vez. Recusas viram mensagem: cidade não encontrada, chave sem a Geocoding API…
 
 ## Histórico e resultado (resumo)
 
@@ -304,7 +327,7 @@ Todos aceitam os filtros globais: `?from=2026-11-01&to=2026-11-30&country=BR&cit
 mvn test    # sobe um Postgres descartável via Testcontainers (Docker precisa estar ligado)
 ```
 
-O Google Places é simulado com WireMock (respostas em `src/test/resources/wiremock/`).
+O Google (Places e Geocoding) é simulado com WireMock (respostas em `src/test/resources/wiremock/`).
 
 ## Portas
 
@@ -322,7 +345,7 @@ src/main/java/com/joao/vitrify/   módulos por feature (auth, search, client, sh
                                   outreach, outcome, report, settings, shared)
 src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates de mensagem,
                                   V4 campos de importação dos resultados do Google, V5 client_event,
-                                  V6 índices dos relatórios
+                                  V6 índices dos relatórios, V7 busca em grade + geocode_cache
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
@@ -343,5 +366,5 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 | 5 | Busca Google Places + trava de cota | ✅ (falta a 1ª busca real, com a chave no `.env`) |
 | 6 | Histórico, resultado e job "sem resposta" | ✅ |
 | 7 | Relatórios + dashboard + CSV | ✅ |
-| 8 | Busca com grade (quadtree) | ⏳ |
+| 8 | Busca com grade (quadtree) + estimativa | ✅ (falta a 1ª busca real: chave com Places API (New) **e** Geocoding API) |
 | 9 | `vitrify-qa` (REST Assured + Playwright E2E) | ⏳ |
