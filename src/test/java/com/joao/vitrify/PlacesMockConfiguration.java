@@ -30,6 +30,7 @@ public class PlacesMockConfiguration {
     DynamicPropertyRegistrar placesProperties(WireMockServer placesMock) {
         return registry -> {
             registry.add("app.places.base-url", placesMock::baseUrl);
+            registry.add("app.geocoding.base-url", placesMock::baseUrl);
             registry.add("app.places.api-key", () -> TEST_API_KEY);
             registry.add("app.places.retry-base-delay", () -> "10ms");
             registry.add("app.places.page-token-retry-delay", () -> "10ms");
