@@ -271,6 +271,33 @@ clico e envio (HANDOFF §4.9).
 - **Timeline**: cadastro (e a busca de origem), vitrines, Fila do dia (pulado/adiado), envios
   (desfeitos riscados), respostas, notas, resultados e "não contatar".
 
+## Relatórios (resumo)
+
+Todos aceitam os filtros globais: `?from=2026-11-01&to=2026-11-30&country=BR&city=Maringá&category=Padaria&template=moderno&searchId=…`
+(datas no meu fuso, inclusivas; tudo opcional).
+
+| Endpoint | O que traz |
+|---|---|
+| `GET /api/reports/summary` | KPIs: buscas, leads encontrados, cadastrados, vitrines, primeiros contatos, taxas de resposta / aceite / fechamento, recusas, valor fechado por moeda, tempo médio até a resposta (h) e até fechar (dias) |
+| `GET /api/reports/funnel` | encontrados → cadastrados → com vitrine → primeiro contato → responderam → aceitaram → fecharam |
+| `GET /api/reports/by-dimension?dim=country|city|category|template` | enviados, respostas, aceites, fechamentos e recusas por país, cidade, categoria ou modelo |
+| `GET /api/reports/refusal-reasons` | motivos de recusa |
+| `GET /api/reports/timeseries?granularity=week|month` | primeiros contatos (pela data do envio) × aceites (pela data do aceite), sem buracos |
+| `GET /api/reports/send-timing` | taxa de resposta por dia da semana e hora do envio — quando abordar |
+| `GET /api/reports/queue` | Fila do dia por dia: selecionados, enviados, pulados, adiados, limite, freio; média da liberação ao envio |
+| `GET /api/reports/maps-usage?months=12` | requisições por mês (horário do Pacífico) × cota grátis, custo estimado |
+| `GET /api/reports/export.csv?type=clientes|envios|resultados` | os meus dados em CSV |
+
+- **Coorte do primeiro contato**: as taxas olham quem recebeu o primeiro contato no período (e
+  passa nos filtros) e contam o que aconteceu com essas pessoas, quando quer que tenha sido.
+  "Respondeu" = marcou "respondeu" ou registrou qualquer resultado (aceite, fechou, recusou);
+  "aceitou" inclui quem fechou; "recusou" = o último resultado é recusa. O modelo é o da vitrine
+  que foi no primeiro contato. Volumes (buscas, leads, cadastros, vitrines) contam o período.
+- **CSV**: UTF-8 com BOM, `;`, vírgula decimal, datas no meu fuso. Nunca resultado bruto de
+  busca do Google (termos, §9). Célula que começa com `= + - @` ganha `'` na frente (proteção
+  contra fórmula no Excel) — por isso os telefones aparecem como `'+5544…`.
+- Índices da V6 para as consultas por período e para a coorte (primeiro contato por cliente).
+
 ## Testes
 
 ```powershell
@@ -294,7 +321,8 @@ Tudo com bind explícito em `127.0.0.1` — nada fica exposto na rede local.
 src/main/java/com/joao/vitrify/   módulos por feature (auth, search, client, showcase,
                                   outreach, outcome, report, settings, shared)
 src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates de mensagem,
-                                  V4 campos de importação dos resultados do Google, V5 client_event
+                                  V4 campos de importação dos resultados do Google, V5 client_event,
+                                  V6 índices dos relatórios
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
@@ -314,6 +342,6 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 | 4b | Fila do dia com trava de limite | ✅ |
 | 5 | Busca Google Places + trava de cota | ✅ (falta a 1ª busca real, com a chave no `.env`) |
 | 6 | Histórico, resultado e job "sem resposta" | ✅ |
-| 7 | Relatórios + dashboard + CSV | ⏳ |
+| 7 | Relatórios + dashboard + CSV | ✅ |
 | 8 | Busca com grade (quadtree) | ⏳ |
 | 9 | `vitrify-qa` (REST Assured + Playwright E2E) | ⏳ |
