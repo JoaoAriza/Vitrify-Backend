@@ -1,5 +1,6 @@
 package com.joao.vitrify.search.places;
 
+import com.joao.vitrify.search.grid.GridPlanner;
 import com.joao.vitrify.search.quota.MapsQuota;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -50,7 +51,12 @@ public class PlacesClient {
 
     /** O corpo da requisição; pageToken null na primeira página. */
     public record TextSearch(String textQuery, String includedType, String languageCode, String regionCode,
-                             String pageToken) {
+                             String pageToken, GridPlanner.Bounds rectangle) {
+
+        public TextSearch(String textQuery, String includedType, String languageCode, String regionCode,
+                          String pageToken) {
+            this(textQuery, includedType, languageCode, regionCode, pageToken, null);
+        }
 
         Map<String, Object> body() {
             Map<String, Object> body = new LinkedHashMap<>();
@@ -61,6 +67,12 @@ public class PlacesClient {
             }
             body.put("languageCode", languageCode);
             body.put("regionCode", regionCode);
+            if (rectangle != null) {
+                // Busca em grade (fase 8): só dentro da célula. Vai igual em todas as páginas.
+                body.put("locationRestriction", Map.of("rectangle", Map.of(
+                        "low", Map.of("latitude", rectangle.south(), "longitude", rectangle.west()),
+                        "high", Map.of("latitude", rectangle.north(), "longitude", rectangle.east()))));
+            }
             body.put("pageSize", PAGE_SIZE);
             if (pageToken != null) {
                 body.put("pageToken", pageToken);
@@ -69,7 +81,11 @@ public class PlacesClient {
         }
 
         public TextSearch withPageToken(String token) {
-            return new TextSearch(textQuery, includedType, languageCode, regionCode, token);
+            return new TextSearch(textQuery, includedType, languageCode, regionCode, token, rectangle);
+        }
+
+        public TextSearch within(GridPlanner.Bounds cell) {
+            return new TextSearch(textQuery, includedType, languageCode, regionCode, null, cell);
         }
     }
 
@@ -124,10 +140,15 @@ public class PlacesClient {
 
     /** Uma página (até 20 lugares). Sem cota: ApiException 409 do MapsQuota, sem chamar o Google. */
     public PlacesResponse searchText(TextSearch request, UUID searchId) {
+        return searchText(request, searchId, null);
+    }
+
+    /** Com searchBudget: o teto da busca em grade, conferido antes de cada chamada (e dos retries). */
+    public PlacesResponse searchText(TextSearch request, UUID searchId, Integer searchBudget) {
         boolean pageTokenRetried = false;
         int retries = 0;
         while (true) {
-            UUID usageId = quota.reserve(searchId);
+            UUID usageId = quota.reserve(MapsQuota.Sku.TEXT_SEARCH_ENTERPRISE, searchId, searchBudget);
             Response response = call(request);
             PlacesResponse parsed = response.status() == 200 ? parse(response.body()) : null;
             quota.record(usageId, response.status(), parsed == null ? null : parsed.places().size());

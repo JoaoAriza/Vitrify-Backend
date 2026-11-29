@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Busca (HANDOFF §6):
- * POST /api/searches | GET /api/searches | GET /api/searches/{id}
+ * POST /api/searches | POST /api/searches/estimate | GET /api/searches | GET /api/searches/{id}
  * GET  /api/searches/{id}/results?semSite=&comTelefone=&notaMin=&minAvaliacoes=&descartados=
  * POST /api/searches/{id}/results/{resultId}/import | POST /api/searches/{id}/results/import
  * POST /api/search-results/{id}/discard
@@ -38,6 +38,12 @@ class SearchController {
     @ResponseStatus(HttpStatus.CREATED)
     SearchDtos.SearchView create(@RequestBody SearchDtos.CreateRequest request) {
         return searches.create(request);
+    }
+
+    /** A grade e quanto ela pode custar, antes de executar (cobertura total, fase 8). */
+    @PostMapping("/api/searches/estimate")
+    SearchDtos.Estimate estimate(@RequestBody SearchDtos.CreateRequest request) {
+        return searches.estimate(request);
     }
 
     @GetMapping("/api/searches")
@@ -89,8 +95,10 @@ class SearchController {
     @GetMapping("/api/usage/maps")
     SearchDtos.UsageView usage() {
         MapsQuota.Usage usage = quota.usage();
+        MapsQuota.Usage geocoding = quota.usage(MapsQuota.Sku.GEOCODING_ESSENTIALS);
         return new SearchDtos.UsageView(usage.month().toString(), usage.used(), MapsQuota.FREE_TIER, usage.limit(),
-                usage.hardLimit(), usage.remaining(), usage.estimatedCostUsd(), usage.blocked(), usage.resetsAt(),
-                places.isConfigured());
+                usage.hardLimit(), usage.remaining(), usage.estimatedCostUsd() + geocoding.estimatedCostUsd(),
+                usage.blocked(), usage.resetsAt(), places.isConfigured(), geocoding.used(),
+                MapsQuota.Sku.GEOCODING_ESSENTIALS.freeTier(), geocoding.limit());
     }
 }

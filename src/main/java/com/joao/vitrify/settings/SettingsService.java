@@ -22,11 +22,14 @@ public class SettingsService {
 
     private final AppSettingsRepository settings;
     private final int mapsHardLimit;
+    private final int geocodingHardLimit;
 
     SettingsService(AppSettingsRepository settings,
-                    @Value("${app.places.monthly-limit-enterprise:900}") int mapsHardLimit) {
+                    @Value("${app.places.monthly-limit-enterprise:900}") int mapsHardLimit,
+                    @Value("${app.places.monthly-limit-essentials:9000}") int geocodingHardLimit) {
         this.settings = settings;
         this.mapsHardLimit = mapsHardLimit;
+        this.geocodingHardLimit = geocodingHardLimit;
     }
 
     @Transactional(readOnly = true)
@@ -150,20 +153,38 @@ public class SettingsService {
         }
     }
 
-    /** Limite local de requisições de busca por mês: de 0 até o teto do .env. */
+    /**
+     * Limites locais do Google por mês: buscas (Text Search) e, opcional, Geocoding — de 0 até o
+     * teto de cada um no .env.
+     */
     @Transactional
-    public AppSettings updateMapsLimit(Integer limit) {
+    public AppSettings updateMapsLimit(Integer limit, Integer geocodingLimit) {
+        Map<String, String> errors = new LinkedHashMap<>();
         if (limit == null || limit < 0 || limit > mapsHardLimit) {
-            throw ApiException.invalidFields(Map.of("mapsMonthlyLimitEnterprise",
-                    "Entre 0 e " + mapsHardLimit + " (o teto vem de MAPS_MONTHLY_LIMIT_ENTERPRISE no .env)."));
+            errors.put("mapsMonthlyLimitEnterprise",
+                    "Entre 0 e " + mapsHardLimit + " (o teto vem de MAPS_MONTHLY_LIMIT_ENTERPRISE no .env).");
+        }
+        if (geocodingLimit != null && (geocodingLimit < 0 || geocodingLimit > geocodingHardLimit)) {
+            errors.put("mapsMonthlyLimitEssentials",
+                    "Entre 0 e " + geocodingHardLimit + " (o teto vem de MAPS_MONTHLY_LIMIT_ESSENTIALS no .env).");
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.invalidFields(errors);
         }
         AppSettings current = load();
         current.updateMapsLimit(limit);
+        if (geocodingLimit != null) {
+            current.updateGeocodingLimit(geocodingLimit);
+        }
         return current;
     }
 
     public int mapsHardLimit() {
         return mapsHardLimit;
+    }
+
+    public int geocodingHardLimit() {
+        return geocodingHardLimit;
     }
 
     private AppSettings load() {

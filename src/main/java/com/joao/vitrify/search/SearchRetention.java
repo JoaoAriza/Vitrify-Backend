@@ -1,5 +1,6 @@
 package com.joao.vitrify.search;
 
+import com.joao.vitrify.search.grid.GeocodingClient;
 import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,10 +19,12 @@ class SearchRetention {
     private static final Logger log = LoggerFactory.getLogger(SearchRetention.class);
 
     private final SearchResultRepository results;
+    private final GeocodingClient geocoding;
     private final Clock clock;
 
-    SearchRetention(SearchResultRepository results, Clock clock) {
+    SearchRetention(SearchResultRepository results, GeocodingClient geocoding, Clock clock) {
         this.results = results;
+        this.geocoding = geocoding;
         this.clock = clock;
     }
 
@@ -30,6 +33,7 @@ class SearchRetention {
     @Transactional
     public void purge() {
         int deleted = results.deleteExpired(clock.instant());
+        geocoding.purgeExpired(); // coordenadas do Geocoding: também 30 dias
         if (deleted > 0) {
             log.info("Retenção: {} resultado(s) do Google com mais de 30 dias apagado(s).", deleted);
         }

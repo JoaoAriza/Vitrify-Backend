@@ -1,9 +1,13 @@
 package com.joao.vitrify.search;
 
+import com.joao.vitrify.search.grid.GeocodingClient;
+import com.joao.vitrify.search.grid.GridPlanner;
 import com.joao.vitrify.search.places.PlacesClient;
 import com.joao.vitrify.search.places.PlacesResponse;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,12 +36,15 @@ class SearchRunner {
     private final SearchWriter writer;
     private final PlacesClient places;
     private final CountryCatalog countries;
+    private final GeocodingClient geocoding;
 
-    SearchRunner(SearchRepository searches, SearchWriter writer, PlacesClient places, CountryCatalog countries) {
+    SearchRunner(SearchRepository searches, SearchWriter writer, PlacesClient places, CountryCatalog countries,
+                 GeocodingClient geocoding) {
         this.searches = searches;
         this.writer = writer;
         this.places = places;
         this.countries = countries;
+        this.geocoding = geocoding;
     }
 
     @Async
@@ -49,6 +56,10 @@ class SearchRunner {
     void run(UUID searchId) {
         Search search = searches.findById(searchId).orElse(null);
         if (search == null || search.getStatus() != Search.Status.RUNNING) {
+            return;
+        }
+        if (search.getMode() == Search.Mode.GRADE) {
+            runGrid(search);
             return;
         }
         PlacesClient.TextSearch request = new PlacesClient.TextSearch(search.getTextQuery(), search.getPlacesType(),
@@ -69,6 +80,58 @@ class SearchRunner {
         } catch (RuntimeException e) {
             log.warn("Busca {}: erro inesperado ({})", searchId, e.toString());
             fail(searchId, pages, "Erro inesperado na busca.");
+        }
+    }
+
+    /**
+     * Cobertura total (fase 8): a cidade em células; até 3 páginas por célula; a que voltar
+     * cheia (60) vira 4 células menores (até 4 níveis). Tudo debaixo do teto confirmado na
+     * estimativa — quando ele acaba, a busca para e diz quantas células ficaram de fora.
+     */
+    private void runGrid(Search search) {
+        UUID searchId = search.getId();
+        String language = countries.defaultLocale(search.getCountryCode());
+        PlacesClient.TextSearch base = new PlacesClient.TextSearch(search.getCategoryLabel(), search.getPlacesType(),
+                language, search.getCountryCode(), null);
+        Deque<GridPlanner.Cell> queue = new ArrayDeque<>();
+        boolean anyPage = false;
+        try {
+            GeocodingClient.City city = geocoding.city(search.getCountryCode(), search.getRegion(), search.getCity(),
+                    language, searchId);
+            queue.addAll(GridPlanner.initialGrid(city.bounds()));
+            while (!queue.isEmpty()) {
+                GridPlanner.Cell cell = queue.peek();
+                int found = 0;
+                int pages = 0;
+                String token = null;
+                do {
+                    PlacesResponse response = places.searchText(base.within(cell.bounds()).withPageToken(token),
+                            searchId, search.getRequestBudget());
+                    writer.savePage(searchId, response.places());
+                    anyPage = true;
+                    found += response.places().size();
+                    pages++;
+                    token = response.nextPageToken() == null || response.nextPageToken().isBlank()
+                            ? null : response.nextPageToken();
+                } while (token != null && pages < MAX_PAGES);
+                queue.poll();
+                boolean split = found >= GridPlanner.FULL_CELL && cell.canSplit();
+                if (split) {
+                    queue.addAll(GridPlanner.split(cell));
+                }
+                writer.cellDone(searchId, split);
+            }
+            writer.finish(searchId, Search.Status.DONE, null);
+        } catch (ApiException | PlacesClient.PlacesException e) {
+            String pending = queue.isEmpty() ? "" : " " + queue.size() + " célula(s) ficaram sem busca.";
+            if (anyPage) {
+                writer.finish(searchId, Search.Status.DONE, "Parou antes de cobrir tudo: " + e.getMessage() + pending);
+            } else {
+                writer.finish(searchId, Search.Status.FAILED, e.getMessage());
+            }
+        } catch (RuntimeException e) {
+            log.warn("Busca {} em grade: erro inesperado ({})", searchId, e.toString());
+            writer.finish(searchId, anyPage ? Search.Status.DONE : Search.Status.FAILED, "Erro inesperado na busca.");
         }
     }
 

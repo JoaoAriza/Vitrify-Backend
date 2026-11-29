@@ -12,7 +12,10 @@ public final class SearchDtos {
     private SearchDtos() {
     }
 
-    /** POST /api/searches. placesType null = texto livre (sem includedType). */
+    /**
+     * POST /api/searches (e /estimate). placesType null = texto livre (sem includedType).
+     * mode GRADE = a cidade inteira; requestBudget = o teto confirmado na estimativa.
+     */
     public record CreateRequest(
             String countryCode,
             String region,
@@ -20,7 +23,32 @@ public final class SearchDtos {
             String district,
             String categoryLabel,
             String placesType,
-            Search.Filters filters) {
+            Search.Filters filters,
+            Search.Mode mode,
+            Integer requestBudget) {
+    }
+
+    /**
+     * POST /api/searches/estimate: a grade inicial e quanto ela pode custar, antes de executar.
+     *
+     * @param minRequests     uma página por célula
+     * @param maxWithoutSplit três páginas por célula, sem dividir nenhuma
+     * @param suggestedBudget o teto sugerido (o dobro, para dividir as áreas cheias), até o que sobra no mês
+     * @param geocodingCached a cidade veio do cache (não gastou consulta de Geocoding agora)
+     */
+    public record Estimate(
+            String formattedAddress,
+            double widthKm,
+            double heightKm,
+            int initialCells,
+            double cellKm,
+            int minRequests,
+            int maxWithoutSplit,
+            int suggestedBudget,
+            long remainingThisMonth,
+            int monthlyLimit,
+            boolean geocodingCached,
+            int maxDepth) {
     }
 
     public record SearchView(
@@ -40,13 +68,19 @@ public final class SearchDtos {
             long importedCount,
             String error,
             Instant createdAt,
-            Instant finishedAt) {
+            Instant finishedAt,
+            Search.Mode mode,
+            Integer requestBudget,
+            int cellsPlanned,
+            int cellsDone,
+            int cellsSplit) {
 
         static SearchView of(Search s, String countryName, long imported) {
             return new SearchView(s.getId(), s.getCountryCode(), countryName, s.getRegion(), s.getCity(),
                     s.getDistrict(), s.getCategoryLabel(), s.getPlacesType(), s.getTextQuery(), s.getFilters(),
                     s.getStatus(), s.getRequestsUsed(), s.getResultsCount(), imported, s.getError(), s.getCreatedAt(),
-                    s.getFinishedAt());
+                    s.getFinishedAt(), s.getMode(), s.getRequestBudget(), s.getCellsPlanned(), s.getCellsDone(),
+                    s.getCellsSplit());
         }
     }
 
@@ -134,6 +168,9 @@ public final class SearchDtos {
             double estimatedCostUsd,
             boolean blocked,
             Instant resetsAt,
-            boolean keyConfigured) {
+            boolean keyConfigured,
+            long geocodingUsed,
+            int geocodingFreeTier,
+            int geocodingLimit) {
     }
 }

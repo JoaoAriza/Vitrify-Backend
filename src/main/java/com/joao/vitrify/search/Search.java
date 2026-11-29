@@ -20,6 +20,9 @@ public class Search {
 
     public enum Status { RUNNING, DONE, FAILED }
 
+    /** SIMPLES = uma consulta (até 60); GRADE = a cidade inteira em células (fase 8). */
+    public enum Mode { SIMPLES, GRADE }
+
     /** Filtros do formulário: aplicados na tela de resultados (não gastam requisição). */
     public record Filters(Boolean semSite, Boolean comTelefone, Double notaMin, Integer minAvaliacoes) {
 
@@ -72,6 +75,23 @@ public class Search {
     @Column(name = "finished_at")
     private Instant finishedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Mode mode = Mode.SIMPLES;
+
+    /** O teto que eu confirmei na estimativa (só GRADE). */
+    @Column(name = "request_budget")
+    private Integer requestBudget;
+
+    @Column(name = "cells_planned", nullable = false)
+    private int cellsPlanned;
+
+    @Column(name = "cells_done", nullable = false)
+    private int cellsDone;
+
+    @Column(name = "cells_split", nullable = false)
+    private int cellsSplit;
+
     protected Search() {
         // JPA
     }
@@ -88,6 +108,21 @@ public class Search {
         this.filters = filters;
         this.status = Status.RUNNING;
         this.createdAt = now;
+    }
+
+    void planGrid(int initialCells, int budget) {
+        this.mode = Mode.GRADE;
+        this.cellsPlanned = initialCells;
+        this.requestBudget = budget;
+    }
+
+    /** Uma célula terminou; dividida = entraram 4 no lugar dela. */
+    void cellDone(boolean split) {
+        cellsDone++;
+        if (split) {
+            cellsSplit++;
+            cellsPlanned += 4;
+        }
     }
 
     void finish(Status status, String error, int requestsUsed, int resultsCount, Instant now) {
@@ -161,5 +196,25 @@ public class Search {
 
     public Instant getFinishedAt() {
         return finishedAt;
+    }
+
+    public Mode getMode() {
+        return mode;
+    }
+
+    public Integer getRequestBudget() {
+        return requestBudget;
+    }
+
+    public int getCellsPlanned() {
+        return cellsPlanned;
+    }
+
+    public int getCellsDone() {
+        return cellsDone;
+    }
+
+    public int getCellsSplit() {
+        return cellsSplit;
     }
 }

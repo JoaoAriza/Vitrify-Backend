@@ -3,6 +3,8 @@ package com.joao.vitrify.search;
 import com.joao.vitrify.outreach.dnc.DoNotContactService;
 import com.joao.vitrify.outreach.phone.PhoneInfo;
 import com.joao.vitrify.outreach.phone.PhoneNumbers;
+import com.joao.vitrify.search.grid.GeocodingClient;
+import com.joao.vitrify.search.grid.GridPlanner;
 import com.joao.vitrify.search.places.PlacesClient;
 import com.joao.vitrify.search.quota.MapsQuota;
 import com.joao.vitrify.shared.error.ApiException;
@@ -36,12 +38,13 @@ public class SearchService {
     private final PhoneNumbers phones;
     private final DoNotContactService doNotContact;
     private final ApplicationEventPublisher events;
+    private final GeocodingClient geocoding;
     private final Clock clock;
 
     SearchService(SearchRepository searches, SearchResultRepository results, SearchImporter importer,
                   KnownPlaces known, PlacesClient places, MapsQuota quota, CountryCatalog countries,
                   PhoneNumbers phones, DoNotContactService doNotContact, ApplicationEventPublisher events,
-                  Clock clock) {
+                  GeocodingClient geocoding, Clock clock) {
         this.searches = searches;
         this.results = results;
         this.importer = importer;
@@ -52,6 +55,7 @@ public class SearchService {
         this.phones = phones;
         this.doNotContact = doNotContact;
         this.events = events;
+        this.geocoding = geocoding;
         this.clock = clock;
     }
 
@@ -61,8 +65,13 @@ public class SearchService {
      * Valida, confere chave e cota (409 com o motivo — nada é gravado) e grava RUNNING. A
      * execução começa depois do commit, em outra thread: a tela acompanha por polling.
      */
-    @Transactional
-    public SearchDtos.SearchView create(SearchDtos.CreateRequest request) {
+    /** O formulário já validado. */
+    private record Form(CountryInfo country, String region, String city, String district, String label, String type,
+                        Search.Filters filters, Search.Mode mode) {
+    }
+
+    /** Valida o formulário (400 com o erro de cada campo) e confere a chave (409). */
+    private Form validate(SearchDtos.CreateRequest request) {
         Map<String, String> errors = new LinkedHashMap<>();
         String country = trim(request.countryCode());
         CountryInfo countryInfo = country == null ? null : countries.find(country).orElse(null);
@@ -82,6 +91,10 @@ public class SearchService {
         }
         if (district != null && district.length() > 120) {
             errors.put("district", "No máximo 120 caracteres.");
+        }
+        Search.Mode mode = request.mode() == null ? Search.Mode.SIMPLES : request.mode();
+        if (mode == Search.Mode.GRADE && district != null) {
+            errors.put("district", "Na cobertura total não há bairro: a grade cobre a cidade inteira.");
         }
         String label = trim(request.categoryLabel());
         if (label == null) {
@@ -107,13 +120,77 @@ public class SearchService {
             throw new ApiException(HttpStatus.CONFLICT, "A chave do Google não está configurada: preencha "
                     + "GOOGLE_MAPS_API_KEY no .env do backend e reinicie (HANDOFF §11).");
         }
-        quota.requireAvailable();
+        return new Form(countryInfo, region, city, district, label, type, filters, mode);
+    }
 
-        String textQuery = textQuery(label, district, city, region, countryInfo.name());
-        Search search = searches.save(new Search(countryInfo.code(), region, city, district, label, type, textQuery,
-                filters, clock.instant()));
+    /**
+     * Valida, confere chave e cota (409 com o motivo — nada é gravado) e grava RUNNING. A
+     * execução começa depois do commit, em outra thread: a tela acompanha por polling. Na
+     * cobertura total, o teto (requestBudget) que eu confirmei na estimativa é obrigatório.
+     */
+    @Transactional
+    public SearchDtos.SearchView create(SearchDtos.CreateRequest request) {
+        Form form = validate(request);
+        quota.requireAvailable();
+        if (form.mode() == Search.Mode.GRADE) {
+            return createGrid(form, request.requestBudget());
+        }
+        String textQuery = textQuery(form.label(), form.district(), form.city(), form.region(), form.country().name());
+        Search search = searches.save(new Search(form.country().code(), form.region(), form.city(), form.district(),
+                form.label(), form.type(), textQuery, form.filters(), clock.instant()));
         events.publishEvent(new SearchRunner.SearchCreated(search.getId()));
         return view(search);
+    }
+
+    /**
+     * "Até N requisições — confirmar" (HANDOFF §4.2, fase 8): localiza a cidade (Geocoding, em
+     * cache por 30 dias) e calcula a grade. Não chama o Text Search.
+     */
+    @Transactional
+    public SearchDtos.Estimate estimate(SearchDtos.CreateRequest request) {
+        Form form = validate(new SearchDtos.CreateRequest(request.countryCode(), request.region(), request.city(),
+                request.district(), request.categoryLabel(), request.placesType(), request.filters(), Search.Mode.GRADE,
+                null));
+        GeocodingClient.City city = geocoding.city(form.country().code(), form.region(), form.city(),
+                countries.defaultLocale(form.country().code()), null);
+        List<GridPlanner.Cell> cells = GridPlanner.initialGrid(city.bounds());
+        GridPlanner.Bounds first = cells.getFirst().bounds();
+        MapsQuota.Usage usage = quota.usage();
+        int maxWithoutSplit = cells.size() * SearchRunner.MAX_PAGES;
+        // Sugestão: o dobro do "sem divisão" (espaço para dividir as áreas mais cheias),
+        // nunca acima do que sobra no mês.
+        int suggested = (int) Math.min(usage.remaining(), 2L * maxWithoutSplit);
+        return new SearchDtos.Estimate(city.formattedAddress(), round(city.bounds().widthKm()),
+                round(city.bounds().heightKm()), cells.size(), round(Math.max(first.widthKm(), first.heightKm())),
+                cells.size(), maxWithoutSplit, suggested, usage.remaining(), usage.limit(), city.fromCache(),
+                GridPlanner.MAX_DEPTH);
+    }
+
+    private SearchDtos.SearchView createGrid(Form form, Integer budget) {
+        GeocodingClient.City city = geocoding.city(form.country().code(), form.region(), form.city(),
+                countries.defaultLocale(form.country().code()), null);
+        int cells = GridPlanner.initialGrid(city.bounds()).size();
+        long remaining = quota.usage().remaining();
+        if (budget == null || budget < cells) {
+            throw ApiException.invalidFields(Map.of("requestBudget", "No mínimo " + cells
+                    + " (uma requisição por célula da grade inicial)."));
+        }
+        if (budget > remaining) {
+            throw ApiException.invalidFields(Map.of("requestBudget", "Sobram " + remaining
+                    + " requisições de busca no mês: confirme no máximo isso."));
+        }
+        String textQuery = form.label() + " em " + form.city() + (form.region() == null ? "" : ", " + form.region())
+                + ", " + form.country().name() + " (cidade inteira)";
+        Search search = new Search(form.country().code(), form.region(), form.city(), null, form.label(), form.type(),
+                textQuery, form.filters(), clock.instant());
+        search.planGrid(cells, budget);
+        search = searches.save(search);
+        events.publishEvent(new SearchRunner.SearchCreated(search.getId()));
+        return view(search);
+    }
+
+    private static double round(double km) {
+        return Math.round(km * 10) / 10.0;
     }
 
     /** "padaria Zona 7, Maringá, PR, Brasil" (HANDOFF §4.2). */

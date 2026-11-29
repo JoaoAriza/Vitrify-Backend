@@ -79,6 +79,12 @@ class SearchWriter {
         return saved;
     }
 
+    /** Busca em grade: uma célula terminou (split = foi dividida em 4). */
+    @Transactional
+    public void cellDone(UUID searchId, boolean split) {
+        searches.findById(searchId).ifPresent(search -> search.cellDone(split));
+    }
+
     @Transactional
     public void finish(UUID searchId, Search.Status status, String error) {
         searches.findById(searchId).ifPresent(search -> search.finish(status, cut(error, 2000),
@@ -87,7 +93,7 @@ class SearchWriter {
 
     /** Requisições feitas (com os retries): o que a trava de cota contou para esta busca. */
     private int requestsOf(UUID searchId) {
-        return jdbc.sql("select count(*) from api_usage_log where search_id = :id")
+        return jdbc.sql("select count(*) from api_usage_log where search_id = :id and sku = 'TEXT_SEARCH_ENTERPRISE'")
                 .param("id", searchId)
                 .query(Integer.class)
                 .single();

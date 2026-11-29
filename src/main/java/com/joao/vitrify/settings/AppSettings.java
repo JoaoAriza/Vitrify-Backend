@@ -169,6 +169,15 @@ public class AppSettings {
         this.mapsMonthlyLimitEnterprise = Math.max(0, limit);
     }
 
+    /** Limite local de consultas de Geocoding por mês (o teto é MAPS_MONTHLY_LIMIT_ESSENTIALS do .env). */
+    public int getMapsMonthlyLimitEssentials() {
+        return mapsMonthlyLimitEssentials;
+    }
+
+    public void updateGeocodingLimit(int limit) {
+        this.mapsMonthlyLimitEssentials = Math.max(0, limit);
+    }
+
     public int getNoResponseDays() {
         return noResponseDays;
     }
