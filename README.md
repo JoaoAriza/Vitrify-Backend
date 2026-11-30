@@ -329,6 +329,10 @@ mvn test    # sobe um Postgres descartável via Testcontainers (Docker precisa e
 
 O Google (Places e Geocoding) é simulado com WireMock (respostas em `src/test/resources/wiremock/`).
 
+De fora para dentro (fase 9): o `..\vitrify-qa` testa o app rodando — REST Assured nos endpoints e
+Playwright na jornada completa pela tela — num ambiente próprio (`env\up.cmd`: Postgres na 5436,
+este backend na 8091, o frontend na 5175, Google simulado). Ver o README de lá.
+
 ## Portas
 
 | Serviço | Endereço |
@@ -367,4 +371,4 @@ Arquivos gerados pelo app (uploads, PNGs, ZIPs, vídeos) ficam em `../storage`, 
 | 6 | Histórico, resultado e job "sem resposta" | ✅ |
 | 7 | Relatórios + dashboard + CSV | ✅ |
 | 8 | Busca com grade (quadtree) + estimativa | ✅ (falta a 1ª busca real: chave com Places API (New) **e** Geocoding API) |
-| 9 | `vitrify-qa` (REST Assured + Playwright E2E) | ⏳ |
+| 9 | `vitrify-qa` (REST Assured + Playwright E2E) | ✅ (repositório próprio em `..\vitrify-qa`) |
