@@ -36,8 +36,13 @@ public class Storage {
 
     private final Path root;
 
-    public Storage(@Value("${app.storage.root}") Path root) {
-        this.root = root.toAbsolutePath().normalize();
+    /**
+     * Recebe String, não Path: o conversor de Path do Spring tenta o texto primeiro como
+     * recurso do servlet context, e o Tomcat recusa "../storage" (sobe acima da raiz) com
+     * IllegalArgumentException — com o padrão, o app nem subia. Relativo = ao diretório atual.
+     */
+    public Storage(@Value("${app.storage.root}") String root) {
+        this.root = Path.of(root).toAbsolutePath().normalize();
         try {
             Files.createDirectories(this.root.resolve(UPLOADS));
             Files.createDirectories(this.root.resolve(SHOWCASES));
