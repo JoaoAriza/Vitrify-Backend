@@ -92,6 +92,10 @@ public class Search {
     @Column(name = "cells_split", nullable = false)
     private int cellsSplit;
 
+    /** Quantos o Google devolveu de outra cidade (ficaram de fora da lista). */
+    @Column(name = "outside_city", nullable = false)
+    private int outsideCity;
+
     protected Search() {
         // JPA
     }
@@ -136,6 +140,10 @@ public class Search {
     void progress(int requestsUsed, int resultsCount) {
         this.requestsUsed = requestsUsed;
         this.resultsCount = resultsCount;
+    }
+
+    void addOutsideCity(int count) {
+        this.outsideCity += count;
     }
 
     public UUID getId() {
@@ -216,5 +224,9 @@ public class Search {
 
     public int getCellsSplit() {
         return cellsSplit;
+    }
+
+    public int getOutsideCity() {
+        return outsideCity;
     }
 }

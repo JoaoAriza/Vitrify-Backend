@@ -73,14 +73,15 @@ public final class SearchDtos {
             Integer requestBudget,
             int cellsPlanned,
             int cellsDone,
-            int cellsSplit) {
+            int cellsSplit,
+            int outsideCity) {
 
         static SearchView of(Search s, String countryName, long imported) {
             return new SearchView(s.getId(), s.getCountryCode(), countryName, s.getRegion(), s.getCity(),
                     s.getDistrict(), s.getCategoryLabel(), s.getPlacesType(), s.getTextQuery(), s.getFilters(),
                     s.getStatus(), s.getRequestsUsed(), s.getResultsCount(), imported, s.getError(), s.getCreatedAt(),
                     s.getFinishedAt(), s.getMode(), s.getRequestBudget(), s.getCellsPlanned(), s.getCellsDone(),
-                    s.getCellsSplit());
+                    s.getCellsSplit(), s.getOutsideCity());
         }
     }
 
