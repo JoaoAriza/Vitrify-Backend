@@ -37,7 +37,9 @@ public class MapsQuota {
     /** Os SKUs que o app usa, com a cota grátis e o preço depois dela (Google Maps Platform, 11/2026). */
     public enum Sku {
         TEXT_SEARCH_ENTERPRISE("places.searchText", 1_000, 0.035),
-        GEOCODING_ESSENTIALS("geocoding", 10_000, 0.005);
+        GEOCODING_ESSENTIALS("geocoding", 10_000, 0.005),
+        /** Detalhes do lugar na importação (comodidades da aba "Sobre" e nota): 1 por cliente importado. */
+        PLACE_DETAILS_ATMOSPHERE("places.details", 1_000, 0.025);
 
         private final String api;
         private final int freeTier;
@@ -96,15 +98,18 @@ public class MapsQuota {
     private final Clock clock;
     private final int hardLimitEnterprise;
     private final int hardLimitEssentials;
+    private final int hardLimitDetails;
 
     MapsQuota(JdbcClient jdbc, SettingsService settings, Clock clock,
               @Value("${app.places.monthly-limit-enterprise:900}") int hardLimitEnterprise,
-              @Value("${app.places.monthly-limit-essentials:9000}") int hardLimitEssentials) {
+              @Value("${app.places.monthly-limit-essentials:9000}") int hardLimitEssentials,
+              @Value("${app.places.monthly-limit-details:900}") int hardLimitDetails) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.clock = clock;
         this.hardLimitEnterprise = hardLimitEnterprise;
         this.hardLimitEssentials = hardLimitEssentials;
+        this.hardLimitDetails = hardLimitDetails;
     }
 
     @Transactional(readOnly = true)
@@ -191,9 +196,12 @@ public class MapsQuota {
     }
 
     public int limit(Sku sku) {
-        ToIntFunction<AppSettings> configured = sku == Sku.TEXT_SEARCH_ENTERPRISE
-                ? AppSettings::getMapsMonthlyLimitEnterprise
-                : AppSettings::getMapsMonthlyLimitEssentials;
+        ToIntFunction<AppSettings> configured = switch (sku) {
+            case TEXT_SEARCH_ENTERPRISE -> AppSettings::getMapsMonthlyLimitEnterprise;
+            case GEOCODING_ESSENTIALS -> AppSettings::getMapsMonthlyLimitEssentials;
+            // Detalhes: só o teto do .env (é 1 por importação; não tem campo em Configurações).
+            case PLACE_DETAILS_ATMOSPHERE -> s -> hardLimitDetails;
+        };
         return Math.min(configured.applyAsInt(settings.get()), hardLimit(sku));
     }
 
@@ -202,7 +210,11 @@ public class MapsQuota {
     }
 
     public int hardLimit(Sku sku) {
-        return sku == Sku.TEXT_SEARCH_ENTERPRISE ? hardLimitEnterprise : hardLimitEssentials;
+        return switch (sku) {
+            case TEXT_SEARCH_ENTERPRISE -> hardLimitEnterprise;
+            case GEOCODING_ESSENTIALS -> hardLimitEssentials;
+            case PLACE_DETAILS_ATMOSPHERE -> hardLimitDetails;
+        };
     }
 
     /** Compatível com a fase 5 (Text Search). */
@@ -219,8 +231,16 @@ public class MapsQuota {
     }
 
     private static ApiException exceeded(Usage usage) {
-        String what = usage.sku() == Sku.TEXT_SEARCH_ENTERPRISE ? "requisições de busca" : "consultas de Geocoding";
-        String env = usage.sku() == Sku.TEXT_SEARCH_ENTERPRISE ? "MAPS_MONTHLY_LIMIT_ENTERPRISE" : "MAPS_MONTHLY_LIMIT_ESSENTIALS";
+        String what = switch (usage.sku()) {
+            case TEXT_SEARCH_ENTERPRISE -> "requisições de busca";
+            case GEOCODING_ESSENTIALS -> "consultas de Geocoding";
+            case PLACE_DETAILS_ATMOSPHERE -> "consultas de detalhes (importação)";
+        };
+        String env = switch (usage.sku()) {
+            case TEXT_SEARCH_ENTERPRISE -> "MAPS_MONTHLY_LIMIT_ENTERPRISE";
+            case GEOCODING_ESSENTIALS -> "MAPS_MONTHLY_LIMIT_ESSENTIALS";
+            case PLACE_DETAILS_ATMOSPHERE -> "MAPS_MONTHLY_LIMIT_DETAILS";
+        };
         return new ApiException(HttpStatus.CONFLICT, "Limite local de " + usage.limit() + " " + what
                 + " do Google em " + MONTH.format(usage.month()) + " atingido (" + usage.used()
                 + " usadas). Libera no próximo mês — ou suba o limite em Configurações (teto do .env, "

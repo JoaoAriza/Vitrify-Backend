@@ -37,6 +37,42 @@
   </article>
 </div>
 
+<!--/* ── Destaques (logo abaixo do topo) ── */-->
+<div th:fragment="highlights" class="highlights">
+  <div th:each="highlight : ${view.highlights}" class="highlight">
+    <span class="highlight-icon"><svg th:replace="~{icons :: ${highlight.icon}}"></svg></span>
+    <span class="highlight-title" th:text="${highlight.title}">4,7 no Google</span>
+    <span class="highlight-text" th:text="${highlight.text}">443 avaliações</span>
+  </div>
+</div>
+
+<!--/* ── Comodidades (a aba "Sobre" do Google, por grupo) ── */-->
+<div th:fragment="amenities" class="amenity-groups">
+  <section th:each="group : ${view.amenityGroups}" class="amenity-group">
+    <h3 class="amenity-title"><svg th:replace="~{icons :: ${group.icon}}"></svg><span th:text="${group.title}">Opções de serviço</span></h3>
+    <ul class="amenity-list">
+      <li th:each="item : ${group.items}"><svg th:replace="~{icons :: ui-check}"></svg><span th:text="${item}">Entrega</span></li>
+    </ul>
+  </section>
+</div>
+
+<!--/* ── Nota do Google: o número, as estrelas e o link para as avaliações no próprio Google
+       (os textos das avaliações não são copiados: termos do Google e dado de terceiros). ── */-->
+<div th:fragment="rating" class="rating">
+  <div class="rating-score">
+    <span class="rating-number" th:text="${view.ratingText}">4,7</span>
+    <span class="rating-stars" aria-hidden="true">
+      <th:block th:each="star : ${view.stars}"><svg th:replace="~{icons :: ${star}}"></svg></th:block>
+    </span>
+  </div>
+  <div class="rating-text">
+    <p class="rating-count" th:text="${view.ratingCountText}">443 avaliações no Google</p>
+    <a th:if="${view.reviewsUrl}" class="btn btn-outline" th:href="${view.reviewsUrl}" target="_blank"
+       rel="noopener noreferrer" th:text="${view.labels['seeReviews']}">Ver avaliações no Google</a>
+    <p class="rating-source muted" th:text="${view.labels['ratingSource']}">Nota e número de avaliações do Google.</p>
+  </div>
+</div>
+
 <!--/* ── Horário ── */-->
 <dl th:fragment="hours" class="hours">
   <div th:each="row : ${view.hours}" class="hours-row" th:classappend="${row.closed} ? 'is-closed'">

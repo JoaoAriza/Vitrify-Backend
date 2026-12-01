@@ -1,5 +1,6 @@
 package com.joao.vitrify.showcase.render;
 
+import com.joao.vitrify.client.Amenity;
 import com.joao.vitrify.client.TimeRange;
 import com.joao.vitrify.client.Weekday;
 import com.joao.vitrify.client.theme.Contrast;
@@ -13,14 +14,17 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.text.NumberFormat;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -135,6 +139,27 @@ public class ShowcaseRenderer {
             v.photoHeight = d.photoHeight();
         }
 
+        CategoryIcon categoryIcon = CategoryIcon.forCategory(d.category());
+        v.servicesTitle = labels.get(FOOD.contains(categoryIcon) ? "menuTitle" : "services");
+        Set<Amenity> amenities = d.amenities() == null || d.amenities().isEmpty()
+                ? EnumSet.noneOf(Amenity.class) : EnumSet.copyOf(d.amenities());
+        v.amenityGroups = amenityGroups(amenities, labels);
+        if (d.googleRating() != null) {
+            NumberFormat oneDecimal = NumberFormat.getNumberInstance(locale);
+            oneDecimal.setMinimumFractionDigits(1);
+            oneDecimal.setMaximumFractionDigits(1);
+            v.ratingText = oneDecimal.format(d.googleRating());
+            v.ratingCountText = d.googleRatingCount() == null ? labels.get("ratingOnGoogle")
+                    : labels.get("ratingCount").replace("{0}",
+                            NumberFormat.getIntegerInstance(locale).format(d.googleRatingCount()));
+            v.stars = stars(d.googleRating().doubleValue());
+            v.reviewsUrl = d.googleMapsUri();
+        }
+        if (d.googleMapsUri() != null && v.mapsUrl != null) {
+            v.mapsUrl = d.googleMapsUri(); // "Como chegar" abre o próprio lugar no Maps
+        }
+        v.highlights = highlights(d, v, amenities, labels);
+
         Theme theme = d.theme();
         boolean dark = theme.mode() == ThemeMode.DARK;
         v.cssVariables = cssVariables(theme);
@@ -202,6 +227,91 @@ public class ShowcaseRenderer {
     private static String fontStack(String family) {
         boolean serif = Arrays.asList("Playfair Display", "Merriweather", "DM Serif Display").contains(family);
         return "'" + family + "'," + (serif ? "Georgia,'Times New Roman',serif" : "system-ui,'Segoe UI',Roboto,sans-serif");
+    }
+
+    /** Ícones de comida: a lista de serviços vira "Cardápio". */
+    private static final Set<CategoryIcon> FOOD = EnumSet.of(CategoryIcon.PADARIA, CategoryIcon.CAFE,
+            CategoryIcon.PIZZA, CategoryIcon.HAMBURGUER, CategoryIcon.SORVETE, CategoryIcon.RESTAURANTE);
+
+    private static final Map<Amenity.Group, String> GROUP_ICONS = Map.of(
+            Amenity.Group.SERVICE, "ui-bag",
+            Amenity.Group.MENU, "ui-dish",
+            Amenity.Group.PLACE, "ui-home",
+            Amenity.Group.ACCESSIBILITY, "ui-access",
+            Amenity.Group.PAYMENT, "ui-card",
+            Amenity.Group.PARKING, "ui-parking");
+
+    private static List<ShowcaseView.AmenityGroup> amenityGroups(Set<Amenity> amenities, Map<String, String> labels) {
+        List<ShowcaseView.AmenityGroup> groups = new ArrayList<>();
+        for (Amenity.Group group : Amenity.Group.values()) {
+            List<String> items = amenities.stream()
+                    .filter(a -> a.group() == group)
+                    .map(a -> labels.get("amenity." + a.name()))
+                    .toList();
+            if (!items.isEmpty()) {
+                groups.add(new ShowcaseView.AmenityGroup(GROUP_ICONS.get(group),
+                        labels.get("amenityGroup." + group.name()), items));
+            }
+        }
+        return groups;
+    }
+
+    /** 4,7 → ★★★★½ ("ui-star" cheia, "ui-star-half", "ui-star-empty"). */
+    static List<String> stars(double rating) {
+        List<String> stars = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            double fill = rating - (i - 1);
+            stars.add(fill >= 0.75 ? "ui-star" : fill >= 0.25 ? "ui-star-half" : "ui-star-empty");
+        }
+        return stars;
+    }
+
+    /**
+     * Até 4 destaques logo abaixo do topo, do que o cadastro tem: nota, como atende, dias
+     * abertos, pagamento, acessibilidade, WhatsApp/telefone e a cidade (sempre há algo).
+     */
+    private static List<ShowcaseView.Highlight> highlights(ShowcaseData d, ShowcaseView v, Set<Amenity> amenities,
+                                                           Map<String, String> labels) {
+        List<ShowcaseView.Highlight> found = new ArrayList<>();
+        if (v.ratingText != null) {
+            found.add(new ShowcaseView.Highlight("ui-star", labels.get("hlRatingTitle").replace("{0}", v.ratingText),
+                    v.ratingCountText));
+        }
+        List<String> service = labelsOf(amenities, labels,
+                Amenity.DELIVERY, Amenity.TAKEOUT, Amenity.DINE_IN, Amenity.CURBSIDE_PICKUP);
+        if (!service.isEmpty()) {
+            found.add(new ShowcaseView.Highlight("ui-bag", labels.get("hlServiceTitle"), String.join(" · ", service)));
+        }
+        long openDays = d.openingHours() == null ? 0 : d.openingHours().values().stream()
+                .filter(ranges -> ranges != null && !ranges.isEmpty()).count();
+        if (openDays > 0) {
+            found.add(new ShowcaseView.Highlight("ui-clock", labels.get("hlHoursTitle"), openDays == 7
+                    ? labels.get("hlEveryDay") : labels.get("hlOpenDays").replace("{0}", Long.toString(openDays))));
+        }
+        List<String> payment = labelsOf(amenities, labels, Amenity.CREDIT_CARD, Amenity.DEBIT_CARD, Amenity.NFC);
+        if (!payment.isEmpty()) {
+            found.add(new ShowcaseView.Highlight("ui-card", labels.get("hlPaymentTitle"), String.join(" · ", payment)));
+        }
+        if (amenities.stream().anyMatch(a -> a.group() == Amenity.Group.ACCESSIBILITY)) {
+            found.add(new ShowcaseView.Highlight("ui-access", labels.get("hlAccessTitle"), labels.get("hlAccessText")));
+        }
+        if (v.whatsappUrl != null) {
+            found.add(new ShowcaseView.Highlight("ui-chat", labels.get("hlWhatsappTitle"), labels.get("hlWhatsappText")));
+        } else {
+            found.add(new ShowcaseView.Highlight("ui-phone", labels.get("hlCallTitle"), labels.get("hlCallText")));
+        }
+        found.add(new ShowcaseView.Highlight("ui-pin", d.city(), labels.get("hlVisitText")));
+        return List.copyOf(found.subList(0, Math.min(4, found.size())));
+    }
+
+    private static List<String> labelsOf(Set<Amenity> amenities, Map<String, String> labels, Amenity... wanted) {
+        List<String> found = new ArrayList<>();
+        for (Amenity amenity : wanted) {
+            if (amenities.contains(amenity)) {
+                found.add(labels.get("amenity." + amenity.name()));
+            }
+        }
+        return found;
     }
 
     private static List<String> paragraphs(String about) {

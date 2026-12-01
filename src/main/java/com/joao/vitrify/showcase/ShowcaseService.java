@@ -172,7 +172,11 @@ public class ShowcaseService {
                 hasPhoto,
                 size.width,
                 size.height,
-                Year.now(clock).getValue());
+                Year.now(clock).getValue(),
+                List.copyOf(c.getAmenities()),
+                c.isShowGoogleRating() ? c.getGoogleRating() : null,
+                c.isShowGoogleRating() ? c.getGoogleRatingCount() : null,
+                c.getGoogleMapsUri());
     }
 
     /** Largura/altura pelo cabeçalho do JPEG, sem decodificar a imagem inteira. */

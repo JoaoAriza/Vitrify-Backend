@@ -44,7 +44,11 @@ public final class ClientDtos {
             @Size(max = 64) String timeZone,
             @NotNull(message = "Defina o tema.") @Valid Theme theme,
             TemplateCode preferredTemplate,
-            @Size(max = 5000) String notes) {
+            @Size(max = 5000) String notes,
+            /* null = nenhuma (telas antigas não mandam) */
+            @Size(max = 40) List<Amenity> amenities,
+            /* null = não mostra a nota do Google na vitrine */
+            Boolean showGoogleRating) {
     }
 
     public record ClientResponse(
@@ -84,7 +88,12 @@ public final class ClientDtos {
             String notes,
             ClientStatus status,
             Instant createdAt,
-            Instant updatedAt) {
+            Instant updatedAt,
+            List<Amenity> amenities,
+            java.math.BigDecimal googleRating,
+            Integer googleRatingCount,
+            String googleMapsUri,
+            boolean showGoogleRating) {
     }
 
     public record ClientSummary(

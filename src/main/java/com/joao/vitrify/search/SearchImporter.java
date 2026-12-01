@@ -1,5 +1,13 @@
 package com.joao.vitrify.search;
 
+import com.joao.vitrify.client.GoogleFacts;
+import com.joao.vitrify.search.places.PlaceDetails;
+import com.joao.vitrify.search.places.PlacesClient;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.joao.vitrify.client.Client;
 import com.joao.vitrify.client.ClientDtos.ClientRequest;
 import com.joao.vitrify.client.ClientRepository;
@@ -30,6 +38,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 class SearchImporter {
 
+    private static final Logger log = LoggerFactory.getLogger(SearchImporter.class);
+
     /** Tema inicial neutro: as paletas por categoria ficam a um clique no cadastro. */
     static final Theme DEFAULT_THEME = new Theme("#0f766e", null, null, ThemeMode.LIGHT, FontPair.MODERNA);
 
@@ -44,11 +54,12 @@ class SearchImporter {
     private final DoNotContactService doNotContact;
     private final PhoneNumbers phones;
     private final KnownPlaces known;
+    private final PlacesClient places;
     private final TransactionTemplate tx;
 
     SearchImporter(SearchRepository searches, SearchResultRepository results, ClientRepository clients,
                    ClientService clientService, DoNotContactService doNotContact, PhoneNumbers phones,
-                   KnownPlaces known, PlatformTransactionManager transactions) {
+                   KnownPlaces known, PlacesClient places, PlatformTransactionManager transactions) {
         this.searches = searches;
         this.results = results;
         this.clients = clients;
@@ -56,6 +67,7 @@ class SearchImporter {
         this.doNotContact = doNotContact;
         this.phones = phones;
         this.known = known;
+        this.places = places;
         this.tx = new TransactionTemplate(transactions);
     }
 
@@ -77,8 +89,10 @@ class SearchImporter {
     }
 
     private Outcome attempt(UUID searchId, UUID resultId) {
+        // Fora da transação: a chamada ao Google não segura conexão do banco.
+        PlaceDetails details = detailsIfNew(searchId, resultId);
         try {
-            return tx.execute(status -> importInTransaction(searchId, resultId));
+            return tx.execute(status -> importInTransaction(searchId, resultId, details));
         } catch (ApiException e) {
             String name = results.findById(resultId).map(SearchResult::getDisplayName).orElse(null);
             if (e.getStatus() == HttpStatus.NOT_FOUND) {
@@ -88,7 +102,30 @@ class SearchImporter {
         }
     }
 
-    private Outcome importInTransaction(UUID searchId, UUID resultId) {
+    /**
+     * Os detalhes do lugar (comodidades da aba "Sobre" e nota) — 1 consulta, só quando a
+     * importação vai mesmo criar um cadastro. Sem chave, sem cota ou com erro do Google, importa
+     * do mesmo jeito, sem as comodidades (dá para marcar à mão no cadastro).
+     */
+    private PlaceDetails detailsIfNew(UUID searchId, UUID resultId) {
+        if (!places.isConfigured()) {
+            return null;
+        }
+        SearchResult result = results.findById(resultId).filter(r -> r.getSearchId().equals(searchId)).orElse(null);
+        if (result == null || result.getPhoneInternational() == null
+                || (result.getImportedClientId() != null && clients.existsById(result.getImportedClientId()))
+                || clients.findFirstByPlaceId(result.getPlaceId()).isPresent()) {
+            return null;
+        }
+        try {
+            return places.details(result.getPlaceId(), searchId);
+        } catch (ApiException | PlacesClient.PlacesException e) {
+            log.warn("Importação sem os detalhes do lugar (comodidades e nota): {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private Outcome importInTransaction(UUID searchId, UUID resultId, PlaceDetails details) {
         Search search = searches.findById(searchId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Busca não encontrada."));
         SearchResult result = results.findById(resultId)
@@ -113,22 +150,34 @@ class SearchImporter {
             throw conflict("Este negócio está na lista \"não contatar\".");
         }
 
-        ClientRequest request = requestFrom(search, result);
+        ClientRequest request = requestFrom(search, result, details);
         UUID clientId;
         try {
-            clientId = clientService.createFromMaps(request, result.getPlaceId(), searchId).id();
+            clientId = clientService.createFromMaps(request, result.getPlaceId(), searchId, facts(result, details)).id();
         } catch (ApiException e) {
-            String details = e.getFieldErrors() == null || e.getFieldErrors().isEmpty()
+            String reason = e.getFieldErrors() == null || e.getFieldErrors().isEmpty()
                     ? e.getMessage() : String.join(" ", e.getFieldErrors().values());
-            throw conflict("Não deu para importar: " + details);
+            throw conflict("Não deu para importar: " + reason);
         }
         result.markImported(clientId);
         known.mark(result.getPlaceId(), KnownPlaces.Status.IMPORTADO, clientId);
         return new Outcome(resultId, result.getDisplayName(), clientId, false, null);
     }
 
+    /** Nota e link do Maps: dos detalhes (mais novos) ou, sem eles, do resultado da busca. */
+    static GoogleFacts facts(SearchResult result, PlaceDetails details) {
+        BigDecimal rating = details != null && details.rating() != null
+                ? BigDecimal.valueOf(details.rating()).setScale(1, RoundingMode.HALF_UP)
+                : result.getRating();
+        Integer count = details != null && details.userRatingCount() != null
+                ? details.userRatingCount() : result.getRatingCount();
+        String mapsUri = details != null && details.googleMapsUri() != null
+                ? details.googleMapsUri() : result.getGoogleMapsUri();
+        return new GoogleFacts(rating, count, SearchWriter.cut(mapsUri, 2048));
+    }
+
     /** O cadastro pré-preenchido: o que o Google deu + o que a busca sabe (país, categoria). */
-    static ClientRequest requestFrom(Search search, SearchResult result) {
+    static ClientRequest requestFrom(Search search, SearchResult result, PlaceDetails details) {
         String website = null;
         String instagram = null;
         String facebook = null;
@@ -152,7 +201,8 @@ class SearchImporter {
                 result.getFormattedAddress(),
                 result.getPhoneInternational(),
                 null, null, website, instagram, facebook, null, null, List.of(),
-                result.getOpeningHours(), null, null, DEFAULT_THEME, null, null);
+                result.getOpeningHours(), null, null, DEFAULT_THEME, null, null,
+                details == null ? List.of() : details.amenities(), null);
     }
 
     private static String capitalize(String label) {

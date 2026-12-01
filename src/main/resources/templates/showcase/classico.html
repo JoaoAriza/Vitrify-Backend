@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<!--/* Modelo "clássico": hero com foto (ou gradiente + ícone), sobre, serviços em lista,
-       horário, contato e botão flutuante de WhatsApp (HANDOFF §4.4). */-->
+<!--/* Modelo "clássico": hero com foto (ou gradiente + ícone), destaques, sobre, serviços (ou
+       cardápio) em lista, comodidades, nota do Google, horário, contato e botão flutuante de
+       WhatsApp (HANDOFF §4.4). */-->
 <html xmlns:th="http://www.thymeleaf.org" th:lang="${view.lang}">
 <head th:replace="~{fragments :: head}"></head>
 <body th:class="${view.bodyClass}" th:style="${view.cssVariables}">
@@ -10,7 +11,9 @@
     <a class="brand" href="#inicio" th:text="${view.name}">Nome</a>
     <nav class="topnav" th:aria-label="${view.labels['menu']}">
       <a th:if="${view.hasAbout}" href="#sobre" th:text="${view.labels['about']}">Sobre</a>
-      <a th:if="${view.hasServices}" href="#servicos" th:text="${view.labels['services']}">Serviços</a>
+      <a th:if="${view.hasServices}" href="#servicos" th:text="${view.servicesTitle}">Serviços</a>
+      <a th:if="${view.hasAmenities}" href="#comodidades" th:text="${view.labels['amenities']}">Comodidades</a>
+      <a th:if="${view.hasRating}" href="#avaliacoes" th:text="${view.labels['ratingTitle']}">Avaliações</a>
       <a th:if="${view.hasHours}" href="#horario" th:text="${view.labels['hours']}">Horário</a>
       <a href="#contato" th:text="${view.labels['contact']}">Contato</a>
     </nav>
@@ -30,8 +33,14 @@
         <a class="btn btn-cta" th:href="${view.primaryCtaUrl}" th:target="${view.primaryCtaExternal} ? '_blank'" th:rel="${view.primaryCtaExternal} ? 'noopener noreferrer'">
           <svg th:replace="~{icons :: ${view.primaryCtaIcon}}"></svg><span th:text="${view.primaryCtaLabel}">WhatsApp</span>
         </a>
-        <a class="btn btn-outline" th:if="${view.hasServices}" href="#servicos" th:text="${view.labels['seeServices']}">Ver serviços</a>
+        <a class="btn btn-outline" th:if="${view.hasServices}" href="#servicos" th:text="${view.servicesTitle}">Ver serviços</a>
       </div>
+    </div>
+  </section>
+
+  <section class="highlights-band" th:if="${view.hasHighlights}" th:aria-label="${view.labels['highlights']}">
+    <div class="container">
+      <div th:replace="~{fragments :: highlights}"></div>
     </div>
   </section>
 
@@ -49,9 +58,23 @@
   <section id="servicos" class="section section-alt" th:if="${view.hasServices}">
     <div class="container">
       <div class="measure">
-        <h2 class="section-title" th:text="${view.labels['services']}">Serviços</h2>
+        <h2 class="section-title" th:text="${view.servicesTitle}">Serviços</h2>
         <ul th:replace="~{fragments :: serviceList}"></ul>
       </div>
+    </div>
+  </section>
+
+  <section id="comodidades" class="section" th:if="${view.hasAmenities}">
+    <div class="container">
+      <h2 class="section-title" th:text="${view.labels['amenities']}">Comodidades</h2>
+      <div th:replace="~{fragments :: amenities}"></div>
+    </div>
+  </section>
+
+  <section id="avaliacoes" class="section section-alt" th:if="${view.hasRating}">
+    <div class="container">
+      <h2 class="section-title" th:text="${view.labels['ratingTitle']}">Avaliações</h2>
+      <div th:replace="~{fragments :: rating}"></div>
     </div>
   </section>
 

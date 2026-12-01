@@ -66,3 +66,6 @@
   .band-inner { grid-template-columns: 1fr auto; }
   .cards { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 }
+
+/* Destaques encostados no hero (o hero já tem respiro embaixo). */
+.t-moderno .highlights-band { padding-top: 0; }

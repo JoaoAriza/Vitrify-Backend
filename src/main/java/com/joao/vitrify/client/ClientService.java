@@ -74,7 +74,14 @@ public class ClientService {
     /** Importação de um resultado do Google: as mesmas regras do cadastro manual, origem MAPS. */
     @Transactional
     public ClientResponse createFromMaps(ClientRequest request, String placeId, UUID searchId) {
+        return createFromMaps(request, placeId, searchId, GoogleFacts.NONE);
+    }
+
+    /** Com o que o Google disse do lugar: nota (mostrada na vitrine se for boa) e link do Maps. */
+    @Transactional
+    public ClientResponse createFromMaps(ClientRequest request, String placeId, UUID searchId, GoogleFacts facts) {
         Client client = Client.fromMaps(validate(request), placeId, searchId);
+        client.attachGoogle(facts, facts.worthShowing());
         return toResponse(clients.saveAndFlush(client));
     }
 
@@ -172,7 +179,10 @@ public class ClientService {
                 timeZone,
                 r.theme().normalized(),
                 r.preferredTemplate(),
-                blankToNull(r.notes()));
+                blankToNull(r.notes()),
+                r.amenities() == null ? List.of()
+                        : r.amenities().stream().filter(java.util.Objects::nonNull).distinct().sorted().toList(),
+                Boolean.TRUE.equals(r.showGoogleRating()));
     }
 
     /**
@@ -276,7 +286,12 @@ public class ClientService {
                 c.getNotes(),
                 c.getStatus(),
                 c.getCreatedAt(),
-                c.getUpdatedAt());
+                c.getUpdatedAt(),
+                c.getAmenities(),
+                c.getGoogleRating(),
+                c.getGoogleRatingCount(),
+                c.getGoogleMapsUri(),
+                c.isShowGoogleRating());
     }
 
     private ClientSummary toSummary(Client c) {

@@ -96,6 +96,24 @@ public class Client {
 
     private String notes;
 
+    /** Comodidades (aba "Sobre" do Google na importação; editáveis). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    private List<Amenity> amenities = List.of();
+
+    /** Do Google, só leitura (GoogleFacts): a nota, quantas avaliações e o lugar no Maps. */
+    @Column(name = "google_rating", precision = 2, scale = 1)
+    private java.math.BigDecimal googleRating;
+
+    @Column(name = "google_rating_count")
+    private Integer googleRatingCount;
+
+    @Column(name = "google_maps_uri")
+    private String googleMapsUri;
+
+    @Column(name = "show_google_rating", nullable = false)
+    private boolean showGoogleRating;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ClientStatus status;
@@ -151,6 +169,37 @@ public class Client {
         this.theme = f.theme();
         this.preferredTemplate = f.preferredTemplate();
         this.notes = f.notes();
+        this.amenities = f.amenities();
+        // Sem nota do Google não há o que mostrar: a opção só vale com nota.
+        this.showGoogleRating = f.showGoogleRating() && googleRating != null;
+    }
+
+    /** O que veio do Google na importação (não muda pelo formulário). */
+    public void attachGoogle(GoogleFacts facts, boolean show) {
+        this.googleRating = facts.rating();
+        this.googleRatingCount = facts.ratingCount();
+        this.googleMapsUri = facts.mapsUri();
+        this.showGoogleRating = show && facts.rating() != null;
+    }
+
+    public List<Amenity> getAmenities() {
+        return amenities == null ? List.of() : amenities;
+    }
+
+    public java.math.BigDecimal getGoogleRating() {
+        return googleRating;
+    }
+
+    public Integer getGoogleRatingCount() {
+        return googleRatingCount;
+    }
+
+    public String getGoogleMapsUri() {
+        return googleMapsUri;
+    }
+
+    public boolean isShowGoogleRating() {
+        return showGoogleRating;
     }
 
     /** Funil (§4.6): a primeira vitrine tira o cliente de NOVO. Regerar não mexe no status. */

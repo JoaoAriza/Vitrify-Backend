@@ -96,9 +96,11 @@ class SearchController {
     SearchDtos.UsageView usage() {
         MapsQuota.Usage usage = quota.usage();
         MapsQuota.Usage geocoding = quota.usage(MapsQuota.Sku.GEOCODING_ESSENTIALS);
+        MapsQuota.Usage details = quota.usage(MapsQuota.Sku.PLACE_DETAILS_ATMOSPHERE);
         return new SearchDtos.UsageView(usage.month().toString(), usage.used(), MapsQuota.FREE_TIER, usage.limit(),
-                usage.hardLimit(), usage.remaining(), usage.estimatedCostUsd() + geocoding.estimatedCostUsd(),
+                usage.hardLimit(), usage.remaining(), usage.estimatedCostUsd() + geocoding.estimatedCostUsd() + details.estimatedCostUsd(),
                 usage.blocked(), usage.resetsAt(), places.isConfigured(), geocoding.used(),
-                MapsQuota.Sku.GEOCODING_ESSENTIALS.freeTier(), geocoding.limit());
+                MapsQuota.Sku.GEOCODING_ESSENTIALS.freeTier(), geocoding.limit(), details.used(),
+                MapsQuota.Sku.PLACE_DETAILS_ATMOSPHERE.freeTier(), details.limit());
     }
 }

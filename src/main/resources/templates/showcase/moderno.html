@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<!--/* Modelo "moderno": hero dividido (texto | foto ou painel com ícone), serviços em
-       cards, faixa de chamada forte, horário e contato em cartões (HANDOFF §4.4). */-->
+<!--/* Modelo "moderno": hero dividido (texto | foto ou painel com ícone), destaques, serviços
+       (ou cardápio) em cards, comodidades, nota do Google, faixa de chamada forte, horário e
+       contato em cartões (HANDOFF §4.4). */-->
 <html xmlns:th="http://www.thymeleaf.org" th:lang="${view.lang}">
 <head th:replace="~{fragments :: head}"></head>
 <body th:class="${view.bodyClass}" th:style="${view.cssVariables}">
@@ -25,7 +26,7 @@
           <a class="btn btn-primary btn-big" th:href="${view.primaryCtaUrl}" th:target="${view.primaryCtaExternal} ? '_blank'" th:rel="${view.primaryCtaExternal} ? 'noopener noreferrer'">
             <svg th:replace="~{icons :: ${view.primaryCtaIcon}}"></svg><span th:text="${view.primaryCtaLabel}">WhatsApp</span>
           </a>
-          <a class="text-link" th:if="${view.hasServices}" href="#servicos" th:text="${view.labels['seeServices']}">Ver serviços</a>
+          <a class="text-link" th:if="${view.hasServices}" href="#servicos" th:text="${view.servicesTitle}">Ver serviços</a>
         </div>
       </div>
       <div class="split-media">
@@ -35,6 +36,12 @@
           <span class="media-icon"><svg th:replace="~{icons :: ${view.icon}}"></svg></span>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="highlights-band" th:if="${view.hasHighlights}" th:aria-label="${view.labels['highlights']}">
+    <div class="container">
+      <div th:replace="~{fragments :: highlights}"></div>
     </div>
   </section>
 
@@ -49,8 +56,22 @@
 
   <section id="servicos" class="section section-alt" th:if="${view.hasServices}">
     <div class="container">
-      <h2 class="section-title" th:text="${view.labels['services']}">Serviços</h2>
+      <h2 class="section-title" th:text="${view.servicesTitle}">Serviços</h2>
       <div th:replace="~{fragments :: serviceCards}"></div>
+    </div>
+  </section>
+
+  <section id="comodidades" class="section" th:if="${view.hasAmenities}">
+    <div class="container">
+      <h2 class="section-title" th:text="${view.labels['amenities']}">Comodidades</h2>
+      <div th:replace="~{fragments :: amenities}"></div>
+    </div>
+  </section>
+
+  <section id="avaliacoes" class="section section-alt" th:if="${view.hasRating}">
+    <div class="container">
+      <h2 class="section-title" th:text="${view.labels['ratingTitle']}">Avaliações</h2>
+      <div th:replace="~{fragments :: rating}"></div>
     </div>
   </section>
 

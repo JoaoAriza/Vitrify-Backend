@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--/* Modelo "minimal": página única, tipografia grande, sem dependência de foto —
-       é o que melhor funciona sem foto (HANDOFF §4.4). */-->
+       é o que melhor funciona sem foto (HANDOFF §4.4). Destaques, comodidades e a nota do
+       Google entram como linhas, no mesmo ritmo das outras. */-->
 <html xmlns:th="http://www.thymeleaf.org" th:lang="${view.lang}">
 <head th:replace="~{fragments :: head}"></head>
 <body th:class="${view.bodyClass}" th:style="${view.cssVariables}">
@@ -19,6 +20,10 @@
   <img th:if="${view.photoSrc}" class="intro-photo" th:src="${view.photoSrc}" th:alt="${view.name}"
        th:width="${view.photoWidth}" th:height="${view.photoHeight}" fetchpriority="high">
 
+  <section class="row row-wide" th:if="${view.hasHighlights}" th:aria-label="${view.labels['highlights']}">
+    <div th:replace="~{fragments :: highlights}"></div>
+  </section>
+
   <section class="row" th:if="${view.hasAbout}">
     <h2 class="row-label" th:text="${view.labels['about']}">Sobre</h2>
     <div class="row-body prose">
@@ -27,9 +32,23 @@
   </section>
 
   <section class="row" th:if="${view.hasServices}">
-    <h2 class="row-label" th:text="${view.labels['services']}">Serviços</h2>
+    <h2 class="row-label" th:text="${view.servicesTitle}">Serviços</h2>
     <div class="row-body">
       <ul th:replace="~{fragments :: serviceList}"></ul>
+    </div>
+  </section>
+
+  <section class="row" id="comodidades" th:if="${view.hasAmenities}">
+    <h2 class="row-label" th:text="${view.labels['amenities']}">Comodidades</h2>
+    <div class="row-body">
+      <div th:replace="~{fragments :: amenities}"></div>
+    </div>
+  </section>
+
+  <section class="row" id="avaliacoes" th:if="${view.hasRating}">
+    <h2 class="row-label" th:text="${view.labels['ratingTitle']}">Avaliações</h2>
+    <div class="row-body">
+      <div th:replace="~{fragments :: rating}"></div>
     </div>
   </section>
 

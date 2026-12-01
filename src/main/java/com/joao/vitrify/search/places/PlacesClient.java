@@ -172,6 +172,51 @@ public class PlacesClient {
         }
     }
 
+    /**
+     * Place Details (New) de um lugar: as comodidades da aba "Sobre" e a nota. Uma chamada (e
+     * uma nova tentativa em 429/5xx/rede), com a trava de cota do SKU de detalhes.
+     */
+    public PlaceDetails details(String placeId, UUID searchId) {
+        int retries = 0;
+        while (true) {
+            UUID usageId = quota.reserve(MapsQuota.Sku.PLACE_DETAILS_ATMOSPHERE, searchId, null);
+            Response response = callDetails(placeId);
+            PlaceDetails parsed = response.status() == 200 ? parseDetails(response.body()) : null;
+            quota.record(usageId, response.status(), parsed == null ? null : 1);
+            if (parsed != null) {
+                return parsed;
+            }
+            if ((response.status() == 429 || response.status() >= 500 || response.status() == 0) && retries < 1) {
+                sleep(retryBaseDelay);
+                retries++;
+                continue;
+            }
+            throw new PlacesException(response.status(), describe(response));
+        }
+    }
+
+    private Response callDetails(String placeId) {
+        try {
+            return http.get()
+                    .uri("/v1/places/{id}", placeId)
+                    .header("X-Goog-Api-Key", apiKey)
+                    .header("X-Goog-FieldMask", PlaceDetails.FIELD_MASK)
+                    .exchange((req, res) -> new Response(res.getStatusCode().value(),
+                            new String(res.getBody().readAllBytes(), StandardCharsets.UTF_8)));
+        } catch (ResourceAccessException e) {
+            log.warn("Places: sem resposta do Google nos detalhes ({})", e.getClass().getSimpleName());
+            return new Response(0, "");
+        }
+    }
+
+    private PlaceDetails parseDetails(String body) {
+        try {
+            return json.readValue(body, PlaceDetails.class);
+        } catch (RuntimeException e) {
+            throw new PlacesException(200, "Resposta do Google em formato inesperado.");
+        }
+    }
+
     private Response call(TextSearch request) {
         try {
             return http.post()

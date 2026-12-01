@@ -28,5 +28,7 @@ public record ClientFields(
         String timeZone,
         Theme theme,
         TemplateCode preferredTemplate,
-        String notes) {
+        String notes,
+        List<Amenity> amenities,
+        boolean showGoogleRating) {
 }

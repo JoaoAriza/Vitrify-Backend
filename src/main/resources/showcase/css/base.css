@@ -181,3 +181,65 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-
   .wa-float-label { display: inline; }
   .footer { padding-bottom: 2rem; }
 }
+
+/* ── Destaques (logo abaixo do topo) ── */
+.highlights-band { padding: clamp(2rem, 5vw, 3rem) 0; }
+/* 1 coluna no celular, 2×2 no meio e lado a lado no desktop (sem um quadro sozinho na linha). */
+.highlights { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+@media (min-width: 560px) { .highlights { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 980px) { .highlights { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+.highlight {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.9rem;
+  align-items: center;
+  padding: 1.2rem 1.35rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+.highlight-icon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.85rem;
+  background: var(--soft);
+  color: var(--heading);
+}
+.highlight-icon svg { width: 1.5rem; height: 1.5rem; }
+.highlight-title { font-family: var(--font-heading); font-weight: 700; line-height: 1.25; color: var(--text); overflow-wrap: anywhere; }
+.highlight-text { color: var(--muted); font-size: 0.95rem; line-height: 1.35; }
+
+/* ── Comodidades ── */
+.amenity-groups { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.amenity-group { padding: 1.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 1rem; }
+.amenity-title { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem; font-size: 1.1rem; color: var(--text); }
+.amenity-title svg { flex: none; width: 1.4rem; height: 1.4rem; color: var(--heading); }
+.amenity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.amenity-list li { display: flex; gap: 0.6rem; align-items: flex-start; line-height: 1.4; }
+.amenity-list svg { flex: none; width: 1.15rem; height: 1.15rem; margin-top: 0.15rem; color: var(--heading); }
+
+/* ── Nota do Google ── */
+.rating {
+  display: grid;
+  gap: 1.5rem 3rem;
+  align-items: center;
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+}
+.rating-score { display: flex; flex-direction: column; gap: 0.6rem; }
+.rating-number { font-family: var(--font-heading); font-weight: 700; font-size: clamp(3.5rem, 10vw, 5rem); line-height: 1; color: var(--heading); }
+/* Âmbar das estrelas é decorativo: o número ao lado diz a nota. */
+.rating-stars { display: flex; gap: 0.25rem; color: #f2a516; }
+.rating-stars svg { width: 1.6rem; height: 1.6rem; }
+.rating-text { display: grid; gap: 1rem; justify-items: start; }
+.rating-count { font-size: 1.2rem; font-weight: 600; }
+.rating-source { font-size: 0.85rem; }
+
+@media (min-width: 720px) {
+  .rating { grid-template-columns: auto 1fr; }
+}

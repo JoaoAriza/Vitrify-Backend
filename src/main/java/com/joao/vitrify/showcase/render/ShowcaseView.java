@@ -60,6 +60,56 @@ public final class ShowcaseView {
         }
     }
 
+    /** Grupo de comodidades: "Opções de serviço" → [Entrega, Para viagem]. */
+    public static final class AmenityGroup {
+        private final String icon;
+        private final String title;
+        private final List<String> items;
+
+        AmenityGroup(String icon, String title, List<String> items) {
+            this.icon = icon;
+            this.title = title;
+            this.items = items;
+        }
+
+        public String getIcon() {
+            return icon;
+        }
+
+        public String getTitle() {
+            return title;
+        }
+
+        public List<String> getItems() {
+            return items;
+        }
+    }
+
+    /** Destaque logo abaixo do topo: ícone, título curto e uma linha. */
+    public static final class Highlight {
+        private final String icon;
+        private final String title;
+        private final String text;
+
+        Highlight(String icon, String title, String text) {
+            this.icon = icon;
+            this.title = title;
+            this.text = text;
+        }
+
+        public String getIcon() {
+            return icon;
+        }
+
+        public String getTitle() {
+            return title;
+        }
+
+        public String getText() {
+            return text;
+        }
+    }
+
     String lang;
     String title;
     String name;
@@ -97,6 +147,55 @@ public final class ShowcaseView {
     String inlineCss;
     Map<String, String> labels;
     int year;
+    /** "Cardápio" para comida, "Serviços" para o resto. */
+    String servicesTitle;
+    List<Highlight> highlights = List.of();
+    List<AmenityGroup> amenityGroups = List.of();
+    /** Nota do Google: "4,7", "443 avaliações no Google", as 5 estrelas e o link do lugar. */
+    String ratingText;
+    String ratingCountText;
+    List<String> stars = List.of();
+    String reviewsUrl;
+
+    public String getServicesTitle() {
+        return servicesTitle;
+    }
+
+    public List<Highlight> getHighlights() {
+        return highlights;
+    }
+
+    public boolean isHasHighlights() {
+        return !highlights.isEmpty();
+    }
+
+    public List<AmenityGroup> getAmenityGroups() {
+        return amenityGroups;
+    }
+
+    public boolean isHasAmenities() {
+        return !amenityGroups.isEmpty();
+    }
+
+    public String getRatingText() {
+        return ratingText;
+    }
+
+    public String getRatingCountText() {
+        return ratingCountText;
+    }
+
+    public List<String> getStars() {
+        return stars;
+    }
+
+    public String getReviewsUrl() {
+        return reviewsUrl;
+    }
+
+    public boolean isHasRating() {
+        return ratingText != null;
+    }
 
     public String getLang() {
         return lang;

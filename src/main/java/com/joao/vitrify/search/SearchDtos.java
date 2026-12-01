@@ -172,6 +172,9 @@ public final class SearchDtos {
             boolean keyConfigured,
             long geocodingUsed,
             int geocodingFreeTier,
-            int geocodingLimit) {
+            int geocodingLimit,
+            long detailsUsed,
+            int detailsFreeTier,
+            int detailsLimit) {
     }
 }
