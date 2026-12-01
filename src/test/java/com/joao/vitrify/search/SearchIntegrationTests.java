@@ -156,6 +156,40 @@ class SearchIntegrationTests extends LoggedInIntegrationTest {
                 Integer.class, id)).isEqualTo(3);
     }
 
+    /** Um lugar do Text Search, com cidade e UF nos componentes do endereço (ou sem eles). */
+    private static String place(String id, String name, String street, String city, String region) {
+        String components = city == null ? "" : """
+                "addressComponents":[
+                  {"longText":"%s","shortText":"%s","types":["administrative_area_level_2","political"]},
+                  {"longText":"x","shortText":"%s","types":["administrative_area_level_1","political"]}],"""
+                .formatted(city, city, region);
+        return """
+                {"id":"%s","displayName":{"text":"%s"},"formattedAddress":"%s",%s
+                 "businessStatus":"OPERATIONAL","internationalPhoneNumber":"+55 44 99999-%s"}"""
+                .formatted(id, name, street, components, id.substring(id.length() - 4));
+    }
+
+    @Test
+    void resultadoDeOutraCidadeFicaDeForaEABuscaContaQuantos() {
+        // O caso real (Chapecó → Mandaguaçu): o Text Search casa "Maringá" com o nome e a rua.
+        google.stubFor(searchText().willReturn(okJson("{\"places\":[%s,%s,%s]}".formatted(
+                place("lugar-0001", "Padaria Centro", "Av. Brasil, 100 - Maringá - PR", "Maringá", "PR"),
+                place("lugar-0002", "Padaria mercearia Maringá", "R. Maringá, 50 - Sarandi - PR", "Sarandi", "PR"),
+                place("lugar-0003", "Padaria Sem Endereço", "Maringá", null, null)))));
+
+        String id = runSearch(PADARIA_MARINGA.replace("\"Maringá\"", "\"maringa\""));
+
+        String search = search(id);
+        assertThat((String) JsonPath.read(search, "$.status")).isEqualTo("DONE");
+        assertThat((Integer) JsonPath.read(search, "$.resultsCount")).isEqualTo(2);
+        assertThat((Integer) JsonPath.read(search, "$.outsideCity")).isEqualTo(1);
+        assertThat((List<String>) JsonPath.read(results(id, ""), "$[*].displayName"))
+                .containsExactlyInAnyOrder("Padaria Centro", "Padaria Sem Endereço");
+        // De outra cidade: nem marcado como visto (não é lead desta busca).
+        assertThat(jdbc.queryForObject("select count(*) from known_place where place_id = 'lugar-0002'", Integer.class))
+                .isZero();
+    }
+
     @Test
     void requisicaoVaiComFieldMaskExatoChaveETiposDoHandoff() {
         threePages();
