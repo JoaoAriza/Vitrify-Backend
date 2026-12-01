@@ -50,6 +50,33 @@ class ClientIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Nested
+    class Comodidades {
+
+        @Test
+        void comodidadesDoFormularioSemRepetirENaOrdemDaVitrine() {
+            Map<String, Object> body = padaria();
+            body.put("amenities", List.of("NFC", "DELIVERY", "DELIVERY", "TAKEOUT"));
+            // Sem nota do Google não há o que mostrar: o pedido de mostrar é ignorado.
+            body.put("showGoogleRating", true);
+
+            HttpResponse<String> response = create(body);
+
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+            assertThat((List<String>) read(response, "$.amenities")).containsExactly("TAKEOUT", "DELIVERY", "NFC");
+            assertThat((Boolean) read(response, "$.showGoogleRating")).isFalse();
+            assertThat((Object) read(response, "$.googleRating")).isNull();
+        }
+
+        @Test
+        void comodidadeQueNaoExisteE400() {
+            Map<String, Object> body = padaria();
+            body.put("amenities", List.of("DELIVERY", "TELETRANSPORTE"));
+
+            assertThat(create(body).statusCode()).isEqualTo(400);
+        }
+    }
+
+    @Nested
     class Criacao {
 
         @Test

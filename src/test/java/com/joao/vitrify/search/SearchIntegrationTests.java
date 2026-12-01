@@ -2,6 +2,9 @@ package com.joao.vitrify.search;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
@@ -413,6 +416,57 @@ class SearchIntegrationTests extends LoggedInIntegrationTest {
         HttpResponse<String> again = api.post("/api/searches/" + id + "/results/" + after.get("id") + "/import", "");
         assertThat((Boolean) JsonPath.read(again.body(), "$.alreadyImported")).isTrue();
         assertThat(jdbc.queryForObject("select count(*) from client", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void importarTrazOsDetalhesDoLugarComodidadesENotaNumaConsultaSo() {
+        threePages();
+        google.stubFor(get(urlPathEqualTo("/v1/places/ChIJ-teste-pao-quente")).willReturn(okJson("""
+                {"id":"ChIJ-teste-pao-quente","rating":4.7,"userRatingCount":443,
+                 "googleMapsUri":"https://maps.google.com/?cid=1001",
+                 "takeout":true,"delivery":true,"dineIn":false,"servesCoffee":true,
+                 "accessibilityOptions":{"wheelchairAccessibleEntrance":true,"wheelchairAccessibleRestroom":false},
+                 "paymentOptions":{"acceptsNfc":true,"acceptsCreditCards":true},
+                 "parkingOptions":{"freeStreetParking":true}}""")));
+        String id = runSearch(PADARIA_MARINGA);
+        String resultId = (String) result(results(id, ""), "Padaria Pão Quente").get("id");
+
+        HttpResponse<String> imported = api.post("/api/searches/" + id + "/results/" + resultId + "/import", "");
+        HttpResponse<String> again = api.post("/api/searches/" + id + "/results/" + resultId + "/import", "");
+
+        assertThat(imported.statusCode()).as(imported.body()).isEqualTo(200);
+        assertThat(again.statusCode()).isEqualTo(200);
+        String client = api.get("/api/clients/" + JsonPath.read(imported.body(), "$.clientId")).body();
+        assertThat((List<String>) JsonPath.read(client, "$.amenities")).containsExactly(
+                "TAKEOUT", "DELIVERY", "COFFEE", "WHEELCHAIR_ENTRANCE", "CREDIT_CARD", "NFC", "STREET_PARKING");
+        assertThat((Double) JsonPath.read(client, "$.googleRating")).isEqualTo(4.7);
+        assertThat((Integer) JsonPath.read(client, "$.googleRatingCount")).isEqualTo(443);
+        assertThat((String) JsonPath.read(client, "$.googleMapsUri")).isEqualTo("https://maps.google.com/?cid=1001");
+        assertThat((Boolean) JsonPath.read(client, "$.showGoogleRating")).isTrue(); // nota ≥ 4,0
+        // Uma consulta só (importar de novo não consulta), com o field mask e a chave no header.
+        google.verify(1, getRequestedFor(urlPathEqualTo("/v1/places/ChIJ-teste-pao-quente"))
+                .withHeader("X-Goog-FieldMask", equalTo(com.joao.vitrify.search.places.PlaceDetails.FIELD_MASK))
+                .withHeader("X-Goog-Api-Key", equalTo(PlacesMockConfiguration.TEST_API_KEY)));
+        assertThat(jdbc.queryForObject("select count(*) from api_usage_log where sku = 'PLACE_DETAILS_ATMOSPHERE'",
+                Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void semOsDetalhesDoGoogleImportaDoMesmoJeitoSemComodidades() {
+        threePages();
+        google.stubFor(get(urlPathEqualTo("/v1/places/ChIJ-teste-pao-quente"))
+                .willReturn(aResponse().withStatus(503)));
+        String id = runSearch(PADARIA_MARINGA);
+        String resultId = (String) result(results(id, ""), "Padaria Pão Quente").get("id");
+
+        HttpResponse<String> imported = api.post("/api/searches/" + id + "/results/" + resultId + "/import", "");
+
+        assertThat(imported.statusCode()).as(imported.body()).isEqualTo(200);
+        String client = api.get("/api/clients/" + JsonPath.read(imported.body(), "$.clientId")).body();
+        assertThat((List<String>) JsonPath.read(client, "$.amenities")).isEmpty();
+        // A nota vem do resultado da busca (o fixture tem 4.6 e 120 avaliações).
+        assertThat((Double) JsonPath.read(client, "$.googleRating")).isEqualTo(4.6);
+        google.verify(2, getRequestedFor(urlPathEqualTo("/v1/places/ChIJ-teste-pao-quente"))); // 1 nova tentativa
     }
 
     @Test

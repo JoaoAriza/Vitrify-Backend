@@ -2,6 +2,7 @@ package com.joao.vitrify.showcase.render;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.joao.vitrify.client.Amenity;
 import com.joao.vitrify.client.ServiceItem;
 import com.joao.vitrify.client.TimeRange;
 import com.joao.vitrify.client.Weekday;
@@ -13,6 +14,7 @@ import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -82,6 +84,92 @@ class ShowcaseRendererTest {
             Path out = Path.of("target", "showcase-preview", template.code() + (withPhoto ? "-foto" : "-sem-foto") + ".html");
             Files.createDirectories(out.getParent());
             Files.writeString(out, html, StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * O caso que mais importa: lead importado do Maps — sem "Sobre", slogan nem serviços, mas
+     * com as comodidades da aba "Sobre" do Google, a nota e o horário.
+     */
+    static ShowcaseData mapsLead(String locale) {
+        Map<Weekday, List<TimeRange>> hours = new EnumMap<>(Weekday.class);
+        for (Weekday day : List.of(Weekday.MON, Weekday.TUE, Weekday.WED, Weekday.THU, Weekday.FRI, Weekday.SAT)) {
+            hours.put(day, List.of(new TimeRange("06:30", "20:00")));
+        }
+        hours.put(Weekday.SUN, List.of(new TimeRange("07:00", "12:30")));
+        return new ShowcaseData("Delicias Da Mari", "Padaria", "Chapecó", "SC", "BR",
+                "R. Afonso Pena, 1809 D - Bela Vista", "+5549989108689", "+55 49 98910-8689", true, null, null, null,
+                null, null, null, List.of(), hours, locale,
+                new Theme("#b45309", null, null, ThemeMode.LIGHT, FontPair.MODERNA), false, 0, 0, 2026,
+                List.of(Amenity.DINE_IN, Amenity.TAKEOUT, Amenity.DELIVERY, Amenity.BREAKFAST, Amenity.COFFEE,
+                        Amenity.DESSERT, Amenity.WHEELCHAIR_ENTRANCE, Amenity.WHEELCHAIR_RESTROOM,
+                        Amenity.WHEELCHAIR_PARKING, Amenity.CREDIT_CARD, Amenity.DEBIT_CARD, Amenity.NFC),
+                new BigDecimal("4.7"), 443, "https://maps.google.com/?cid=123");
+    }
+
+    @ParameterizedTest
+    @EnumSource(TemplateCode.class)
+    void leadDoMapsGanhaDestaquesComodidadesENotaDoGoogle(TemplateCode template) throws IOException {
+        String html = renderer.render(template, mapsLead("pt-BR"), RenderMode.INLINE, null);
+
+        // Destaques: nota, como atende, dias abertos, pagamento (os 4 primeiros da lista).
+        assertThat(html).contains("4,7 no Google", "443 avaliações no Google", "Do seu jeito",
+                "Entrega · Para viagem · Refeição no local", "Aberto todos os dias", "Formas de pagamento");
+        // Comodidades por grupo, como na aba "Sobre" do Maps.
+        assertThat(html).contains("Comodidades", "Opções de serviço", "No cardápio", "Café da manhã",
+                "Acessibilidade", "Entrada acessível para cadeira de rodas", "Pagamento por aproximação");
+        // Nota com o link para as avaliações no próprio Google (os textos não são copiados).
+        assertThat(html).contains("Ver avaliações no Google", "href=\"https://maps.google.com/?cid=123\"",
+                "Nota e número de avaliações do Google.");
+        assertThat(html).doesNotContainPattern("\\sth:[a-z-]+=");
+        Path out = Path.of("target", "showcase-preview", template.code() + "-lead-do-maps.html");
+        Files.createDirectories(out.getParent());
+        Files.writeString(out, html, StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void comidaChamaOsServicosDeCardapioEOsOutrosDeServicos() {
+        ShowcaseData padaria = mapsLead("pt-BR");
+        ShowcaseData comCardapio = new ShowcaseData(padaria.businessName(), "Padaria", padaria.city(),
+                padaria.region(), "BR", padaria.address(), padaria.phoneE164(), padaria.phoneDisplay(), true, null,
+                null, null, null, null, null, List.of(new ServiceItem("Brigadeiro", null, "R$ 4")),
+                padaria.openingHours(), "pt-BR", padaria.theme(), false, 0, 0, 2026, null, null, null, null);
+
+        assertThat(renderer.render(TemplateCode.MODERNO, comCardapio, RenderMode.INLINE, null))
+                .contains(">Cardápio<").contains("Brigadeiro");
+        assertThat(renderer.render(TemplateCode.MODERNO, data(false, "pt-BR", "Barbearia Navalha"),
+                RenderMode.INLINE, null)).contains(">Serviços<").doesNotContain("Cardápio");
+    }
+
+    @Test
+    void versaoAntigaSemOsDadosDoGoogleContinuaRenderizando() {
+        // Snapshot gerado antes das comodidades: os campos novos vêm nulos.
+        String html = renderer.render(TemplateCode.CLASSICO, data(false, "pt-BR", "Barbearia Navalha"),
+                RenderMode.INLINE, null);
+
+        assertThat(html).doesNotContain("id=\"comodidades\"", "avaliações no Google", "id=\"avaliacoes\"")
+                .contains("Atendimento rápido"); // os destaques saem do que houver (horário, WhatsApp)
+    }
+
+    @Test
+    void estrelasDaNota() {
+        assertThat(ShowcaseRenderer.stars(4.7)).containsExactly("ui-star", "ui-star", "ui-star", "ui-star", "ui-star-half");
+        assertThat(ShowcaseRenderer.stars(4.8)).containsOnly("ui-star");
+        assertThat(ShowcaseRenderer.stars(3.0)).containsExactly("ui-star", "ui-star", "ui-star", "ui-star-empty", "ui-star-empty");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"en", "es", "fr", "it", "de", "pt-PT"})
+    void comodidadesEDestaquesEmTodosOsIdiomas(String locale) {
+        String html = renderer.render(TemplateCode.MODERNO, mapsLead(locale), RenderMode.INLINE, null);
+
+        assertThat(html).doesNotContain("amenity.", "amenityGroup.", "hlRatingTitle", "null");
+        Map<String, String> labels = ShowcaseLabels.forLocale(locale);
+        for (Amenity amenity : Amenity.values()) {
+            assertThat(labels.get("amenity." + amenity.name())).as(locale + " " + amenity).isNotBlank();
+        }
+        for (Amenity.Group group : Amenity.Group.values()) {
+            assertThat(labels.get("amenityGroup." + group.name())).as(locale + " " + group).isNotBlank();
         }
     }
 
