@@ -104,6 +104,12 @@ metadados; o arquivo vai para `../storage/uploads/{uuid}.jpg` (variável `STORAG
   pelo Java no idioma do cliente.
 - **Fontes**: woff2 latinos dos pacotes Fontsource (OFL), em `showcase/fonts/` com a licença de
   cada família — nada de Google Fonts remoto.
+- **Seções**: topo → **destaques** (até 4: nota no Google, como atende, dias abertos, pagamento,
+  acessibilidade, WhatsApp, cidade) → sobre → serviços (**"Cardápio"** para comida) →
+  **comodidades** por grupo (aba "Sobre" do Google) → **avaliações** (nota, estrelas e "Ver
+  avaliações no Google", o link do lugar) → chamada → horário e contato. Mesmo um lead do Maps
+  sem textos rende uma página de vários scrolls; versões antigas (snapshot sem esses dados)
+  continuam renderizando.
 - **Sem foto**: gradiente das cores do tema + ícone próprio da categoria (desenhos do projeto).
 - **Cores**: secundária/destaque opcionais são derivadas; toda cor de texto é escolhida pelo
   contraste (WCAG).
@@ -243,10 +249,19 @@ clico e envio (HANDOFF §4.9).
 - **Resultados**: só `OPERATIONAL`; o mesmo lugar em duas páginas entra uma vez. Site
   classificado em `NONE`/`SOCIAL`/`SITE` (Instagram, Facebook, Linktree, wa.me… contam como rede
   social). Score: sem site +40, só rede social +30, celular +20, 20+ avaliações +10.
-- **Importar** não chama o Google de novo: nome, endereço, cidade/UF (dos componentes do
-  endereço), telefone, site/Instagram/Facebook e horário de funcionamento vêm do resultado; o
-  tema começa neutro. Mesmo `place_id` já cadastrado → liga ao cadastro existente. Sem telefone
-  ou na lista "não contatar" → recusado com o motivo.
+- **Importar**: nome, endereço, cidade/UF (dos componentes do endereço), telefone,
+  site/Instagram/Facebook e horário de funcionamento vêm do resultado; o tema começa neutro.
+  Mesmo `place_id` já cadastrado → liga ao cadastro existente. Sem telefone ou na lista "não
+  contatar" → recusado com o motivo.
+- **Detalhes do lugar na importação** (1 consulta por cliente novo, Place Details (New), SKU
+  Enterprise + Atmosphere: 1.000 grátis/mês, depois US$ 25 por 1.000; trava própria,
+  `MAPS_MONTHLY_LIMIT_DETAILS`, padrão 900): as **comodidades** da aba "Sobre" do Maps (entrega,
+  para viagem, café da manhã, acessibilidade, pagamento, estacionamento…, editáveis no cadastro)
+  e a **nota** com o número de avaliações e o link do lugar (só leitura; a vitrine mostra se
+  "mostrar a nota na vitrine" — marcado sozinho quando a nota é 4,0 ou mais). Feita fora da
+  transação; sem chave, sem cota ou com erro do Google, importa do mesmo jeito sem comodidades.
+  O texto das avaliações não é trazido (termos do Google e dado de terceiros) nem o cardápio
+  (a API não tem); o cardápio entra pelo "colar lista" do cadastro.
 - **`known_place`** (só `place_id` + status, para sempre): VISTO → DESCARTADO → IMPORTADO →
   CONTATADO (o primeiro contato da fila marca; o "desfazer" volta para IMPORTADO). A tela de
   resultados mostra "Já contatado em 12/11", "Já importado", "Visto em…".
@@ -354,7 +369,8 @@ src/main/java/com/joao/vitrify/   módulos por feature (auth, search, client, sh
                                   outreach, outcome, report, settings, shared)
 src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates de mensagem,
                                   V4 campos de importação dos resultados do Google, V5 client_event,
-                                  V6 índices dos relatórios, V7 busca em grade + geocode_cache
+                                  V6 índices dos relatórios, V7 busca em grade + geocode_cache,
+                                  V8 resultados de outra cidade, V9 comodidades e nota do Google
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
