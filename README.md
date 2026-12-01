@@ -235,6 +235,11 @@ clico e envio (HANDOFF §4.9).
   para com o motivo ("Parou na página 2 de 3: …"). Limite = o de Configurações, nunca acima de
   `MAPS_MONTHLY_LIMIT_ENTERPRISE` (padrão 900; o Google dá 1.000 grátis). O mês é contado no
   horário do Pacífico (o do Google) — o lado seguro.
+- **Só a cidade pesquisada**: o Text Search casa o texto também com nome e rua (na 1ª busca
+  real, "padaria, Chapecó, SC" trouxe a "Padaria mercearia Chapecó", na Rua Chapecó de
+  Mandaguaçu/PR). Resultado cuja cidade no endereço do Google não é a pesquisada (sem acento,
+  maiúsculas nem espaços; UF quando os dois lados são sigla) não entra nem fica como visto; a
+  busca guarda quantos foram (`outsideCity`) e a tela avisa. Sem cidade no endereço, entra.
 - **Resultados**: só `OPERATIONAL`; o mesmo lugar em duas páginas entra uma vez. Site
   classificado em `NONE`/`SOCIAL`/`SITE` (Instagram, Facebook, Linktree, wa.me… contam como rede
   social). Score: sem site +40, só rede social +30, celular +20, 20+ avaliações +10.
