@@ -259,7 +259,9 @@ public class ReportService {
                         rs.getLong("selected"), rs.getLong("sent"), rs.getLong("skipped"), rs.getLong("postponed"),
                         rs.getInt("cap_applied"), rs.getBoolean("brake_active")))
                 .list();
-        Double avgMinutes = jdbc.sql("""
+        // Sem envio no período o avg é NULL: a lista tem 1 elemento nulo (findFirst() daria
+        // NullPointerException — era o 500 dos Relatórios com a fila sem envios).
+        List<Double> avg = jdbc.sql("""
                         select avg(extract(epoch from (i.sent_at - i.released_at)) / 60.0)
                         from daily_queue_item i join daily_queue q on q.id = i.queue_id
                         where i.sent_at is not null and i.released_at is not null
@@ -267,7 +269,8 @@ public class ReportService {
                 .param("from", from)
                 .param("to", to)
                 .query((rs, n) -> rs.getObject(1) == null ? null : rs.getDouble(1))
-                .list().stream().findFirst().orElse(null);
+                .list();
+        Double avgMinutes = avg.isEmpty() ? null : avg.getFirst();
         long brakeDays = days.stream().filter(ReportDtos.QueueDay::brakeActive).count();
         return new ReportDtos.QueueReport(from, to, days, brakeDays,
                 avgMinutes == null ? null : Math.round(avgMinutes * 10) / 10.0);

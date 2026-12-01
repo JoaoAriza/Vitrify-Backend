@@ -267,6 +267,26 @@ class ReportIntegrationTests extends LoggedInIntegrationTest {
         assertThat((Double) JsonPath.read(report, "$.avgMinutesReleaseToSend")).isEqualTo(10.0);
     }
 
+    @Test
+    void filaDoDiaSemNenhumEnvioNoPeriodoNaoQuebra() {
+        // O caso real: fila gerada (e pausada) sem nenhum envio — a média vem NULL do banco.
+        UUID queue = jdbc.queryForObject("""
+                insert into daily_queue (queue_date, cap_applied, brake_active, status, generated_at)
+                values ('2026-11-04', 20, false, 'PAUSADA', '2026-11-04T10:00:00Z') returning id""", UUID.class);
+        String showcase = jdbc.queryForObject("select id::text from showcase limit 1", String.class);
+        String client = jdbc.queryForObject("select id::text from client order by business_name limit 1", String.class);
+        item(queue, client, showcase, "LIBERADO", "2026-11-04T13:00:00Z", null);
+
+        HttpResponse<String> response = api.get("/api/reports/queue?" + NOVEMBER);
+        HttpResponse<String> empty = api.get("/api/reports/queue?from=2026-10-01&to=2026-10-31");
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat((Integer) JsonPath.read(response.body(), "$.days[0].sent")).isZero();
+        assertThat((Object) JsonPath.read(response.body(), "$.avgMinutesReleaseToSend")).isNull();
+        assertThat(empty.statusCode()).as(empty.body()).isEqualTo(200);
+        assertThat((List<Object>) JsonPath.read(empty.body(), "$.days")).isEmpty();
+    }
+
     private void item(UUID queue, String client, String showcase, String status, String released, String sent) {
         jdbc.update("""
                 insert into daily_queue_item (queue_id, client_id, showcase_id, position, selection_reason, status,
