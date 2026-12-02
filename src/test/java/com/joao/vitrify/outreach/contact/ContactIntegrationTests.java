@@ -330,6 +330,74 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         assertThat((List<String>) JsonPath.read(history, "$[*].kind")).containsExactly("TEXTO", "AMOSTRA");
     }
 
+    // ── Frase de benefícios (depois da imagem) ───────────────────────────────
+
+    @Test
+    void primeiroContatoPreparaAFraseDeBeneficiosParaDepoisDaImagem() {
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+
+        String preview = api.get("/api/clients/" + a + "/contact-preview?kind=AMOSTRA").body();
+        String queueItem = api.post("/api/queue/pin/" + a, "").body();
+        HttpResponse<String> sent = api.post("/api/queue/items/" + JsonPath.read(queueItem, "$.id") + "/open", "");
+
+        String followUp = JsonPath.read(preview, "$.followUp");
+        assertThat(followUp).startsWith("Um site próprio ajuda Padaria A a ser encontrado no Google")
+                .contains("WhatsApp");
+        assertThat((String) JsonPath.read(queueItem, "$.followUp")).isEqualTo(followUp);
+        assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
+        assertThat((String) JsonPath.read(sent.body(), "$.followUp")).isEqualTo(followUp);
+        // Vai depois da imagem, em outra mensagem: não entra no texto do wa.me.
+        assertThat(decodedText(JsonPath.read(sent.body(), "$.waUrl"))).doesNotContain("Um site próprio");
+        assertThat(jdbc.queryForObject("select follow_up_message from contact_attempt where client_id = ?::uuid",
+                String.class, a)).isEqualTo(followUp);
+    }
+
+    @Test
+    void historicoGuardaAFraseDoPrimeiroContatoEAConversaNaoTemFrase() {
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        sendFirst(a);
+        clock.advance(Duration.ofSeconds(1));
+        HttpResponse<String> conversation = api.post("/api/clients/" + a + "/contacts", "{\"kind\":\"TEXTO\"}");
+
+        String history = api.get("/api/clients/" + a + "/contacts").body();
+
+        assertThat((Object) JsonPath.read(conversation.body(), "$.followUp")).isNull();
+        assertThat((Object) JsonPath.read(history, "$[0].followUp")).isNull();
+        assertThat((String) JsonPath.read(history, "$[1].followUp")).startsWith("Um site próprio ajuda Padaria A");
+    }
+
+    @Test
+    void fraseDeBeneficiosSaiNoIdiomaDoCliente() {
+        String pl = client("Piekarnia Kowalski", "PL", "512 345 678", "Kraków");
+        String mx = client("Panadería Sol", "MX", "55 1234 5678", "Ciudad de México");
+
+        String plFollowUp = JsonPath.read(api.get("/api/clients/" + pl + "/contact-preview").body(), "$.followUp");
+        String esFollowUp = JsonPath.read(api.get("/api/clients/" + mx + "/contact-preview").body(), "$.followUp");
+
+        assertThat(plFollowUp).startsWith("Własna strona internetowa pomaga klientom znaleźć Państwa w Google");
+        assertThat(esFollowUp).startsWith("Un sitio web propio ayuda a que Panadería Sol aparezca en Google");
+    }
+
+    @Test
+    void semTemplateDeBeneficiosOPrimeiroContatoSaiIgualSemFrase() {
+        jdbc.update("update message_template set is_default = false "
+                + "where locale = 'pt-BR' and purpose = 'BENEFICIOS_AMOSTRA'");
+        try {
+            String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+
+            String preview = api.get("/api/clients/" + a + "/contact-preview").body();
+            HttpResponse<String> sent = sendFirst(a);
+
+            assertThat((Boolean) JsonPath.read(preview, "$.canSend")).isTrue();
+            assertThat((Object) JsonPath.read(preview, "$.followUp")).isNull();
+            assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
+            assertThat((Object) JsonPath.read(sent.body(), "$.followUp")).isNull();
+        } finally {
+            jdbc.update("update message_template set is_default = true "
+                    + "where locale = 'pt-BR' and purpose = 'BENEFICIOS_AMOSTRA' and name = 'Benefícios após a imagem'");
+        }
+    }
+
     @Test
     void videoSoDepoisDoAceite() {
         String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");

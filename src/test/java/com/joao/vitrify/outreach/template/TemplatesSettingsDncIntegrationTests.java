@@ -23,7 +23,8 @@ class TemplatesSettingsDncIntegrationTests extends LoggedInIntegrationTest {
     @AfterEach
     void restoreSeedTemplates() {
         jdbc.update("delete from message_template where name like 'Teste%'");
-        jdbc.update("update message_template set is_default = true where name in ('Primeiro contato', 'Envio do vídeo')");
+        jdbc.update("update message_template set is_default = true where name in ('Primeiro contato', 'Envio do vídeo', "
+                + "'Benefícios após a imagem', 'Benefícios após o vídeo')");
         jdbc.update("update app_settings set daily_send_cap = 20, min_send_interval_s = 180");
     }
 
@@ -57,8 +58,32 @@ class TemplatesSettingsDncIntegrationTests extends LoggedInIntegrationTest {
     void listaOsTemplatesDoSeedComUmPadraoPorIdiomaEFinalidade() {
         String list = api.get("/api/message-templates").body();
 
-        assertThat((List<String>) JsonPath.read(list, "$[?(@.isDefault == true && @.purpose == 'AMOSTRA')].locale"))
-                .containsExactlyInAnyOrder("pt-BR", "pt-PT", "es", "en", "fr", "de", "it", "pl");
+        for (String purpose : List.of("AMOSTRA", "VIDEO", "BENEFICIOS_AMOSTRA", "BENEFICIOS_VIDEO")) {
+            assertThat((List<String>) JsonPath.read(list,
+                    "$[?(@.isDefault == true && @.purpose == '" + purpose + "')].locale"))
+                    .as(purpose)
+                    .containsExactlyInAnyOrder("pt-BR", "pt-PT", "es", "en", "fr", "de", "it", "pl");
+        }
+    }
+
+    @Test
+    void fraseDeBeneficiosEhUmaFinalidadePropriaComPadraoSeparado() {
+        HttpResponse<String> created = api.post("/api/message-templates", """
+                {"locale":"it","purpose":"BENEFICIOS_VIDEO","name":"Teste benefici","body":"Il sito porta a {{estabelecimento}}…","isDefault":true}""");
+
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        assertThat((String) JsonPath.read(created.body(), "$.purpose")).isEqualTo("BENEFICIOS_VIDEO");
+        String list = api.get("/api/message-templates").body();
+        // Trocou só o padrão de benefícios após o vídeo; o de depois da imagem e o do vídeo continuam.
+        assertThat((List<String>) JsonPath.read(list,
+                "$[?(@.locale == 'it' && @.purpose == 'BENEFICIOS_VIDEO' && @.isDefault == true)].name"))
+                .containsExactly("Teste benefici");
+        assertThat((List<String>) JsonPath.read(list,
+                "$[?(@.locale == 'it' && @.purpose == 'BENEFICIOS_AMOSTRA' && @.isDefault == true)].name"))
+                .containsExactly("Benefícios após a imagem");
+        assertThat((List<String>) JsonPath.read(list,
+                "$[?(@.locale == 'it' && @.purpose == 'VIDEO' && @.isDefault == true)].name"))
+                .containsExactly("Envio do vídeo");
     }
 
     @Test

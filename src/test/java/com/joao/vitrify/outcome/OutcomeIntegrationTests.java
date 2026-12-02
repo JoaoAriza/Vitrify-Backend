@@ -268,6 +268,29 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
         assertThat(status(id)).isEqualTo("AMOSTRA_ACEITA");
     }
 
+    @Test
+    void depoisDoVideoAFraseDeBeneficiosCompletaFicaProntaParaCopiar() {
+        String id = contacted("Padaria da Vila", "(44) 99999-0001");
+        outcome(id, "{\"result\":\"AMOSTRA_ACEITA\"}");
+        videoReady(id);
+
+        String preview = api.get("/api/clients/" + id + "/contact-preview?kind=VIDEO").body();
+        HttpResponse<String> sent = api.post("/api/clients/" + id + "/send-video", "");
+
+        String followUp = JsonPath.read(preview, "$.followUp");
+        assertThat(followUp).startsWith("O que o site traz para Padaria da Vila:")
+                .contains("\n• Contato direto pelo WhatsApp com um clique, a qualquer hora")
+                .endsWith("Posso seguir?");
+        assertThat(sent.statusCode()).as(sent.body()).isEqualTo(201);
+        assertThat((String) JsonPath.read(sent.body(), "$.followUp")).isEqualTo(followUp);
+        // O texto do wa.me continua o curto do vídeo: a frase vai depois, em outra mensagem.
+        String url = JsonPath.read(sent.body(), "$.waUrl");
+        String text = URLDecoder.decode(URI.create(url).getRawQuery().substring("text=".length()), StandardCharsets.UTF_8);
+        assertThat(text).doesNotContain("O que o site traz");
+        assertThat(jdbc.queryForObject("select follow_up_message from contact_attempt "
+                + "where client_id = ?::uuid and kind = 'VIDEO'", String.class, id)).isEqualTo(followUp);
+    }
+
     // ── Timeline ──────────────────────────────────────────────────────────────
 
     @Test

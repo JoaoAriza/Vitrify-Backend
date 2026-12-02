@@ -51,17 +51,24 @@ class VitrifyApplicationTests {
     }
 
     @Test
-    void todoIdiomaPadraoDePaisTemTemplateDePrimeiroContatoEDeVideo() {
+    void todoIdiomaPadraoDePaisTemTemplateDePrimeiroContatoVideoEBeneficios() {
         List<String> localesDosPaises = jdbc.queryForList(
                 "select distinct default_locale from country_locale", String.class);
         assertThat(SUPPORTED_LOCALES).containsAll(localesDosPaises);
 
-        for (String purpose : List.of("AMOSTRA", "VIDEO")) {
+        for (String purpose : List.of("AMOSTRA", "VIDEO", "BENEFICIOS_AMOSTRA", "BENEFICIOS_VIDEO")) {
             List<String> comTemplate = jdbc.queryForList(
                     "select locale from message_template where is_default and purpose = ?", String.class, purpose);
             assertThat(comTemplate).as("templates padrão de %s", purpose)
                     .containsExactlyInAnyOrderElementsOf(SUPPORTED_LOCALES);
         }
+    }
+
+    @Test
+    void bancoRecusaFinalidadeDeTemplateDesconhecida() {
+        assertThatThrownBy(() -> jdbc.update("insert into message_template (locale, purpose, name, body) "
+                + "values ('pt-BR', 'OUTRA', 'x', 'y')"))
+                .hasMessageContaining("message_template_purpose_check");
     }
 
     @Test

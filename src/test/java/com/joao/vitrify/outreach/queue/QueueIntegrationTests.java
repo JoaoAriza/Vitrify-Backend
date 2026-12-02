@@ -48,7 +48,8 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
 
     @AfterEach
     void restoreTemplates() {
-        jdbc.update("update message_template set is_default = true where name in ('Primeiro contato', 'Envio do vídeo')");
+        jdbc.update("update message_template set is_default = true where name in ('Primeiro contato', 'Envio do vídeo', "
+                + "'Benefícios após a imagem', 'Benefícios após o vídeo')");
     }
 
     // ── Apoio ─────────────────────────────────────────────────────────────────
