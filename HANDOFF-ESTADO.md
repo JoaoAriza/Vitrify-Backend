@@ -44,7 +44,7 @@ C:\Projetos\Vitrify\           (pasta comum — NÃO é repositório)
 
 | Parte | Tecnologia |
 |---|---|
-| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V12, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
+| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V13, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
 | Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query 5, axios, react-hook-form + zod, Recharts, CSS Modules, Vitest |
 | QA | REST Assured + JUnit, Playwright Java (E2E), WireMock (Google simulado) |
 
@@ -137,6 +137,7 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Polonês (pl)** completo: rótulos da vitrine, templates de primeiro contato e vídeo, país PL (PLN, `Europe/Warsaw`), frontend; fontes com o subset `latin-ext` (ą ć ę ł ń ś ź ż) do Fontsource 5.3.0. Textos sem passado (em polonês o passado muda com o gênero de quem fala) | `SupportedLocales`, `labels_pl.properties`, V10, `ShowcaseFonts` |
 | **Frase de benefícios** depois da mídia, em templates separados nos 8 idiomas: curta depois da imagem do primeiro contato (`BENEFICIOS_AMOSTRA`), completa em tópicos depois do vídeo (`BENEFICIOS_VIDEO`). Botão "Copiar frase de benefícios" no aviso de envio (fila, tela do cliente, vídeos pendentes), prévia nos painéis e no item da fila, frase gravada no histórico. Nunca bloqueia: sem template, não há frase | `TemplatePurpose`, `ContactService.followUp`, V11 `contact_attempt.follow_up_message`, `Frontend contact/FollowUp` |
 | **Fotos e vídeos da vitrine**: 3 caixas no cadastro (fundo do topo, galeria de fotos, vídeos na galeria); fundo = foto ou vídeo próprio (ou a foto principal) com película escura e texto por cima nos 3 modelos; galeria até 8 fotos + 3 vídeos depois dos serviços. Vídeo convertido pelo FFmpeg (MP4 sem som, ≤ 1280 px, fundo 20 s / galeria 30 s, capa). Versão copia a mídia; PNG/vídeo de rolagem mostram a capa; prévia serve os vídeos com Range; ZIP em `assets/media/` | `client/media/*`, `showcase/video/ClipEncoder`, `render/ShowcaseMedia`, `PreviewController`, V12 `client_media`, `Frontend clients/form/MediaManager` |
+| **O que dizem os clientes**: até 6 depoimentos digitados no cadastro (texto, quem escreveu, nota 1–5), com a autorização de quem escreveu — nunca copiados do Google (decisão do §8 mantida). Cartões com estrelas logo depois das avaliações nos 3 modelos e 8 idiomas; só aparece se houver algum; versão guarda os depoimentos no snapshot. Estrelas com `--star` (3:1 no fundo claro) | `client/Testimonial`, V13 `client.testimonials`, `templates/showcase/fragments.html` (`testimonials`), `Frontend clients/form/TestimonialsEditor` |
 | **Comodidades por tipo de negócio** (comida, loja, beleza, saúde, academia, pet, automotivo, escritório, serviços em casa, outros); comuns a todos: acessibilidade, pagamento (com Pix e parcelamento), estacionamento, banheiro, Wi-Fi, ar | `client/Amenity` (+ `Family`), `CategoryIcon.family()`, `GET /api/amenities?category=` |
 | "**Colar lista**" do cardápio no cadastro (uma linha por item, preço no fim) | `Frontend clients/form/menuList.ts` |
 | Correções: 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
@@ -153,6 +154,8 @@ resultados, 2 requisições, a cota contou certo.
 - **Texto das avaliações do Google NÃO vai para a vitrine**: os termos exigem autor junto e
   restringem guardar; é dado pessoal (LGPD); escolher só as boas seria propaganda enganosa. A
   vitrine mostra só a nota, o número e o link para as avaliações no próprio Google.
+  O caminho escolhido (dez/2026) para "os melhores comentários" é **"O que dizem os clientes"**:
+  depoimentos digitados no cadastro, que o próprio cliente recebeu e tem autorização para mostrar.
 - **Cardápio do Maps NÃO**: a API não tem esse campo e scraping é proibido. Entra pelo "colar lista".
 - Comodidades que o Google não informa (provador, hora marcada, Pix…) são marcadas à mão.
 - Ao salvar o cadastro, o backend **descarta** comodidades que não valem para a categoria.
@@ -208,7 +211,7 @@ tema, `Amenity`, `AmenityController`) · `showcase` (vitrines, `render/` com tem
 `queue/` Fila do dia, não contatar) · `search` (busca, `places/` cliente do Google, `grid/`
 grade + Geocoding, `quota/MapsQuota`, `CityMatch`, `SearchImporter`) · `outcome` (resultado,
 funil, "sem resposta") · `report` (relatórios, CSV) · `settings` · `shared` (erros, storage,
-relógio). Migrações em `src/main/resources/db/migration` (V1–V12).
+relógio). Migrações em `src/main/resources/db/migration` (V1–V13).
 
 **Frontend** (`src/`): `pages/` (uma por rota: `/`, `/buscas`, `/buscas/:id`, `/clientes`,
 `/clientes/:id` + `/vitrines` `/contato` `/historico`, `/fila`, `/relatorios`, `/configuracoes`),

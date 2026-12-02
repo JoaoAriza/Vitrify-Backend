@@ -102,6 +102,12 @@ até 8 fotos e 3 vídeos, na ordem de envio (409 acima disso).
   = 400.
 - Arquivos em `../storage/uploads/media/{cliente}/`, apagados junto com o cliente.
 
+**O que dizem os clientes** (V13): `testimonials` no cadastro — até 6 depoimentos com `text`
+(≤ 400), `author` (≤ 60) e `rating` (1 a 5), na ordem da vitrine; espaços das pontas saem e as
+quebras de linha ficam. Digitados por quem cadastra, com a autorização de quem escreveu — nunca
+copiados das avaliações do Google (termos do Google e dado de terceiros). Lista vazia = a vitrine
+fica sem essa parte.
+
 ## Vitrines (resumo)
 
 | Endpoint | O que faz |
@@ -124,9 +130,9 @@ até 8 fotos e 3 vídeos, na ordem de envio (409 acima disso).
 - **Seções**: topo → **destaques** (até 4: nota no Google, como atende, dias abertos, pagamento,
   acessibilidade, WhatsApp, cidade) → sobre → serviços (**"Cardápio"** para comida) →
   **comodidades** por grupo (aba "Sobre" do Google) → **avaliações** (nota, estrelas e "Ver
-  avaliações no Google", o link do lugar) → chamada → horário e contato. Mesmo um lead do Maps
-  sem textos rende uma página de vários scrolls; versões antigas (snapshot sem esses dados)
-  continuam renderizando.
+  avaliações no Google", o link do lugar) → **o que dizem os clientes** (depoimentos do cadastro)
+  → chamada → horário e contato. Mesmo um lead do Maps sem textos rende uma página de vários
+  scrolls; versões antigas (snapshot sem esses dados) continuam renderizando.
 - **Sem foto**: gradiente das cores do tema + ícone próprio da categoria (desenhos do projeto).
 - **Fundo do topo e galeria** (caixas do cadastro): o fundo é a foto/vídeo enviado — ou a foto
   principal, se a caixa está ligada sem arquivo — com uma película escura e o texto branco por
@@ -136,6 +142,11 @@ até 8 fotos e 3 vídeos, na ordem de envio (409 acima disso).
   capa. No HTML da prévia, fotos e capas vão em data URI e os vídeos vêm de
   `/preview/{slug}/media/` (CSP `media-src 'self'`); no ZIP, tudo em `assets/media/`, com a
   galeria em `loading="lazy"`.
+- **O que dizem os clientes**: os depoimentos do cadastro em cartões (estrelas, texto e autor)
+  logo depois das avaliações, nos 3 modelos; seção só aparece se houver algum. As estrelas usam
+  `--star`, um âmbar com 3:1 sobre o fundo (no claro, mais fechado), porque ali são a única nota
+  visível; leitor de tela ouve "Nota 4 de 5". No clássico, o menu "Avaliações" leva aos
+  depoimentos quando não há nota do Google.
 - **Cores**: secundária/destaque opcionais são derivadas; toda cor de texto é escolhida pelo
   contraste (WCAG).
 - **Versões**: regerar cria a versão seguinte; cada versão guarda o snapshot dos dados e uma
@@ -415,7 +426,8 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   V8 resultados de outra cidade, V9 comodidades e nota do Google,
                                   V10 polonês (país PL + templates), V11 frases de benefícios
                                   (finalidades novas + contact_attempt.follow_up_message),
-                                  V12 fotos e vídeos da vitrine (client_media + 3 caixas)
+                                  V12 fotos e vídeos da vitrine (client_media + 3 caixas),
+                                  V13 depoimentos ("O que dizem os clientes")
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
