@@ -74,13 +74,15 @@ class CsvExporter {
             }
             case resultados -> {
                 row(writer, "cliente_id", "cliente", "resultado", "motivo_recusa", "detalhe_recusa", "valor", "moeda",
-                        "modelo_escolhido", "decidido_em", "observacoes");
+                        "modelo_escolhido", "decidido_em", "observacoes", "nivel", "mensalidade");
                 for (List<String> r : jdbc.sql("""
                                 select o.client_id, c.business_name, o.result, o.refusal_reason, o.refusal_note,
-                                       o.deal_value, o.currency, o.chosen_template, o.decided_at, o.notes
+                                       o.deal_value, o.currency, o.chosen_template, o.decided_at, o.notes,
+                                       o.tier, o.monthly_value
                                 from outcome o join client c on c.id = o.client_id order by o.decided_at""")
                         .query((rs, n) -> List.of(str(rs, 1), str(rs, 2), str(rs, 3), str(rs, 4), str(rs, 5),
-                                money(rs.getBigDecimal(6)), str(rs, 7), str(rs, 8), time(rs, 9, zone), str(rs, 10)))
+                                money(rs.getBigDecimal(6)), str(rs, 7), str(rs, 8), time(rs, 9, zone), str(rs, 10),
+                                str(rs, 11), money(rs.getBigDecimal(12))))
                         .list()) {
                     row(writer, r);
                 }

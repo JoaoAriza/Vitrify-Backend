@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
@@ -41,7 +42,7 @@ public class ReportService {
     /** Um cliente da coorte: o primeiro contato e o que veio depois. */
     record Lead(UUID clientId, String country, String city, String category, UUID searchId, Instant sentAt,
                 String template, Instant respondedAt, Instant acceptedAt, Instant closedAt, String lastResult,
-                String refusalReason, BigDecimal dealValue, String currency) {
+                String refusalReason) {
 
         boolean responded() {
             return respondedAt != null;
@@ -84,19 +85,47 @@ public class ReportService {
         long accepted = cohort.stream().filter(Lead::accepted).count();
         long closed = cohort.stream().filter(Lead::closed).count();
         long refused = cohort.stream().filter(Lead::refused).count();
-        Map<String, BigDecimal> byCurrency = new TreeMap<>();
-        for (Lead lead : cohort) {
-            if (lead.closed() && lead.dealValue() != null) {
-                byCurrency.merge(lead.currency() == null ? "BRL" : lead.currency(), lead.dealValue(), BigDecimal::add);
-            }
-        }
+        Set<UUID> inCohort = cohort.stream().map(Lead::clientId).collect(Collectors.toSet());
         Volumes volumes = volumes(f);
         return new ReportDtos.Summary(volumes.searches(), volumes.leadsFound(), volumes.registered(),
                 volumes.showcases(), sent, responded, rate(responded, sent), accepted, rate(accepted, sent), closed,
                 rate(closed, sent), refused,
-                byCurrency.entrySet().stream().map(e -> new ReportDtos.Money(e.getKey(), e.getValue())).toList(),
+                sold(inCohort), monthly(inCohort),
                 average(cohort, Lead::respondedAt, Duration.ofHours(1)),
                 average(cohort, Lead::closedAt, Duration.ofDays(1)));
+    }
+
+    /**
+     * Criação vendida. Fechar de novo no mesmo nível corrige o valor; fechar em outro nível é uma
+     * venda a mais e soma. Fechamento sem nível (os antigos) conta como nível 1.
+     */
+    private List<ReportDtos.Money> sold(Set<UUID> inCohort) {
+        return totals(inCohort, """
+                select distinct on (o.client_id, coalesce(o.tier, 1)) o.client_id, o.deal_value, o.currency
+                from outcome o
+                where o.result = 'FECHADO'
+                order by o.client_id, coalesce(o.tier, 1), o.decided_at desc""");
+    }
+
+    /** Mensalidade de agora: a do último fechamento que a informou (0 = deixou de ter). */
+    private List<ReportDtos.Money> monthly(Set<UUID> inCohort) {
+        return totals(inCohort, """
+                select distinct on (o.client_id) o.client_id, o.monthly_value, o.currency
+                from outcome o
+                where o.result = 'FECHADO' and o.monthly_value is not null
+                order by o.client_id, o.decided_at desc""");
+    }
+
+    /** Soma por moeda; a consulta devolve cliente, valor e moeda. */
+    private List<ReportDtos.Money> totals(Set<UUID> inCohort, String sql) {
+        Map<String, BigDecimal> byCurrency = new TreeMap<>();
+        jdbc.sql(sql).query(rs -> {
+            BigDecimal value = rs.getBigDecimal(2);
+            if (value != null && value.signum() > 0 && inCohort.contains(rs.getObject(1, UUID.class))) {
+                byCurrency.merge(rs.getString(3) == null ? "BRL" : rs.getString(3), value, BigDecimal::add);
+            }
+        });
+        return byCurrency.entrySet().stream().map(e -> new ReportDtos.Money(e.getKey(), e.getValue())).toList();
     }
 
     @Transactional(readOnly = true)
@@ -314,18 +343,13 @@ public class ReportService {
                          where o.client_id = c.id and o.result in ('AMOSTRA_ACEITA', 'FECHADO')) as accepted_at,
                        (select min(o.decided_at) from outcome o
                          where o.client_id = c.id and o.result = 'FECHADO') as closed_at,
-                       last.result as last_result, last.refusal_reason,
-                       deal.deal_value, deal.currency
+                       last.result as last_result, last.refusal_reason
                 from client c
                 join fc on fc.client_id = c.id
                 left join lateral (
                     select o.result, o.refusal_reason from outcome o
                     where o.client_id = c.id and o.result <> 'SEM_RESPOSTA'
-                    order by o.decided_at desc limit 1) last on true
-                left join lateral (
-                    select o.deal_value, o.currency from outcome o
-                    where o.client_id = c.id and o.result = 'FECHADO'
-                    order by o.decided_at desc limit 1) deal on true""" + where);
+                    order by o.decided_at desc limit 1) last on true""" + where);
         for (var e : params.entrySet()) {
             spec = spec.param(e.getKey(), e.getValue());
         }
@@ -424,8 +448,7 @@ public class ReportService {
         return new Lead(rs.getObject("id", UUID.class), rs.getString("country_code"), rs.getString("city"),
                 rs.getString("category"), rs.getObject("search_id", UUID.class), instant(rs, "sent_at"),
                 rs.getString("template_code"), instant(rs, "responded_at"), instant(rs, "accepted_at"),
-                instant(rs, "closed_at"), rs.getString("last_result"), rs.getString("refusal_reason"),
-                rs.getBigDecimal("deal_value"), rs.getString("currency"));
+                instant(rs, "closed_at"), rs.getString("last_result"), rs.getString("refusal_reason"));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

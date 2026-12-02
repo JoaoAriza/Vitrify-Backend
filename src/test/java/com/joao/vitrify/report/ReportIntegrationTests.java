@@ -110,6 +110,12 @@ class ReportIntegrationTests extends LoggedInIntegrationTest {
                 value == null ? null : "BRL", ts(at));
     }
 
+    private void closed(String clientId, Integer tier, Integer value, Integer monthly, String at) {
+        jdbc.update("""
+                insert into outcome (client_id, result, tier, deal_value, monthly_value, currency, decided_at)
+                values (?::uuid, 'FECHADO', ?, ?, ?, 'BRL', ?)""", clientId, tier, value, monthly, ts(at));
+    }
+
     private static Timestamp ts(String instant) {
         return Timestamp.from(Instant.parse(instant));
     }
@@ -142,6 +148,28 @@ class ReportIntegrationTests extends LoggedInIntegrationTest {
         // (5 h + 20 h + 24 h) / 3 = 16,3 h; A fechou 8 dias depois do contato.
         assertThat((Double) JsonPath.read(summary, "$.avgHoursToResponse")).isEqualTo(16.3);
         assertThat((Double) JsonPath.read(summary, "$.avgDaysToClose")).isEqualTo(8.0);
+    }
+
+    @Test
+    void mesmoNivelCorrigeOutroNivelSomaEAMensalidadeEhADeAgora() {
+        // A fechou sem nível por R$ 1.500 (conta como nível 1). Agora: corrige o nível 1 e sobe para o 3.
+        closed(a, 1, 497, 69, "2026-11-11T13:00:00Z");
+        closed(a, 3, 1590, 152, "2026-11-20T13:00:00Z");
+        closed(a, 3, 1600, null, "2026-11-21T13:00:00Z");
+
+        String summary = get("/api/reports/summary?" + NOVEMBER);
+
+        assertThat((Integer) JsonPath.read(summary, "$.closed")).as("continua um cliente").isEqualTo(1);
+        assertThat((List<Map<String, Object>>) JsonPath.read(summary, "$.dealValue"))
+                .containsExactly(Map.of("currency", "BRL", "total", 2097.0));
+        assertThat((List<Map<String, Object>>) JsonPath.read(summary, "$.monthlyValue"))
+                .containsExactly(Map.of("currency", "BRL", "total", 152.0));
+
+        closed(a, 3, 1600, 0, "2026-11-22T13:00:00Z");
+        assertThat((List<?>) JsonPath.read(get("/api/reports/summary?" + NOVEMBER), "$.monthlyValue"))
+                .as("zero = deixou de ter mensalidade").isEmpty();
+        assertThat((List<?>) JsonPath.read(get("/api/reports/summary?" + NOVEMBER + "&country=MX"), "$.dealValue"))
+                .as("fora do filtro não soma").isEmpty();
     }
 
     @Test
@@ -301,6 +329,8 @@ class ReportIntegrationTests extends LoggedInIntegrationTest {
     void csvDosMeusDadosProntoParaOExcelESemFormula() {
         jdbc.update("update client set business_name = '=HYPERLINK(\"http://x\";\"clique\")' where id = ?::uuid", a);
 
+        closed(a, 3, 1590, 152, "2026-11-20T13:00:00Z");
+
         HttpResponse<String> clients = api.get("/api/reports/export.csv?type=clientes");
         HttpResponse<String> contacts = api.get("/api/reports/export.csv?type=envios");
         HttpResponse<String> outcomes = api.get("/api/reports/export.csv?type=resultados");
@@ -314,7 +344,8 @@ class ReportIntegrationTests extends LoggedInIntegrationTest {
                 .contains("Padaria B;Padaria;BR;");
         assertThat(contacts.body().lines()).hasSize(1 + 6);
         assertThat(contacts.body()).contains(";AMOSTRA;2026-11-02 10:00;pt-BR;");
-        assertThat(outcomes.body()).contains(";FECHADO;;;1500,00;BRL;;2026-11-10 10:00;");
+        assertThat(outcomes.body()).contains(";FECHADO;;;1500,00;BRL;;2026-11-10 10:00;;;")
+                .contains(";FECHADO;;;1590,00;BRL;;2026-11-20 10:00;;3;152,00");
         assertThat(api.get("/api/reports/export.csv?type=resultados_da_busca").statusCode()).isEqualTo(400);
     }
 }

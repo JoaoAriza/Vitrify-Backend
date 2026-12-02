@@ -14,6 +14,8 @@ public final class ReportDtos {
      * KPIs. sent/responded/accepted/closed/refused e as taxas são da coorte do primeiro contato
      * no período; searches/leadsFound/registered/showcasesGenerated são volumes do período.
      *
+     * @param dealValue          criação vendida, por moeda: o último fechamento de cada nível de cada cliente
+     * @param monthlyValue       mensalidade combinada hoje, por moeda (a do último fechamento que a informou)
      * @param avgHoursToResponse do primeiro contato até a primeira resposta
      * @param avgDaysToClose     do primeiro contato até o fechamento
      */
@@ -31,6 +33,7 @@ public final class ReportDtos {
             Double closeRate,
             long refused,
             List<Money> dealValue,
+            List<Money> monthlyValue,
             Double avgHoursToResponse,
             Double avgDaysToClose) {
     }
