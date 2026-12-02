@@ -8,7 +8,7 @@ import java.util.List;
  */
 public final class SupportedLocales {
 
-    public static final List<String> ALL = List.of("pt-BR", "pt-PT", "es", "en", "fr", "de", "it");
+    public static final List<String> ALL = List.of("pt-BR", "pt-PT", "es", "en", "fr", "de", "it", "pl");
 
     private SupportedLocales() {
     }
