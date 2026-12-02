@@ -71,6 +71,8 @@ public class ContactService {
     static final String FIRST_CONTACT_VIA_QUEUE = "O primeiro contato sai pela Fila do dia: use \"Enviar agora\", "
             + "que põe o cliente na fila de hoje e passa pela trava de limite.";
 
+    static final String PROPOSAL_HAS_ITS_OWN = "A proposta precisa do nível e dos valores: use o painel Proposta.";
+
     private final ContactAttemptRepository attempts;
     private final ClientRepository clients;
     private final FirstContactGuard guard;
@@ -108,6 +110,7 @@ public class ContactService {
             case AMOSTRA -> firstContactPreview(client, current, showcaseId, templateId);
             case TEXTO -> conversationPreview(client, current, templateId);
             case VIDEO -> videoPreview(client, current);
+            case PROPOSTA -> throw new ApiException(HttpStatus.BAD_REQUEST, PROPOSAL_HAS_ITS_OWN);
         };
     }
 
@@ -121,6 +124,7 @@ public class ContactService {
             case AMOSTRA -> throw new ApiException(HttpStatus.CONFLICT, FIRST_CONTACT_VIA_QUEUE);
             case TEXTO -> sendConversation(clientId, templateId);
             case VIDEO -> sendVideo(clientId);
+            case PROPOSTA -> throw new ApiException(HttpStatus.BAD_REQUEST, PROPOSAL_HAS_ITS_OWN);
         };
     }
 
@@ -226,7 +230,8 @@ public class ContactService {
 
     // ── Conversa (depois do primeiro contato) ────────────────────────────────
 
-    private Preview conversationPreview(Client client, AppSettings current, UUID templateId) {
+    /** O que impede qualquer mensagem de conversa: lista "não contatar" e primeiro contato por fazer. */
+    public List<String> conversationBlockers(Client client) {
         List<String> blockers = new ArrayList<>();
         if (doNotContact.isBlocked(client.getPhoneE164(), client.getPlaceId())) {
             blockers.add("Este cliente está na lista \"não contatar\".");
@@ -234,10 +239,17 @@ public class ContactService {
         if (!attempts.existsByClientIdAndKindAndUndoneFalse(client.getId(), ContactKind.AMOSTRA)) {
             blockers.add(FIRST_CONTACT_VIA_QUEUE);
         }
+        return blockers;
+    }
+
+    private Preview conversationPreview(Client client, AppSettings current, UUID templateId) {
+        List<String> blockers = new ArrayList<>(conversationBlockers(client));
         // Na conversa o template é opcional: sem ele, o link só abre o chat.
         MessageTemplate template = templateId == null ? null : templates.get(templateId);
         String message = "";
-        if (template != null) {
+        if (template != null && template.getPurpose() == TemplatePurpose.PROPOSTA) {
+            blockers.add(PROPOSAL_HAS_ITS_OWN);
+        } else if (template != null) {
             try {
                 message = composer.compose(template.getBody(), client, current, "");
             } catch (ApiException e) {
@@ -259,6 +271,21 @@ public class ContactService {
         ContactAttempt attempt = attempts.saveAndFlush(new ContactAttempt(client.getId(), null, ContactKind.TEXTO,
                 client.getPhoneE164(), client.getLocale(), preview.templateId(), preview.message(), clock.instant()));
         return new Sent(attempt, preview.url(), null, attempt.undoDeadline());
+    }
+
+    // ── Proposta (montada pelo ProposalService; fora do limite diário) ───────
+
+    /** Grava a proposta já conferida e devolve o link da conversa com o texto pronto. */
+    public Sent recordProposal(Client client, UUID templateId, String message, ProposalTerms terms) {
+        ContactAttempt attempt = attempts.saveAndFlush(new ContactAttempt(client.getId(), null, ContactKind.PROPOSTA,
+                client.getPhoneE164(), client.getLocale(), templateId, message, clock.instant()).withProposal(terms));
+        return new Sent(attempt, WhatsAppLinks.chat(client.getPhoneE164(), message), null, attempt.undoDeadline());
+    }
+
+    /** A última proposta que valeu (desfeita não conta). */
+    @Transactional(readOnly = true)
+    public Optional<ContactAttempt> lastProposal(UUID clientId) {
+        return attempts.findFirstByClientIdAndKindAndUndoneFalseOrderBySentAtDesc(clientId, ContactKind.PROPOSTA);
     }
 
     // ── Vídeo, só depois do aceite (regra 10; fora do limite diário) ─────────

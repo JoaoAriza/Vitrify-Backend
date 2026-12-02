@@ -31,7 +31,8 @@ class MessageTemplateController {
         }
     }
 
-    record PreviewRequest(String body, UUID clientId) {
+    /* purpose nula = só as variáveis comuns */
+    record PreviewRequest(String body, UUID clientId, TemplatePurpose purpose) {
     }
 
     /** text = a mensagem como sairia; unknownVariables = o que impediria salvar. */
@@ -79,6 +80,7 @@ class MessageTemplateController {
         String body = request.body() == null ? "" : request.body();
         Client client = request.clientId() == null ? null : clients.findById(request.clientId()).orElse(null);
         return new PreviewResponse(composer.preview(body, client, settings.get()),
-                MessageRenderer.unknownVariables(body), MessageRenderer.VARIABLES);
+                MessageRenderer.unknownVariables(body, request.purpose()),
+                MessageRenderer.variablesFor(request.purpose()));
     }
 }

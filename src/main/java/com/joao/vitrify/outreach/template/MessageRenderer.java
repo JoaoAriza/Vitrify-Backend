@@ -20,7 +20,15 @@ public final class MessageRenderer {
     public static final String MINHA_EMPRESA = "minhaEmpresa";
     public static final String LINK = "link";
 
+    /* só na proposta: o nome do nível, o que ele inclui e os valores, no idioma do cliente */
+    public static final String PACOTE = "pacote";
+    public static final String ITENS = "itens";
+    public static final String VALORES = "valores";
+
+    /** As dos templates em geral (a proposta troca o link pelas três dela). */
     public static final List<String> VARIABLES = List.of(ESTABELECIMENTO, CIDADE, MEU_NOME, MINHA_EMPRESA, LINK);
+    private static final List<String> PROPOSAL_VARIABLES = List.of(ESTABELECIMENTO, CIDADE, PACOTE, ITENS, VALORES,
+            MEU_NOME, MINHA_EMPRESA);
 
     private static final Pattern VARIABLE = Pattern.compile("\\{\\{\\s*([A-Za-z]+)\\s*}}");
 
@@ -37,10 +45,16 @@ public final class MessageRenderer {
         return found;
     }
 
-    public static List<String> unknownVariables(String body) {
+    /** As que valem nesta finalidade (nula = as comuns). */
+    public static List<String> variablesFor(TemplatePurpose purpose) {
+        return purpose == TemplatePurpose.PROPOSTA ? PROPOSAL_VARIABLES : VARIABLES;
+    }
+
+    public static List<String> unknownVariables(String body, TemplatePurpose purpose) {
+        List<String> allowed = variablesFor(purpose);
         List<String> unknown = new ArrayList<>();
         for (String name : variablesIn(body)) {
-            if (!VARIABLES.contains(name)) {
+            if (!allowed.contains(name)) {
                 unknown.add(name);
             }
         }
@@ -57,7 +71,8 @@ public final class MessageRenderer {
         StringBuilder out = new StringBuilder();
         while (m.find()) {
             String name = m.group(1);
-            String value = VARIABLES.contains(name) ? values.getOrDefault(name, "") : m.group();
+            boolean known = VARIABLES.contains(name) || PROPOSAL_VARIABLES.contains(name);
+            String value = known ? values.getOrDefault(name, "") : m.group();
             m.appendReplacement(out, Matcher.quoteReplacement(value == null ? "" : value));
         }
         m.appendTail(out);

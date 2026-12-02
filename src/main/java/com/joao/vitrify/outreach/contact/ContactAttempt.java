@@ -8,9 +8,12 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Todo envio gera um registro (HANDOFF §5): qual vitrine (versão), qual template, em que
@@ -61,6 +64,20 @@ public class ContactAttempt {
     @Column(name = "follow_up_message", updatable = false)
     private String followUpMessage;
 
+    /* O que foi proposto; só em PROPOSTA. */
+    @Column(name = "proposal_tier", updatable = false)
+    private Integer proposalTier;
+
+    @Column(name = "proposal_setup", updatable = false)
+    private BigDecimal proposalSetup;
+
+    @Column(name = "proposal_monthly", updatable = false)
+    private BigDecimal proposalMonthly;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "proposal_currency", length = 3, updatable = false)
+    private String proposalCurrency;
+
     @Column(name = "sent_at", nullable = false, updatable = false)
     private Instant sentAt;
 
@@ -94,6 +111,21 @@ public class ContactAttempt {
     ContactAttempt withFollowUp(String followUp) {
         this.followUpMessage = followUp;
         return this;
+    }
+
+    /** O que foi proposto; só antes de gravar. */
+    ContactAttempt withProposal(ProposalTerms terms) {
+        this.proposalTier = terms.tier();
+        this.proposalSetup = terms.setup();
+        this.proposalMonthly = terms.monthly();
+        this.proposalCurrency = terms.currency();
+        return this;
+    }
+
+    /** Nulo em qualquer envio que não seja PROPOSTA. */
+    public ProposalTerms getProposal() {
+        return proposalTier == null ? null
+                : new ProposalTerms(proposalTier, proposalSetup, proposalMonthly, proposalCurrency);
     }
 
     public Instant undoDeadline() {

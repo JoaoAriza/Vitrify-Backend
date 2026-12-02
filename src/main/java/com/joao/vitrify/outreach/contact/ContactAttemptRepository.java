@@ -37,4 +37,6 @@ public interface ContactAttemptRepository extends JpaRepository<ContactAttempt, 
               and c.clientId in (select cl.id from Client cl where cl.placeId = :placeId)
             order by c.sentAt""")
     List<ContactAttempt> findFirstContactsByPlaceId(@Param("placeId") String placeId);
+
+    Optional<ContactAttempt> findFirstByClientIdAndKindAndUndoneFalseOrderBySentAtDesc(UUID clientId, ContactKind kind);
 }

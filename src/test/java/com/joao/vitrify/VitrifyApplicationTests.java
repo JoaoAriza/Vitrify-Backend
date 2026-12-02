@@ -51,12 +51,12 @@ class VitrifyApplicationTests {
     }
 
     @Test
-    void todoIdiomaPadraoDePaisTemTemplateDePrimeiroContatoVideoEBeneficios() {
+    void todoIdiomaPadraoDePaisTemTemplateDeCadaFinalidade() {
         List<String> localesDosPaises = jdbc.queryForList(
                 "select distinct default_locale from country_locale", String.class);
         assertThat(SUPPORTED_LOCALES).containsAll(localesDosPaises);
 
-        for (String purpose : List.of("AMOSTRA", "VIDEO", "BENEFICIOS_AMOSTRA", "BENEFICIOS_VIDEO")) {
+        for (String purpose : List.of("AMOSTRA", "VIDEO", "BENEFICIOS_AMOSTRA", "BENEFICIOS_VIDEO", "PROPOSTA")) {
             List<String> comTemplate = jdbc.queryForList(
                     "select locale from message_template where is_default and purpose = ?", String.class, purpose);
             assertThat(comTemplate).as("templates padrão de %s", purpose)
@@ -75,7 +75,8 @@ class VitrifyApplicationTests {
     void templatesSoUsamVariaveisConhecidas() {
         List<String> bodies = jdbc.queryForList("select body from message_template", String.class);
         var variavel = Pattern.compile("\\{\\{(\\w+)}}");
-        var conhecidas = List.of("estabelecimento", "cidade", "meuNome", "minhaEmpresa", "link");
+        var conhecidas = List.of("estabelecimento", "cidade", "meuNome", "minhaEmpresa", "link",
+                "pacote", "itens", "valores");
         for (String body : bodies) {
             variavel.matcher(body).results()
                     .map(m -> m.group(1))

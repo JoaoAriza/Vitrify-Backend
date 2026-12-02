@@ -46,8 +46,19 @@ class MessageRendererTest {
 
     @Test
     void apontaVariaveisDesconhecidas() {
-        assertThat(MessageRenderer.unknownVariables("Oi {{nome}}, {{estabelecimento}} {{telefone}} {{nome}}"))
+        assertThat(MessageRenderer.unknownVariables("Oi {{nome}}, {{estabelecimento}} {{telefone}} {{nome}}",
+                TemplatePurpose.AMOSTRA))
                 .containsExactly("nome", "telefone");
-        assertThat(MessageRenderer.unknownVariables("Sem variáveis")).isEmpty();
+        assertThat(MessageRenderer.unknownVariables("Sem variáveis", null)).isEmpty();
+    }
+
+    @Test
+    void variaveisDaPropostaSoExistemNaProposta() {
+        String body = "{{pacote}} {{itens}} {{valores}} {{estabelecimento}}";
+
+        assertThat(MessageRenderer.unknownVariables(body, TemplatePurpose.PROPOSTA)).isEmpty();
+        assertThat(MessageRenderer.unknownVariables(body, TemplatePurpose.VIDEO))
+                .containsExactly("pacote", "itens", "valores");
+        assertThat(MessageRenderer.unknownVariables("{{link}}", TemplatePurpose.PROPOSTA)).containsExactly("link");
     }
 }

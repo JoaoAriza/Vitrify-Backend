@@ -16,14 +16,25 @@ public class MessageComposer {
     /** Valores de exemplo para a prévia do editor (sem cliente escolhido). */
     static final String SAMPLE_BUSINESS = "Padaria da Vila";
     static final String SAMPLE_CITY = "Maringá";
+    private static final Map<String, String> SAMPLE_PROPOSAL = Map.of(
+            MessageRenderer.PACOTE, "Site Vitrine",
+            MessageRenderer.ITENS, "• Site feito para o celular\n• Botão direto para o WhatsApp",
+            MessageRenderer.VALORES, "Criação (pagamento único): R$ 497\nMensalidade (hospedagem e manutenção): R$ 69");
 
     /**
      * @param link vazio enquanto as vitrines só existem em localhost (o PNG vai no lugar)
      * @throws ApiException 409 se o template usa {{meuNome}}/{{minhaEmpresa}} e o campo está vazio
      */
     public String compose(String body, Client client, AppSettings settings, String link) {
+        return compose(body, client, settings, link, Map.of());
+    }
+
+    /** @param extra as variáveis só desta mensagem (a proposta tem as dela) */
+    public String compose(String body, Client client, AppSettings settings, String link, Map<String, String> extra) {
         requireSender(body, settings);
-        return MessageRenderer.render(body, values(client.getBusinessName(), client.getCity(), settings, link));
+        Map<String, String> values = values(client.getBusinessName(), client.getCity(), settings, link);
+        values.putAll(extra);
+        return MessageRenderer.render(body, values);
     }
 
     /** Prévia no editor: com cliente, os dados dele; sem, valores de exemplo. Nunca falha. */
@@ -31,6 +42,7 @@ public class MessageComposer {
         Map<String, String> values = client == null
                 ? values(SAMPLE_BUSINESS, SAMPLE_CITY, settings, "")
                 : values(client.getBusinessName(), client.getCity(), settings, "");
+        values.putAll(SAMPLE_PROPOSAL);
         values.putIfAbsent(MessageRenderer.MEU_NOME, "[seu nome]");
         values.putIfAbsent(MessageRenderer.MINHA_EMPRESA, "[sua empresa]");
         return MessageRenderer.render(body, values);

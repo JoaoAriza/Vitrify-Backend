@@ -112,11 +112,11 @@ public class MessageTemplateService {
         } else if (input.body().length() > 2000) {
             errors.put("body", "No máximo 2000 caracteres.");
         } else {
-            List<String> unknown = MessageRenderer.unknownVariables(input.body());
+            List<String> unknown = MessageRenderer.unknownVariables(input.body(), input.purpose());
             if (!unknown.isEmpty()) {
                 errors.put("body", "Variável desconhecida: "
                         + unknown.stream().map(v -> "{{" + v + "}}").collect(Collectors.joining(", "))
-                        + ". Use " + MessageRenderer.VARIABLES.stream().map(v -> "{{" + v + "}}")
+                        + ". Use " + MessageRenderer.variablesFor(input.purpose()).stream().map(v -> "{{" + v + "}}")
                         .collect(Collectors.joining(", ")) + ".");
             }
         }
