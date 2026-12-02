@@ -277,8 +277,11 @@ public class ShowcaseRenderer {
             found.add(new ShowcaseView.Highlight("ui-star", labels.get("hlRatingTitle").replace("{0}", v.ratingText),
                     v.ratingCountText));
         }
-        List<String> service = labelsOf(amenities, labels,
-                Amenity.DELIVERY, Amenity.TAKEOUT, Amenity.DINE_IN, Amenity.CURBSIDE_PICKUP);
+        // Como atende (comida, loja, beleza, oficina…): os 3 primeiros que o negócio tiver.
+        List<String> service = first(3, labelsOf(amenities, labels, Amenity.DELIVERY, Amenity.TAKEOUT, Amenity.DINE_IN,
+                Amenity.CURBSIDE_PICKUP, Amenity.IN_STORE_PICKUP, Amenity.ONLINE_SALES, Amenity.APPOINTMENTS,
+                Amenity.WALK_INS, Amenity.HOME_SERVICE, Amenity.ONLINE_SERVICE, Amenity.EMERGENCY,
+                Amenity.PICKUP_AND_DELIVERY, Amenity.TRIAL_CLASS));
         if (!service.isEmpty()) {
             found.add(new ShowcaseView.Highlight("ui-bag", labels.get("hlServiceTitle"), String.join(" · ", service)));
         }
@@ -288,7 +291,8 @@ public class ShowcaseRenderer {
             found.add(new ShowcaseView.Highlight("ui-clock", labels.get("hlHoursTitle"), openDays == 7
                     ? labels.get("hlEveryDay") : labels.get("hlOpenDays").replace("{0}", Long.toString(openDays))));
         }
-        List<String> payment = labelsOf(amenities, labels, Amenity.CREDIT_CARD, Amenity.DEBIT_CARD, Amenity.NFC);
+        List<String> payment = first(3, labelsOf(amenities, labels, Amenity.CREDIT_CARD, Amenity.DEBIT_CARD,
+                Amenity.NFC, Amenity.PIX, Amenity.INSTALLMENTS));
         if (!payment.isEmpty()) {
             found.add(new ShowcaseView.Highlight("ui-card", labels.get("hlPaymentTitle"), String.join(" · ", payment)));
         }
@@ -302,6 +306,10 @@ public class ShowcaseRenderer {
         }
         found.add(new ShowcaseView.Highlight("ui-pin", d.city(), labels.get("hlVisitText")));
         return List.copyOf(found.subList(0, Math.min(4, found.size())));
+    }
+
+    private static List<String> first(int max, List<String> items) {
+        return items.subList(0, Math.min(max, items.size()));
     }
 
     private static List<String> labelsOf(Set<Amenity> amenities, Map<String, String> labels, Amenity... wanted) {

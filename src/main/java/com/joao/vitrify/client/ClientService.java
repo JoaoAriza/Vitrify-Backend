@@ -180,8 +180,11 @@ public class ClientService {
                 r.theme().normalized(),
                 r.preferredTemplate(),
                 blankToNull(r.notes()),
+                // Só as que valem para o tipo de negócio: trocar Padaria por Loja de roupas tira o cardápio.
                 r.amenities() == null ? List.of()
-                        : r.amenities().stream().filter(java.util.Objects::nonNull).distinct().sorted().toList(),
+                        : r.amenities().stream().filter(java.util.Objects::nonNull)
+                                .filter(a -> a.appliesTo(Amenity.Family.of(r.category())))
+                                .distinct().sorted().toList(),
                 Boolean.TRUE.equals(r.showGoogleRating()));
     }
 
