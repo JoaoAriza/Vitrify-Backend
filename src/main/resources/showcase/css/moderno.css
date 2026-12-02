@@ -101,3 +101,32 @@
 }
 /* Sem foto do lado (o fundo é a imagem): os destaques ganham respiro de novo. */
 .t-moderno.has-hero-bg .highlights-band { padding-top: clamp(2rem, 5vw, 3rem); }
+
+/* ── Aparecer ao rolar ── */
+/* Cada cartão entra subindo e clareando conforme a página rola. Só CSS: a vitrine não tem
+   script e a CSP proíbe qualquer um. Só o estado inicial é descrito: navegador sem suporte,
+   impressão e quem pediu menos movimento no sistema veem tudo parado, no lugar.
+   O topo fica de fora, e no desktop os destaques também: eles caem na dobra da tela e a
+   primeira impressão seria uma fileira meio apagada.
+   O fim é em px, e não em % da tela: o último cartão sempre termina de aparecer, mesmo
+   encostado no rodapé ou em uma tela muito alta. */
+@keyframes reveal { from { opacity: 0; transform: translateY(2.25rem); } }
+
+@supports (animation-timeline: view()) {
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .t-moderno :is(.section-title, .highlight, .prose p, .service-card, .gallery-item, .amenity-group,
+                   .rating, .testimonial, .band-inner > *, .card) {
+      animation: reveal ease-out both;
+      animation-timeline: view(); /* depois do atalho acima, que zera a linha do tempo */
+      animation-range: entry 0px entry var(--reveal-end, 200px);
+    }
+    /* Lado a lado, um depois do outro, da esquerda para a direita. */
+    .t-moderno .gallery-item:nth-child(even) { --reveal-end: 250px; }
+    @media (min-width: 720px) {
+      .t-moderno .highlights .highlight { animation: none; }
+      .t-moderno :is(.service-card, .gallery-item, .amenity-group, .testimonial):nth-child(4n+2) { --reveal-end: 240px; }
+      .t-moderno :is(.service-card, .gallery-item, .amenity-group, .testimonial):nth-child(4n+3) { --reveal-end: 280px; }
+      .t-moderno :is(.service-card, .gallery-item, .amenity-group, .testimonial):nth-child(4n+4) { --reveal-end: 320px; }
+    }
+  }
+}
