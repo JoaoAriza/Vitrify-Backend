@@ -122,6 +122,25 @@ class ShowcaseIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void depoimentosEntramNaVersaoETirarDoCadastroNaoMexeNaVersaoJaGerada() {
+        String clientId = createClient("Barbearia Navalha", null);
+        jdbc.update("update client set testimonials = ?::jsonb where id = ?::uuid",
+                "[{\"text\":\"Melhor corte da cidade.\",\"author\":\"Maria S.\",\"rating\":5}]", clientId);
+
+        String previewV1 = JsonPath.read(generate(clientId).body(), "$.showcases[0].previewUrl");
+        assertThat(api.get(previewV1).body()).contains("id=\"depoimentos\"", "Melhor corte da cidade.", "— Maria S.");
+
+        jdbc.update("update client set testimonials = '[]'::jsonb where id = ?::uuid", clientId);
+        String previewV2 = JsonPath.read(generate(clientId).body(), "$.showcases[0].previewUrl");
+
+        assertThat(api.get(previewV2).body()).doesNotContain("id=\"depoimentos\"", "Melhor corte da cidade.");
+        assertThat(api.get(previewV1).body()).contains("Melhor corte da cidade.");
+        assertThat(jdbc.queryForObject("""
+                select data_snapshot -> 'testimonials' -> 0 ->> 'author' from showcase
+                where client_id = ?::uuid and version = 1 limit 1""", String.class, clientId)).isEqualTo("Maria S.");
+    }
+
+    @Test
     void regerarCriaVersaoNovaSemApagarAAnterior() {
         String clientId = createClient("Barbearia Navalha", null);
         generate(clientId);
