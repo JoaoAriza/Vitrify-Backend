@@ -44,7 +44,7 @@ C:\Projetos\Vitrify\           (pasta comum — NÃO é repositório)
 
 | Parte | Tecnologia |
 |---|---|
-| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V11, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
+| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V12, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
 | Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query 5, axios, react-hook-form + zod, Recharts, CSS Modules, Vitest |
 | QA | REST Assured + JUnit, Playwright Java (E2E), WireMock (Google simulado) |
 
@@ -136,6 +136,7 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Vitrines completas**: destaques no topo, comodidades por grupo, seção de avaliações (nota, estrelas, "Ver avaliações no Google"), "Cardápio" para comida; 7 idiomas | `showcase/render/*`, `templates/showcase/*`, `showcase/i18n/*` |
 | **Polonês (pl)** completo: rótulos da vitrine, templates de primeiro contato e vídeo, país PL (PLN, `Europe/Warsaw`), frontend; fontes com o subset `latin-ext` (ą ć ę ł ń ś ź ż) do Fontsource 5.3.0. Textos sem passado (em polonês o passado muda com o gênero de quem fala) | `SupportedLocales`, `labels_pl.properties`, V10, `ShowcaseFonts` |
 | **Frase de benefícios** depois da mídia, em templates separados nos 8 idiomas: curta depois da imagem do primeiro contato (`BENEFICIOS_AMOSTRA`), completa em tópicos depois do vídeo (`BENEFICIOS_VIDEO`). Botão "Copiar frase de benefícios" no aviso de envio (fila, tela do cliente, vídeos pendentes), prévia nos painéis e no item da fila, frase gravada no histórico. Nunca bloqueia: sem template, não há frase | `TemplatePurpose`, `ContactService.followUp`, V11 `contact_attempt.follow_up_message`, `Frontend contact/FollowUp` |
+| **Fotos e vídeos da vitrine**: 3 caixas no cadastro (fundo do topo, galeria de fotos, vídeos na galeria); fundo = foto ou vídeo próprio (ou a foto principal) com película escura e texto por cima nos 3 modelos; galeria até 8 fotos + 3 vídeos depois dos serviços. Vídeo convertido pelo FFmpeg (MP4 sem som, ≤ 1280 px, fundo 20 s / galeria 30 s, capa). Versão copia a mídia; PNG/vídeo de rolagem mostram a capa; prévia serve os vídeos com Range; ZIP em `assets/media/` | `client/media/*`, `showcase/video/ClipEncoder`, `render/ShowcaseMedia`, `PreviewController`, V12 `client_media`, `Frontend clients/form/MediaManager` |
 | **Comodidades por tipo de negócio** (comida, loja, beleza, saúde, academia, pet, automotivo, escritório, serviços em casa, outros); comuns a todos: acessibilidade, pagamento (com Pix e parcelamento), estacionamento, banheiro, Wi-Fi, ar | `client/Amenity` (+ `Family`), `CategoryIcon.family()`, `GET /api/amenities?category=` |
 | "**Colar lista**" do cardápio no cadastro (uma linha por item, preço no fim) | `Frontend clients/form/menuList.ts` |
 | Correções: 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
@@ -207,7 +208,7 @@ tema, `Amenity`, `AmenityController`) · `showcase` (vitrines, `render/` com tem
 `queue/` Fila do dia, não contatar) · `search` (busca, `places/` cliente do Google, `grid/`
 grade + Geocoding, `quota/MapsQuota`, `CityMatch`, `SearchImporter`) · `outcome` (resultado,
 funil, "sem resposta") · `report` (relatórios, CSV) · `settings` · `shared` (erros, storage,
-relógio). Migrações em `src/main/resources/db/migration` (V1–V11).
+relógio). Migrações em `src/main/resources/db/migration` (V1–V12).
 
 **Frontend** (`src/`): `pages/` (uma por rota: `/`, `/buscas`, `/buscas/:id`, `/clientes`,
 `/clientes/:id` + `/vitrines` `/contato` `/historico`, `/fila`, `/relatorios`, `/configuracoes`),

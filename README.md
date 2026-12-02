@@ -79,6 +79,8 @@ formato ProblemDetail (RFC 9457).
 | `POST /api/clients` · `GET/PUT/DELETE /api/clients/{id}` | cadastro manual |
 | `POST /api/clients/{id}/photo` (multipart `photo`) | foto opcional: JPEG/PNG/WebP ≤ 5 MB |
 | `GET` · `DELETE /api/clients/{id}/photo` | serve / remove a foto (sempre o JPEG re-encodado) |
+| `POST /api/clients/{id}/media?slot=HERO\|GALLERY` (multipart `file`) | foto (≤ 5 MB) ou vídeo (≤ 200 MB) do fundo do topo ou da galeria; devolve o cadastro |
+| `GET /api/clients/{id}/media/{mediaId}` · `…/poster` · `DELETE …/{mediaId}` | serve (com `Range`) / capa do vídeo / remove |
 | `GET /api/countries` · `GET /api/locales` | países (nome pt-BR + padrões) e idiomas suportados |
 | `GET /api/phone-numbers/inspect?number=&country=` | E.164, tipo (celular/fixo) e fuso pelo DDD |
 
@@ -88,13 +90,26 @@ normalizados. A foto tem formato conferido pelos magic bytes, dimensões checada
 decodificar (máx. 40 MP), orientação EXIF aplicada, redução para 1920 px e re-encode em JPEG sem
 metadados; o arquivo vai para `../storage/uploads/{uuid}.jpg` (variável `STORAGE_DIR`).
 
+**Fotos e vídeos da vitrine** (V12): três caixas no cadastro — `heroMediaEnabled` (fundo do
+topo), `galleryPhotosEnabled` e `galleryVideosEnabled` — dizem o que entra na vitrine; a mídia
+fica guardada mesmo desligada. Fundo do topo: 1 foto ou vídeo (enviar outro troca). Galeria:
+até 8 fotos e 3 vídeos, na ordem de envio (409 acima disso).
+- Foto: mesma checagem da foto principal; o fundo é reduzido a 1920 px e a galeria a 1200 px.
+- Vídeo: tipo pelos magic bytes (MP4/MOV ou WebM), depois o FFmpeg converte para H.264 MP4
+  `faststart`, sem som, sem metadados, até 1280 px e 30 fps — o fundo fica com os primeiros 20 s
+  e a galeria com os primeiros 30 s — e tira a capa (`-poster.jpg`). Um vídeo por vez
+  (semáforo); FFmpeg ausente = 503 com a mensagem de instalação; arquivo que só finge ser vídeo
+  = 400.
+- Arquivos em `../storage/uploads/media/{cliente}/`, apagados junto com o cliente.
+
 ## Vitrines (resumo)
 
 | Endpoint | O que faz |
 |---|---|
 | `POST /api/clients/{id}/showcases` | gera os 3 modelos (clássico, moderno, minimal) numa versão nova + PNGs + ZIPs |
 | `GET /api/clients/{id}/showcases` | todas as versões, da mais nova para a mais antiga |
-| `GET /preview/{slug}` | HTML autocontido (CSS, fontes e foto em data URI), CSP sem scripts |
+| `GET /preview/{slug}` | HTML autocontido (CSS, fontes e fotos em data URI), CSP sem scripts |
+| `GET /preview/{slug}/media/{arquivo}` | os vídeos da versão para a prévia (só nomes do snapshot; `Range`) |
 | `GET /api/showcases/{id}/png?device=desktop\|mobile` | PNG 1440 px ou 390 px (2x) — o que vai no WhatsApp |
 | `GET /api/showcases/{id}/zip` | site estático publicável: `index.html` + `assets/` |
 
@@ -113,10 +128,20 @@ metadados; o arquivo vai para `../storage/uploads/{uuid}.jpg` (variável `STORAG
   sem textos rende uma página de vários scrolls; versões antigas (snapshot sem esses dados)
   continuam renderizando.
 - **Sem foto**: gradiente das cores do tema + ícone próprio da categoria (desenhos do projeto).
+- **Fundo do topo e galeria** (caixas do cadastro): o fundo é a foto/vídeo enviado — ou a foto
+  principal, se a caixa está ligada sem arquivo — com uma película escura e o texto branco por
+  cima, nos 3 modelos; a galeria entra depois dos serviços (2 por linha no celular). Vídeos
+  mudos, em loop, com a capa embaixo: no PNG e no vídeo de rolagem (que não carregam nada da
+  rede) aparece a capa; quem pede menos movimento (`prefers-reduced-motion`) também só vê a
+  capa. No HTML da prévia, fotos e capas vão em data URI e os vídeos vêm de
+  `/preview/{slug}/media/` (CSP `media-src 'self'`); no ZIP, tudo em `assets/media/`, com a
+  galeria em `loading="lazy"`.
 - **Cores**: secundária/destaque opcionais são derivadas; toda cor de texto é escolhida pelo
   contraste (WCAG).
 - **Versões**: regerar cria a versão seguinte; cada versão guarda o snapshot dos dados e uma
-  cópia da foto em `../storage/showcases/{cliente}/v{n}/`, junto com PNGs e ZIPs.
+  cópia da foto e da mídia ligada (`media/hero.*`, `media/gallery-{n}.*`) em
+  `../storage/showcases/{cliente}/v{n}/`, junto com PNGs e ZIPs — trocar ou remover a mídia do
+  cliente depois não mexe numa versão já gerada.
 - **Vídeo**: a vitrine do modelo preferido nasce com `videoStatus = PENDENTE` (ver abaixo).
 
 ## Vídeo da vitrine (resumo)
@@ -389,7 +414,8 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   V6 índices dos relatórios, V7 busca em grade + geocode_cache,
                                   V8 resultados de outra cidade, V9 comodidades e nota do Google,
                                   V10 polonês (país PL + templates), V11 frases de benefícios
-                                  (finalidades novas + contact_attempt.follow_up_message)
+                                  (finalidades novas + contact_attempt.follow_up_message),
+                                  V12 fotos e vídeos da vitrine (client_media + 3 caixas)
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
