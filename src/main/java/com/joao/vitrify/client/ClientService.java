@@ -194,7 +194,10 @@ public class ClientService {
                 Boolean.TRUE.equals(r.showGoogleRating()),
                 Boolean.TRUE.equals(r.heroMediaEnabled()),
                 Boolean.TRUE.equals(r.galleryPhotosEnabled()),
-                Boolean.TRUE.equals(r.galleryVideosEnabled()));
+                Boolean.TRUE.equals(r.galleryVideosEnabled()),
+                r.testimonials() == null ? List.of() : r.testimonials().stream()
+                        .map(t -> new Testimonial(t.text().trim(), t.author().trim(), t.rating()))
+                        .toList());
     }
 
     /**
@@ -307,7 +310,8 @@ public class ClientService {
                 c.isHeroMediaEnabled(),
                 c.isGalleryPhotosEnabled(),
                 c.isGalleryVideosEnabled(),
-                media.findForClient(c.getId()).stream().map(ClientDtos.MediaItem::of).toList());
+                media.findForClient(c.getId()).stream().map(ClientDtos.MediaItem::of).toList(),
+                c.getTestimonials());
     }
 
     private ClientSummary toSummary(Client c) {

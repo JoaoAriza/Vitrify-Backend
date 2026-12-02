@@ -96,6 +96,11 @@ public class Client {
 
     private String notes;
 
+    /** "O que dizem os clientes": digitados no cadastro, nunca vindos do Google. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    private List<Testimonial> testimonials = List.of();
+
     /** Comodidades (aba "Sobre" do Google na importação; editáveis). */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
@@ -186,6 +191,7 @@ public class Client {
         this.heroMediaEnabled = f.heroMediaEnabled();
         this.galleryPhotosEnabled = f.galleryPhotosEnabled();
         this.galleryVideosEnabled = f.galleryVideosEnabled();
+        this.testimonials = f.testimonials();
     }
 
     /** O que veio do Google na importação (não muda pelo formulário). */
@@ -194,6 +200,10 @@ public class Client {
         this.googleRatingCount = facts.ratingCount();
         this.googleMapsUri = facts.mapsUri();
         this.showGoogleRating = show && facts.rating() != null;
+    }
+
+    public List<Testimonial> getTestimonials() {
+        return testimonials == null ? List.of() : testimonials;
     }
 
     public List<Amenity> getAmenities() {

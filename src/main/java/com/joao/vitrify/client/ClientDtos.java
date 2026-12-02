@@ -53,7 +53,9 @@ public final class ClientDtos {
             /* As caixas "Fundo do topo", "Galeria de fotos" e "Vídeos na galeria"; null = desligada */
             Boolean heroMediaEnabled,
             Boolean galleryPhotosEnabled,
-            Boolean galleryVideosEnabled) {
+            Boolean galleryVideosEnabled,
+            /* "O que dizem os clientes"; null = nenhum (telas antigas não mandam) */
+            @Size(max = 6, message = "No máximo 6 depoimentos.") List<@Valid Testimonial> testimonials) {
     }
 
     /** Foto ou vídeo do fundo do topo / da galeria (os arquivos já re-encodados). */
@@ -122,7 +124,8 @@ public final class ClientDtos {
             boolean galleryPhotosEnabled,
             boolean galleryVideosEnabled,
             /* fundo do topo primeiro, depois a galeria na ordem de envio */
-            List<MediaItem> media) {
+            List<MediaItem> media,
+            List<Testimonial> testimonials) {
     }
 
     public record ClientSummary(

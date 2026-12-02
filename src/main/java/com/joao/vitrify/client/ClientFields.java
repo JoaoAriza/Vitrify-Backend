@@ -33,5 +33,6 @@ public record ClientFields(
         boolean showGoogleRating,
         boolean heroMediaEnabled,
         boolean galleryPhotosEnabled,
-        boolean galleryVideosEnabled) {
+        boolean galleryVideosEnabled,
+        List<Testimonial> testimonials) {
 }
