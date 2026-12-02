@@ -100,10 +100,12 @@ metadados; o arquivo vai para `../storage/uploads/{uuid}.jpg` (variável `STORAG
 
 - **Render**: Thymeleaf standalone (`templates/showcase/`), só `th:text`/`th:href` com dado do
   cliente; o HTML não tem script e a CSP proíbe todos.
-- **Idioma**: rótulos em `showcase/i18n/labels_{locale}.properties` (7 idiomas); dias da semana
-  pelo Java no idioma do cliente.
-- **Fontes**: woff2 latinos dos pacotes Fontsource (OFL), em `showcase/fonts/` com a licença de
-  cada família — nada de Google Fonts remoto.
+- **Idioma**: rótulos em `showcase/i18n/labels_{locale}.properties` (8 idiomas: pt-BR, pt-PT,
+  es, en, fr, de, it e pl); dias da semana pelo Java no idioma do cliente.
+- **Fontes**: woff2 dos pacotes Fontsource 5.3.0 (OFL), em `showcase/fonts/` com a licença de
+  cada família — nada de Google Fonts remoto. Dois subsets por fonte, com o `unicode-range`
+  oficial: `latin` (pt, es, fr, de, it) e `latin-ext` (polonês: ą ć ę ł ń ś ź ż, e nomes do
+  Leste Europeu em qualquer idioma).
 - **Seções**: topo → **destaques** (até 4: nota no Google, como atende, dias abertos, pagamento,
   acessibilidade, WhatsApp, cidade) → sobre → serviços (**"Cardápio"** para comida) →
   **comodidades** por grupo (aba "Sobre" do Google) → **avaliações** (nota, estrelas e "Ver
@@ -174,7 +176,7 @@ envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai colada
   dentro da minha disponibilidade. "Hoje" é o dia no fuso do dono (`America/Sao_Paulo`).
 - **Templates**: variáveis `{{estabelecimento}}`, `{{cidade}}`, `{{meuNome}}`,
   `{{minhaEmpresa}}`, `{{link}}`; variável desconhecida é recusada ao salvar. Seeds em pt-BR,
-  pt-PT, es, en, fr, de, it (V3). Cada idioma + finalidade tem exatamente um padrão.
+  pt-PT, es, en, fr, de, it (V3) e pl (V10). Cada idioma + finalidade tem exatamente um padrão.
 - **Link**: `https://wa.me/{dígitos do E.164}?text=…` com o texto em UTF-8 e espaço como `%20`
   (o `URLEncoder` é de formulário e põe `+` no lugar do espaço, que o WhatsApp mostraria no
   texto; um `+` de verdade sai como `%2B`).
@@ -377,7 +379,8 @@ src/main/java/com/joao/vitrify/   módulos por feature (auth, search, client, sh
 src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates de mensagem,
                                   V4 campos de importação dos resultados do Google, V5 client_event,
                                   V6 índices dos relatórios, V7 busca em grade + geocode_cache,
-                                  V8 resultados de outra cidade, V9 comodidades e nota do Google
+                                  V8 resultados de outra cidade, V9 comodidades e nota do Google,
+                                  V10 polonês (país PL + templates)
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
