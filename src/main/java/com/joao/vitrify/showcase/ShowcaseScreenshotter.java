@@ -8,6 +8,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.ReducedMotion;
 import com.microsoft.playwright.options.ScreenshotAnimations;
 import com.microsoft.playwright.options.ScreenshotType;
 import java.util.Map;
@@ -118,6 +119,9 @@ public class ShowcaseScreenshotter implements DisposableBean {
                 .setDeviceScaleFactor(device.scale)
                 .setIsMobile(device.mobile)
                 .setHasTouch(device.mobile)
+                // A página sai inteira sem ninguém rolar: sem isto, o que aparece ao rolar dependeria
+                // de o Playwright adiantar as animações.
+                .setReducedMotion(ReducedMotion.REDUCE)
                 .setLocale("pt-BR");
         try (BrowserContext context = browser.newContext(options)) {
             context.route("**/*", Route::abort);
