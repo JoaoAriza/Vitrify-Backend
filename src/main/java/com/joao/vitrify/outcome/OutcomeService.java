@@ -4,12 +4,14 @@ import com.joao.vitrify.client.Client;
 import com.joao.vitrify.client.ClientRepository;
 import com.joao.vitrify.client.ClientStatus;
 import com.joao.vitrify.outreach.dnc.DoNotContactService;
+import com.joao.vitrify.proposal.Tier;
 import com.joao.vitrify.settings.SettingsService;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
 import com.joao.vitrify.shared.i18n.CountryInfo;
 import com.joao.vitrify.showcase.TemplateCode;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -34,7 +36,13 @@ public class OutcomeService {
     static final String FALLBACK_CURRENCY = "BRL";
     static final BigDecimal MAX_DEAL = new BigDecimal("9999999999.99");
 
-    /** PUT /api/clients/{id}/outcome. decidedOn null = agora. */
+    /**
+     * PUT /api/clients/{id}/outcome. decidedOn null = agora.
+     *
+     * @param dealValue    criação, pagamento único
+     * @param tier         nível vendido, de 1 a 5 (opcional)
+     * @param monthlyValue mensalidade combinada (opcional; 0 = sem mensalidade)
+     */
     public record OutcomeRequest(
             Outcome.Result result,
             LocalDate decidedOn,
@@ -42,6 +50,8 @@ public class OutcomeService {
             String refusalNote,
             BigDecimal dealValue,
             String currency,
+            Integer tier,
+            BigDecimal monthlyValue,
             TemplateCode chosenTemplate,
             String notes,
             Boolean addToDoNotContact) {
@@ -85,6 +95,8 @@ public class OutcomeService {
         String notes = trim(request.notes(), 2000);
         Outcome.RefusalReason reason = null;
         BigDecimal value = null;
+        BigDecimal monthly = null;
+        Integer tier = null;
         String currency = null;
         TemplateCode chosen = null;
         if (result == Outcome.Result.RECUSOU) {
@@ -95,9 +107,11 @@ public class OutcomeService {
                 errors.put("refusalNote", "Descreva o motivo.");
             }
         } else if (result == Outcome.Result.FECHADO) {
-            value = request.dealValue();
-            if (value != null && (value.signum() < 0 || value.compareTo(MAX_DEAL) > 0)) {
-                errors.put("dealValue", "Valor entre 0 e 9.999.999.999,99.");
+            value = amount(request.dealValue(), "dealValue", errors);
+            monthly = amount(request.monthlyValue(), "monthlyValue", errors);
+            tier = request.tier();
+            if (tier != null && Tier.of(tier).isEmpty()) {
+                errors.put("tier", "O nível vai de 1 a 5.");
             }
             currency = currency(request.currency(), client, errors);
             chosen = request.chosenTemplate();
@@ -109,8 +123,8 @@ public class OutcomeService {
         }
 
         Outcome outcome = outcomes.save(new Outcome(clientId, result, reason,
-                reason == null ? null : refusalNote, value == null ? null : value.setScale(2, java.math.RoundingMode.HALF_UP),
-                value == null ? null : currency, chosen, decidedAt, notes));
+                reason == null ? null : refusalNote, value, value == null && monthly == null ? null : currency,
+                chosen, decidedAt, notes).withPlan(tier, monthly));
         client.applyOutcome(ClientStatus.valueOf(result.name()));
         if (result == Outcome.Result.RECUSOU && Boolean.TRUE.equals(request.addToDoNotContact())) {
             doNotContact.addClient(clientId, "Recusou: " + label(reason));
@@ -156,6 +170,17 @@ public class OutcomeService {
             return now;
         }
         return day.equals(today) ? now : day.atTime(LocalTime.NOON).atZone(zone).toInstant();
+    }
+
+    private static BigDecimal amount(BigDecimal value, String field, Map<String, String> errors) {
+        if (value == null) {
+            return null;
+        }
+        if (value.signum() < 0 || value.compareTo(MAX_DEAL) > 0) {
+            errors.put(field, "Valor entre 0 e 9.999.999.999,99.");
+            return null;
+        }
+        return value.setScale(2, RoundingMode.HALF_UP);
     }
 
     private String currency(String requested, Client client, Map<String, String> errors) {

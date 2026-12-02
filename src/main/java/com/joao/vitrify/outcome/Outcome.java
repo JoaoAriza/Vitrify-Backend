@@ -54,6 +54,13 @@ public class Outcome {
     @Column(length = 3, updatable = false)
     private String currency;
 
+    /* Só em FECHADO: o nível vendido (1 a 5) e a mensalidade, na mesma moeda da criação. */
+    @Column(updatable = false)
+    private Integer tier;
+
+    @Column(name = "monthly_value", updatable = false)
+    private BigDecimal monthlyValue;
+
     @Column(name = "chosen_template", updatable = false)
     private TemplateCode chosenTemplate;
 
@@ -78,6 +85,13 @@ public class Outcome {
         this.chosenTemplate = chosenTemplate;
         this.decidedAt = decidedAt;
         this.notes = notes;
+    }
+
+    /** O nível e a mensalidade do fechamento; só antes de gravar. */
+    Outcome withPlan(Integer tier, BigDecimal monthlyValue) {
+        this.tier = tier;
+        this.monthlyValue = monthlyValue;
+        return this;
     }
 
     public UUID getId() {
@@ -106,6 +120,14 @@ public class Outcome {
 
     public String getCurrency() {
         return currency;
+    }
+
+    public Integer getTier() {
+        return tier;
+    }
+
+    public BigDecimal getMonthlyValue() {
+        return monthlyValue;
     }
 
     public TemplateCode getChosenTemplate() {

@@ -152,6 +152,28 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void fechouGuardaONivelEAMensalidade() {
+        String id = contacted("Padaria A", "(44) 99999-0001");
+
+        HttpResponse<String> full = outcome(id, """
+                {"result":"FECHADO","dealValue":1590,"tier":3,"monthlyValue":152.5}""");
+        HttpResponse<String> onlyMonthly = outcome(id, "{\"result\":\"FECHADO\",\"monthlyValue\":69}");
+        HttpResponse<String> nothing = outcome(id, "{\"result\":\"FECHADO\"}");
+        HttpResponse<String> accepted = outcome(id, "{\"result\":\"AMOSTRA_ACEITA\",\"tier\":3,\"monthlyValue\":10}");
+        HttpResponse<String> invalid = outcome(id, "{\"result\":\"FECHADO\",\"tier\":6,\"monthlyValue\":-1}");
+
+        assertThat(full.statusCode()).as(full.body()).isEqualTo(200);
+        assertThat((Integer) JsonPath.read(full.body(), "$.tier")).isEqualTo(3);
+        assertThat((Double) JsonPath.read(full.body(), "$.monthlyValue")).isEqualTo(152.5);
+        assertThat((String) JsonPath.read(onlyMonthly.body(), "$.currency"))
+                .as("a moeda vale para os dois valores").isEqualTo("BRL");
+        assertThat((Object) JsonPath.read(nothing.body(), "$.currency")).isNull();
+        assertThat((Object) JsonPath.read(accepted.body(), "$.tier")).as("só no fechamento").isNull();
+        assertThat((Map<String, String>) JsonPath.read(invalid.body(), "$.errors"))
+                .containsOnlyKeys("tier", "monthlyValue");
+    }
+
+    @Test
     void semRespostaManualEDataNoFuturoNaoValem() {
         String id = contacted("Padaria A", "(44) 99999-0001");
 
@@ -324,6 +346,27 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
                 "Fechou: R$ 1.200,00", "Vídeo enviado", "Amostra aceita", "Nota", "Cliente respondeu",
                 "Primeiro contato enviado (amostra)", "Cadastro manual", "Vitrines geradas (v1)");
         assertThat((Object) JsonPath.read(timeline, "$.noResponseAt")).as("fechado não espera resposta").isNull();
+    }
+
+    @Test
+    void timelineMostraAPropostaEONivelFechado() {
+        String id = contacted("Padaria A", "(44) 99999-0001");
+        clock.advance(Duration.ofHours(1));
+        api.post("/api/clients/" + id + "/responded", "");
+        clock.advance(Duration.ofMinutes(5));
+        HttpResponse<String> proposal = api.post("/api/clients/" + id + "/proposals",
+                "{\"tier\":1,\"setup\":497,\"monthly\":69}");
+        clock.advance(Duration.ofMinutes(5));
+        outcome(id, "{\"result\":\"FECHADO\",\"dealValue\":450,\"tier\":1,\"monthlyValue\":69,\"notes\":\"Pix\"}");
+
+        String timeline = api.get("/api/clients/" + id + "/timeline").body();
+
+        assertThat(proposal.statusCode()).as(proposal.body()).isEqualTo(201);
+        assertThat((String) JsonPath.read(timeline, "$.events[0].title")).isEqualTo("Fechou: R$ 450,00 + R$ 69,00/mês");
+        assertThat((String) JsonPath.read(timeline, "$.events[0].detail")).isEqualTo("Nível 1: Site Vitrine · Pix");
+        assertThat((String) JsonPath.read(timeline, "$.events[1].title"))
+                .isEqualTo("Proposta enviada: nível 1, R$ 497,00 + R$ 69,00/mês");
+        assertThat((String) JsonPath.read(timeline, "$.events[1].detail")).startsWith("Segue a proposta para Padaria A");
     }
 
     /** O parâmetro "text" do link da conversa, decodificado. */

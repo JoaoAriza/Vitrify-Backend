@@ -3,6 +3,8 @@ package com.joao.vitrify.outcome;
 import com.joao.vitrify.client.Client;
 import com.joao.vitrify.client.ClientRepository;
 import com.joao.vitrify.client.ClientStatus;
+import com.joao.vitrify.proposal.ProposalLabels;
+import com.joao.vitrify.proposal.Tier;
 import com.joao.vitrify.shared.error.ApiException;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -132,13 +134,18 @@ public class TimelineService {
 
     private List<Event> contacts(UUID clientId) {
         return jdbc.sql("""
-                        select kind, sent_at, undone, locale, message_rendered from contact_attempt
+                        select kind, sent_at, undone, locale, message_rendered, proposal_tier, proposal_setup,
+                               proposal_monthly, proposal_currency
+                        from contact_attempt
                         where client_id = :id""")
                 .param("id", clientId)
                 .query((rs, n) -> {
                     String title = switch (rs.getString("kind")) {
                         case "AMOSTRA" -> "Primeiro contato enviado (amostra)";
                         case "VIDEO" -> "Vídeo enviado";
+                        case "PROPOSTA" -> "Proposta enviada: nível " + rs.getInt("proposal_tier") + ", "
+                                + prices(rs.getBigDecimal("proposal_setup"), rs.getBigDecimal("proposal_monthly"),
+                                        rs.getString("proposal_currency"));
                         default -> "Conversa aberta no WhatsApp";
                     };
                     boolean undone = rs.getBoolean("undone");
@@ -159,8 +166,8 @@ public class TimelineService {
 
     private List<Event> outcomes(UUID clientId) {
         return jdbc.sql("""
-                        select result, refusal_reason, refusal_note, deal_value, currency, chosen_template,
-                               decided_at, notes
+                        select result, refusal_reason, refusal_note, deal_value, currency, tier, monthly_value,
+                               chosen_template, decided_at, notes
                         from outcome where client_id = :id""")
                 .param("id", clientId)
                 .query((rs, n) -> {
@@ -168,7 +175,11 @@ public class TimelineService {
                     List<String> details = new ArrayList<>();
                     String title = switch (result) {
                         case "AMOSTRA_ACEITA" -> "Amostra aceita";
-                        case "FECHADO" -> "Fechou" + money(rs.getBigDecimal("deal_value"), rs.getString("currency"));
+                        case "FECHADO" -> {
+                            String prices = prices(rs.getBigDecimal("deal_value"), rs.getBigDecimal("monthly_value"),
+                                    rs.getString("currency"));
+                            yield prices.isEmpty() ? "Fechou" : "Fechou: " + prices;
+                        }
                         case "RECUSOU" -> "Recusou: " + OutcomeService.label(
                                 Outcome.RefusalReason.valueOf(rs.getString("refusal_reason")));
                         default -> "Sem resposta";
@@ -176,6 +187,8 @@ public class TimelineService {
                     if (rs.getString("refusal_note") != null) {
                         details.add(rs.getString("refusal_note"));
                     }
+                    Tier.of(rs.getInt("tier")).ifPresent(tier -> details.add("Nível " + tier.number() + ": "
+                            + ProposalLabels.forLocale(ProposalLabels.OWNER_LOCALE).name(tier)));
                     if (rs.getString("chosen_template") != null) {
                         details.add("Modelo escolhido: " + rs.getString("chosen_template"));
                     }
@@ -201,10 +214,19 @@ public class TimelineService {
                 .list();
     }
 
-    private static String money(BigDecimal value, String currency) {
-        if (value == null) {
-            return "";
+    /** "R$ 497,00 + R$ 69,00/mês": só a parte que é cobrada. */
+    private static String prices(BigDecimal setup, BigDecimal monthly, String currency) {
+        List<String> parts = new ArrayList<>();
+        if (setup != null) {
+            parts.add(money(setup, currency));
         }
+        if (monthly != null && monthly.signum() > 0) {
+            parts.add(money(monthly, currency) + "/mês");
+        }
+        return String.join(" + ", parts);
+    }
+
+    private static String money(BigDecimal value, String currency) {
         NumberFormat format = NumberFormat.getCurrencyInstance(PT_BR);
         try {
             format.setCurrency(Currency.getInstance(currency));
@@ -212,7 +234,7 @@ public class TimelineService {
             // moeda desconhecida: fica o símbolo padrão
         }
         // pt-BR separa "R$" do valor com espaço não separável: na tela basta o espaço comum.
-        return ": " + format.format(value).replace(' ', ' ').replace(' ', ' ');
+        return format.format(value).replace(' ', ' ').replace(' ', ' ');
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

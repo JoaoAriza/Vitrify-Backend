@@ -24,12 +24,13 @@ import org.springframework.web.bind.annotation.RestController;
 class OutcomeController {
 
     record OutcomeResponse(UUID id, Outcome.Result result, Outcome.RefusalReason refusalReason, String refusalNote,
-                           BigDecimal dealValue, String currency, TemplateCode chosenTemplate, Instant decidedAt,
-                           String notes) {
+                           BigDecimal dealValue, String currency, Integer tier, BigDecimal monthlyValue,
+                           TemplateCode chosenTemplate, Instant decidedAt, String notes) {
 
         static OutcomeResponse of(Outcome o) {
             return new OutcomeResponse(o.getId(), o.getResult(), o.getRefusalReason(), o.getRefusalNote(),
-                    o.getDealValue(), o.getCurrency(), o.getChosenTemplate(), o.getDecidedAt(), o.getNotes());
+                    o.getDealValue(), o.getCurrency(), o.getTier(), o.getMonthlyValue(), o.getChosenTemplate(),
+                    o.getDecidedAt(), o.getNotes());
         }
     }
 
