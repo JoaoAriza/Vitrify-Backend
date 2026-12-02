@@ -43,8 +43,17 @@ public final class ApiClient {
     }
 
     public HttpResponse<byte[]> getBytes(String path) {
+        return getBytes(path, null);
+    }
+
+    /** @param range header Range ("bytes=0-99"), como o &lt;video&gt; pede; nulo = arquivo inteiro */
+    public HttpResponse<byte[]> getBytes(String path, String range) {
         try {
-            return http.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            HttpRequest.Builder request = HttpRequest.newBuilder(uri(path)).GET();
+            if (range != null) {
+                request.header("Range", range);
+            }
+            return http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (InterruptedException e) {
