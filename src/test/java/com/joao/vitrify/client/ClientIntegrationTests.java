@@ -229,6 +229,77 @@ class ClientIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Nested
+    class Depoimentos {
+
+        @Test
+        void saoGravadosNaOrdemSemEspacosNasPontasESaemAoEditarComListaVazia() {
+            Map<String, Object> body = padaria();
+            body.put("testimonials", List.of(
+                    Map.of("text", "  Melhor pão da cidade.\nSempre quentinho.  ", "author", " Maria S. ", "rating", 5),
+                    Map.of("text", "Atendimento rápido.", "author", "João P.", "rating", 4)));
+
+            String id = read(create(body), "$.id");
+            HttpResponse<String> response = api.get("/api/clients/" + id);
+
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat((List<String>) read(response, "$.testimonials[*].author")).containsExactly("Maria S.", "João P.");
+            assertThat((String) read(response, "$.testimonials[0].text"))
+                    .isEqualTo("Melhor pão da cidade.\nSempre quentinho.");
+            assertThat((List<Integer>) read(response, "$.testimonials[*].rating")).containsExactly(5, 4);
+
+            body.put("testimonials", List.of());
+            HttpResponse<String> edited = api.put("/api/clients/" + id, json(body));
+            assertThat((List<?>) read(edited, "$.testimonials")).isEmpty();
+        }
+
+        @Test
+        void cadastroSemOCampoFicaComListaVazia() {
+            HttpResponse<String> response = create(padaria());
+
+            assertThat(response.statusCode()).isEqualTo(201);
+            assertThat((List<?>) read(response, "$.testimonials")).isEmpty();
+        }
+
+        @Test
+        void textoAutorENotaInvalidosVoltamPorCampo() {
+            Map<String, Object> body = padaria();
+            body.put("testimonials", List.of(
+                    Map.of("text", "   ", "author", "Ana", "rating", 5),
+                    Map.of("text", "Ótimo.", "author", "", "rating", 5),
+                    Map.of("text", "Ótimo.", "author", "Ana", "rating", 0),
+                    Map.of("text", "x".repeat(401), "author", "a".repeat(61), "rating", 6),
+                    Map.of("text", "Ótimo.", "author", "Ana")));
+
+            HttpResponse<String> response = create(body);
+
+            assertThat(response.statusCode()).isEqualTo(400);
+            Map<String, String> errors = read(response, "$.errors");
+            assertThat(errors).containsOnlyKeys("testimonials[0].text", "testimonials[1].author",
+                    "testimonials[2].rating", "testimonials[3].text", "testimonials[3].author",
+                    "testimonials[3].rating", "testimonials[4].rating");
+            assertThat(errors.get("testimonials[0].text")).isEqualTo("Escreva o depoimento.");
+            assertThat(errors.get("testimonials[2].rating")).isEqualTo("Dê uma nota de 1 a 5.");
+            assertThat(jdbc.queryForObject("select count(*) from client", Integer.class)).isZero();
+        }
+
+        @Test
+        void noMaximoSeis() {
+            Map<String, Object> body = padaria();
+            body.put("testimonials", java.util.Collections.nCopies(7,
+                    Map.of("text", "Ótimo.", "author", "Ana", "rating", 5)));
+
+            HttpResponse<String> response = create(body);
+
+            assertThat(response.statusCode()).isEqualTo(400);
+            assertThat((String) read(response, "$.errors.testimonials")).isEqualTo("No máximo 6 depoimentos.");
+
+            body.put("testimonials", java.util.Collections.nCopies(6,
+                    Map.of("text", "Ótimo.", "author", "Ana", "rating", 5)));
+            assertThat(create(body).statusCode()).isEqualTo(201);
+        }
+    }
+
+    @Nested
     class Validacao {
 
         @Test
