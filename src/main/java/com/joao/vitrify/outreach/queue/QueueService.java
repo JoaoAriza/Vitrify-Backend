@@ -304,7 +304,7 @@ public class QueueService {
 
     /**
      * "Abrir WhatsApp": revalida a trava inteira com a fila travada, registra o envio e
-     * devolve o link wa.me + o PNG. Recusa com 409 e o motivo.
+     * devolve o link da conversa (WhatsApp Web) + o PNG. Recusa com 409 e o motivo.
      */
     @Transactional
     public QueueDtos.Opened open(UUID itemId) {

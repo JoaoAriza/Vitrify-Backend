@@ -5,10 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import com.joao.vitrify.LoggedInIntegrationTest;
 import com.joao.vitrify.showcase.ShowcaseService;
-import java.net.URI;
-import java.net.URLDecoder;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -65,8 +62,7 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
     }
 
     private static String decodedText(String url) {
-        String query = URI.create(url).getRawQuery();
-        return URLDecoder.decode(query.substring("text=".length()), StandardCharsets.UTF_8);
+        return WhatsAppLinksTest.textParam(url);
     }
 
     private void noInterval() {
@@ -83,7 +79,7 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         String url = JsonPath.read(response.body(), "$.waUrl");
-        assertThat(url).startsWith("https://wa.me/5544999998888?text=Ol%C3%A1%21%20Tudo%20bem%3F%20");
+        assertThat(url).startsWith("https://web.whatsapp.com/send?phone=5544999998888&text=Ol%C3%A1%21%20Tudo%20bem%3F%20");
         String text = decodedText(url);
         assertThat(text).startsWith("Olá! Tudo bem? Meu nome é João e desenvolvo sites para negócios locais.")
                 .contains("Vi o perfil de Padaria da Vila no Google Maps")
@@ -314,7 +310,7 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         assertThat(before.statusCode()).isEqualTo(409);
         assertThat((String) JsonPath.read(before.body(), "$.detail")).contains("Enviar agora");
         assertThat(after.statusCode()).isEqualTo(200);
-        assertThat((String) JsonPath.read(after.body(), "$.url")).isEqualTo("https://wa.me/5544999990001");
+        assertThat((String) JsonPath.read(after.body(), "$.url")).isEqualTo("https://web.whatsapp.com/send?phone=5544999990001");
         assertThat((String) JsonPath.read(after.body(), "$.phoneType")).isEqualTo("MOBILE");
     }
 
@@ -346,7 +342,7 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         assertThat((String) JsonPath.read(queueItem, "$.followUp")).isEqualTo(followUp);
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
         assertThat((String) JsonPath.read(sent.body(), "$.followUp")).isEqualTo(followUp);
-        // Vai depois da imagem, em outra mensagem: não entra no texto do wa.me.
+        // Vai depois da imagem, em outra mensagem: não entra no texto do link.
         assertThat(decodedText(JsonPath.read(sent.body(), "$.waUrl"))).doesNotContain("Um site próprio");
         assertThat(jdbc.queryForObject("select follow_up_message from contact_attempt where client_id = ?::uuid",
                 String.class, a)).isEqualTo(followUp);

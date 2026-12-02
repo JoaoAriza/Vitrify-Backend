@@ -3,8 +3,18 @@ package com.joao.vitrify.outreach.contact;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
-/** https://wa.me/{e164 sem o +}?text={mensagem} (HANDOFF §4.5). */
+/**
+ * Link que abre a conversa com o lead: https://web.whatsapp.com/send?phone={e164 sem o +}&text={mensagem}.
+ *
+ * <p>Direto no WhatsApp Web (decisão de 2026-12-02): o wa.me, no computador, para numa página
+ * intermediária ("Continuar para a conversa" → "usar o WhatsApp Web") — dois cliques e uma página
+ * a mais em cada envio. O envio continua assistido: o link só preenche o texto, quem envia é o dono.
+ * O botão de WhatsApp da vitrine é outro link (ShowcaseRenderer) e continua wa.me, porque quem
+ * abre o site está no celular.
+ */
 public final class WhatsAppLinks {
+
+    static final String WEB_SEND = "https://web.whatsapp.com/send?phone=";
 
     private WhatsAppLinks() {
     }
@@ -12,9 +22,9 @@ public final class WhatsAppLinks {
     public static String chat(String phoneE164, String message) {
         String digits = phoneE164.replaceAll("\\D", "");
         if (message == null || message.isBlank()) {
-            return "https://wa.me/" + digits;
+            return WEB_SEND + digits;
         }
-        return "https://wa.me/" + digits + "?text=" + encode(message);
+        return WEB_SEND + digits + "&text=" + encode(message);
     }
 
     /**

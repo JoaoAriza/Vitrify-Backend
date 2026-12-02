@@ -255,7 +255,7 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
 
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(201);
         String url = JsonPath.read(sent.body(), "$.waUrl");
-        String text = URLDecoder.decode(URI.create(url).getRawQuery().substring("text=".length()), StandardCharsets.UTF_8);
+        String text = textParam(url);
         assertThat(text).startsWith("Oi! Como combinado, segue o vídeo da prévia do site de Padaria da Vila.");
         assertThat((String) JsonPath.read(sent.body(), "$.videoUrl")).endsWith("/video?variant=envio");
         assertThat(status(id)).isEqualTo("VIDEO_ENVIADO");
@@ -283,9 +283,9 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
                 .endsWith("Posso seguir?");
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(201);
         assertThat((String) JsonPath.read(sent.body(), "$.followUp")).isEqualTo(followUp);
-        // O texto do wa.me continua o curto do vídeo: a frase vai depois, em outra mensagem.
+        // O texto do link continua o curto do vídeo: a frase vai depois, em outra mensagem.
         String url = JsonPath.read(sent.body(), "$.waUrl");
-        String text = URLDecoder.decode(URI.create(url).getRawQuery().substring("text=".length()), StandardCharsets.UTF_8);
+        String text = textParam(url);
         assertThat(text).doesNotContain("O que o site traz");
         assertThat(jdbc.queryForObject("select follow_up_message from contact_attempt "
                 + "where client_id = ?::uuid and kind = 'VIDEO'", String.class, id)).isEqualTo(followUp);
@@ -317,5 +317,15 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
                 "Fechou: R$ 1.200,00", "Vídeo enviado", "Amostra aceita", "Nota", "Cliente respondeu",
                 "Primeiro contato enviado (amostra)", "Cadastro manual", "Vitrines geradas (v1)");
         assertThat((Object) JsonPath.read(timeline, "$.noResponseAt")).as("fechado não espera resposta").isNull();
+    }
+
+    /** O parâmetro "text" do link da conversa, decodificado. */
+    private static String textParam(String url) {
+        for (String param : URI.create(url).getRawQuery().split("&")) {
+            if (param.startsWith("text=")) {
+                return URLDecoder.decode(param.substring("text=".length()), StandardCharsets.UTF_8);
+            }
+        }
+        throw new AssertionError("sem text= em " + url);
     }
 }

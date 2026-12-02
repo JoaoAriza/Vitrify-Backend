@@ -28,8 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Contato pelo WhatsApp (HANDOFF §4.5): monta a mensagem no idioma do cliente, gera o link
- * wa.me e registra o envio. O primeiro contato (AMOSTRA) só sai pela Fila do dia (§4.9),
- * que chama {@link #recordFirstContact} com o lock da fila; depois dele, as mensagens de
+ * da conversa no WhatsApp Web (WhatsAppLinks) e registra o envio. O primeiro contato
+ * (AMOSTRA) só sai pela Fila do dia (§4.9), que chama {@link #recordFirstContact} com o lock da fila; depois dele, as mensagens de
  * conversa (TEXTO) saem daqui e não contam no limite.
  */
 @Service
