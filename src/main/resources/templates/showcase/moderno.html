@@ -85,6 +85,13 @@
     </div>
   </section>
 
+  <section id="depoimentos" class="section section-alt" th:if="${view.hasTestimonials}">
+    <div class="container">
+      <h2 class="section-title" th:text="${view.labels['testimonials']}">O que dizem os clientes</h2>
+      <div th:replace="~{fragments :: testimonials}"></div>
+    </div>
+  </section>
+
   <section class="band">
     <div class="container band-inner">
       <div>

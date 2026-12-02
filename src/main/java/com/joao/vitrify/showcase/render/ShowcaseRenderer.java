@@ -162,6 +162,10 @@ public class ShowcaseRenderer {
             v.stars = stars(d.googleRating().doubleValue());
             v.reviewsUrl = d.googleMapsUri();
         }
+        v.testimonials = d.testimonials() == null ? List.of() : d.testimonials().stream()
+                .map(t -> new ShowcaseView.Testimonial(t.text(), t.author(), stars(t.rating()),
+                        labels.get("testimonialRating").replace("{0}", Integer.toString(t.rating()))))
+                .toList();
         if (d.googleMapsUri() != null && v.mapsUrl != null) {
             v.mapsUrl = d.googleMapsUri(); // "Como chegar" abre o próprio lugar no Maps
         }
@@ -243,6 +247,9 @@ public class ShowcaseRenderer {
         String text = dark ? "#f2f3f5" : "#16181d";
         String muted = dark ? "#a7adb8" : "#565d6b";
         String border = dark ? "#2a2f38" : "#e4e7ec";
+        // Estrelas: o âmbar de sempre no escuro; no claro, um âmbar mais fechado para dar 3:1 com o
+        // fundo (nos depoimentos as estrelas são a única nota visível).
+        String star = dark ? "#f2a516" : "#d97706";
 
         // Título na cor primária só se ela tiver contraste de texto grande (3:1) com o fundo.
         String heading = Contrast.ratio(primary, bg) >= 3.0 ? primary : text;
@@ -273,6 +280,7 @@ public class ShowcaseRenderer {
                 "--border:" + border,
                 "--heading:" + heading,
                 "--link:" + link,
+                "--star:" + star,
                 "--font-heading:" + headingFont,
                 "--font-body:" + bodyFont);
     }

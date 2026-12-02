@@ -155,6 +155,47 @@ public final class ShowcaseView {
         }
     }
 
+    /** Depoimento: o texto, quem disse e as 5 estrelas (com o texto da nota para leitor de tela). */
+    public static final class Testimonial {
+        private final String text;
+        private final String author;
+        private final List<String> stars;
+        private final String ratingLabel;
+
+        Testimonial(String text, String author, List<String> stars, String ratingLabel) {
+            this.text = text;
+            this.author = author;
+            this.stars = stars;
+            this.ratingLabel = ratingLabel;
+        }
+
+        public String getText() {
+            return text;
+        }
+
+        public String getAuthor() {
+            return author;
+        }
+
+        public List<String> getStars() {
+            return stars;
+        }
+
+        public String getRatingLabel() {
+            return ratingLabel;
+        }
+    }
+
+    List<Testimonial> testimonials = List.of();
+
+    public List<Testimonial> getTestimonials() {
+        return testimonials;
+    }
+
+    public boolean isHasTestimonials() {
+        return !testimonials.isEmpty();
+    }
+
     /** Fundo do topo (foto ou vídeo) com o texto por cima; nulo = o topo de sempre do modelo. */
     Media heroBg;
     List<Media> gallery = List.of();

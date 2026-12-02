@@ -60,6 +60,13 @@
     </div>
   </section>
 
+  <section class="row" id="depoimentos" th:if="${view.hasTestimonials}">
+    <h2 class="row-label" th:text="${view.labels['testimonials']}">O que dizem os clientes</h2>
+    <div class="row-body">
+      <div th:replace="~{fragments :: testimonials}"></div>
+    </div>
+  </section>
+
   <section class="row" th:if="${view.hasHours}">
     <h2 class="row-label" th:text="${view.labels['hours']}">Horário</h2>
     <div class="row-body">

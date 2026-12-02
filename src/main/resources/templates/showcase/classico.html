@@ -14,7 +14,8 @@
       <a th:if="${view.hasServices}" href="#servicos" th:text="${view.servicesTitle}">Serviços</a>
       <a th:if="${view.hasGallery}" href="#galeria" th:text="${view.labels['gallery']}">Galeria</a>
       <a th:if="${view.hasAmenities}" href="#comodidades" th:text="${view.labels['amenities']}">Comodidades</a>
-      <a th:if="${view.hasRating}" href="#avaliacoes" th:text="${view.labels['ratingTitle']}">Avaliações</a>
+      <a th:if="${view.hasRating or view.hasTestimonials}" th:href="${view.hasRating} ? '#avaliacoes' : '#depoimentos'"
+         th:text="${view.labels['ratingTitle']}">Avaliações</a>
       <a th:if="${view.hasHours}" href="#horario" th:text="${view.labels['hours']}">Horário</a>
       <a href="#contato" th:text="${view.labels['contact']}">Contato</a>
     </nav>
@@ -84,6 +85,13 @@
     <div class="container">
       <h2 class="section-title" th:text="${view.labels['ratingTitle']}">Avaliações</h2>
       <div th:replace="~{fragments :: rating}"></div>
+    </div>
+  </section>
+
+  <section id="depoimentos" class="section section-alt" th:if="${view.hasTestimonials}">
+    <div class="container">
+      <h2 class="section-title" th:text="${view.labels['testimonials']}">O que dizem os clientes</h2>
+      <div th:replace="~{fragments :: testimonials}"></div>
     </div>
   </section>
 

@@ -93,6 +93,19 @@
   </div>
 </div>
 
+<!--/* ── O que dizem os clientes: depoimentos digitados no cadastro, com a autorização de quem
+       escreveu. Nunca copiados das avaliações do Google (termos do Google e dado de terceiros).
+       th:text escapa tudo; as quebras de linha viram quebras pelo CSS (white-space: pre-line). ── */-->
+<div th:fragment="testimonials" class="testimonials">
+  <figure th:each="t : ${view.testimonials}" class="testimonial">
+    <span class="testimonial-stars" role="img" th:aria-label="${t.ratingLabel}">
+      <th:block th:each="star : ${t.stars}"><svg th:replace="~{icons :: ${star}}"></svg></th:block>
+    </span>
+    <blockquote class="testimonial-text"><p th:text="${t.text}">Atendimento excelente.</p></blockquote>
+    <figcaption class="testimonial-author" th:text="|— ${t.author}|">— Maria</figcaption>
+  </figure>
+</div>
+
 <!--/* ── Horário ── */-->
 <dl th:fragment="hours" class="hours">
   <div th:each="row : ${view.hours}" class="hours-row" th:classappend="${row.closed} ? 'is-closed'">
