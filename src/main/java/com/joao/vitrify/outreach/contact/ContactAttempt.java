@@ -57,6 +57,10 @@ public class ContactAttempt {
     @Column(name = "message_rendered", nullable = false, updatable = false)
     private String messageRendered;
 
+    /** Frase de benefícios preparada para depois da mídia (imagem ou vídeo); nula sem template. */
+    @Column(name = "follow_up_message", updatable = false)
+    private String followUpMessage;
+
     @Column(name = "sent_at", nullable = false, updatable = false)
     private Instant sentAt;
 
@@ -84,6 +88,12 @@ public class ContactAttempt {
         this.templateId = templateId;
         this.messageRendered = messageRendered;
         this.sentAt = sentAt;
+    }
+
+    /** A frase que vai depois da mídia; só antes de gravar (a coluna não muda depois). */
+    ContactAttempt withFollowUp(String followUp) {
+        this.followUpMessage = followUp;
+        return this;
     }
 
     public Instant undoDeadline() {
@@ -132,6 +142,10 @@ public class ContactAttempt {
 
     public String getMessageRendered() {
         return messageRendered;
+    }
+
+    public String getFollowUpMessage() {
+        return followUpMessage;
     }
 
     public Instant getSentAt() {

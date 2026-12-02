@@ -35,7 +35,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ContactService {
 
-    /** Prévia: o que sairia e, se não pode sair, todos os motivos. */
+    /**
+     * Prévia: o que sairia e, se não pode sair, todos os motivos.
+     *
+     * @param followUp a frase de benefícios para depois da mídia (imagem ou vídeo), no idioma do
+     *                 cliente; nula se não há template padrão dela — nunca bloqueia o envio
+     */
     public record Preview(
             ContactKind kind,
             String locale,
@@ -51,7 +56,8 @@ public class ContactService {
             Instant nextAllowedAt,
             Instant windowOpensAt,
             Instant windowClosesAt,
-            String brakeReason) {
+            String brakeReason,
+            String followUp) {
 
         public boolean canSend() {
             return blockers.isEmpty();
@@ -168,14 +174,15 @@ public class ContactService {
         }
         ContactAttempt attempt = attempts.saveAndFlush(new ContactAttempt(client.getId(), preview.showcase().getId(),
                 queueItemId, ContactKind.AMOSTRA, client.getPhoneE164(), client.getLocale(), preview.templateId(),
-                preview.message(), clock.instant()));
+                preview.message(), clock.instant()).withFollowUp(preview.followUp()));
         client.markFirstContactSent();
         events.publishEvent(new FirstContactRecorded(attempt.getId(), client.getId()));
         return attempt;
     }
 
-    /** A mensagem e a amostra do primeiro contato, sem a trava (para listar a fila). */
-    public record Draft(String message, MessageTemplate template, Showcase showcase, List<String> problems) {
+    /** A mensagem, a frase de benefícios e a amostra do primeiro contato, sem a trava (para listar a fila). */
+    public record Draft(String message, MessageTemplate template, Showcase showcase, List<String> problems,
+                        String followUp) {
     }
 
     /** Só monta a mensagem: problemas de conteúdo (sem vitrine, sem template, sem "Meu nome"). */
@@ -201,7 +208,8 @@ public class ContactService {
                 problems.add(e.getMessage());
             }
         }
-        return new Draft(message, template.orElse(null), showcase, List.copyOf(problems));
+        return new Draft(message, template.orElse(null), showcase, List.copyOf(problems),
+                followUp(client, current, TemplatePurpose.BENEFICIOS_AMOSTRA, showcase));
     }
 
     private Preview firstContactPreview(Client client, AppSettings current, UUID showcaseId, UUID templateId) {
@@ -213,7 +221,7 @@ public class ContactService {
         return new Preview(ContactKind.AMOSTRA, client.getLocale(), draft.message(), null, List.copyOf(blockers),
                 template == null ? null : template.getId(), template == null ? null : template.getName(),
                 draft.showcase(), checks.sentToday(), checks.dailyCap(), checks.nextAllowedAt(),
-                checks.windowOpensAt(), checks.windowClosesAt(), checks.brake().reason());
+                checks.windowOpensAt(), checks.windowClosesAt(), checks.brake().reason(), draft.followUp());
     }
 
     // ── Conversa (depois do primeiro contato) ────────────────────────────────
@@ -239,7 +247,7 @@ public class ContactService {
         String url = blockers.isEmpty() ? WhatsAppLinks.chat(client.getPhoneE164(), message) : null;
         return new Preview(ContactKind.TEXTO, client.getLocale(), message, url, List.copyOf(blockers),
                 template == null ? null : template.getId(), template == null ? null : template.getName(), null,
-                0, current.effectiveDailyCap(), null, null, null, null);
+                0, current.effectiveDailyCap(), null, null, null, null, null);
     }
 
     private Sent sendConversation(UUID clientId, UUID templateId) {
@@ -289,7 +297,8 @@ public class ContactService {
         }
         return new Preview(ContactKind.VIDEO, client.getLocale(), message, null, List.copyOf(blockers),
                 template.map(MessageTemplate::getId).orElse(null), template.map(MessageTemplate::getName).orElse(null),
-                video, 0, current.effectiveDailyCap(), null, null, null, null);
+                video, 0, current.effectiveDailyCap(), null, null, null, null,
+                followUp(client, current, TemplatePurpose.BENEFICIOS_VIDEO, video));
     }
 
     /** Registra o envio do vídeo (não conta no limite diário) e anda o funil para VIDEO_ENVIADO. */
@@ -301,7 +310,7 @@ public class ContactService {
         }
         ContactAttempt attempt = attempts.saveAndFlush(new ContactAttempt(client.getId(), preview.showcase().getId(),
                 ContactKind.VIDEO, client.getPhoneE164(), client.getLocale(), preview.templateId(), preview.message(),
-                clock.instant()));
+                clock.instant()).withFollowUp(preview.followUp()));
         client.markVideoSent();
         return new Sent(attempt, WhatsAppLinks.chat(client.getPhoneE164(), preview.message()), preview.showcase(),
                 attempt.undoDeadline());
@@ -325,6 +334,23 @@ public class ContactService {
             return templates.defaultFor(locale, purpose);
         }
         return Optional.of(templates.get(templateId));
+    }
+
+    /**
+     * A frase de benefícios do idioma do cliente (template padrão da finalidade), ou nula. Nunca
+     * bloqueia: sem template, ou se ele usa {{meuNome}} sem o campo preenchido (a mensagem
+     * principal já acusa isso), simplesmente não há frase para copiar.
+     */
+    private String followUp(Client client, AppSettings current, TemplatePurpose purpose, Showcase showcase) {
+        return templates.defaultFor(client.getLocale(), purpose)
+                .map(template -> {
+                    try {
+                        return composer.compose(template.getBody(), client, current, link(showcase));
+                    } catch (ApiException e) {
+                        return null;
+                    }
+                })
+                .orElse(null);
     }
 
     /** {{link}}: vazio enquanto a vitrine só existe neste PC (o PNG vai no lugar). */
