@@ -1,0 +1,216 @@
+# HANDOFF — estado atual do Vitrify (2 de dezembro de 2026)
+
+Para a próxima sessão (outro chat/assistente) que vai continuar o projeto. Leia isto primeiro;
+depois, se precisar de detalhe, o `HANDOFF.md` (a especificação original: funcionalidades, modelo
+de dados, regras invioláveis em §1) e os READMEs dos 3 repositórios.
+
+---
+
+## 1. O que é
+
+**Vitrify** é um dashboard **pessoal** de prospecção, só em **localhost**, de um único usuário (o
+dono, João). Fluxo:
+
+1. Busca estabelecimentos no Google Places (país, estado, cidade, tipo) — uma busca (até 60) ou
+   a **cidade inteira** em grade, com estimativa de custo antes.
+2. Importa o lead (vira cliente, com as comodidades e a nota do Google) ou cadastra à mão.
+3. Gera **vitrines** (sites de exemplo) em 3 modelos — clássico, moderno, minimal — com PNG
+   desktop/mobile, ZIP publicável e vídeo (rolagem da página, FFmpeg).
+4. Primeiro contato pelo **WhatsApp no modo assistido** (o sistema prepara o `wa.me` com a
+   mensagem no idioma do país; o dono envia) — **só pela Fila do dia**, com trava de limite.
+5. Registra resposta, aceite da amostra, recusa, fechamento → histórico → **relatórios**.
+6. O vídeo só vai depois que o cliente aceita a amostra.
+
+---
+
+## 2. Repositórios e pastas
+
+```
+C:\Projetos\Vitrify\           (pasta comum — NÃO é repositório)
+├── Backend\      → github.com/JoaoAriza/Vitrify-backend   (este arquivo e o HANDOFF.md moram aqui)
+├── Frontend\     → github.com/JoaoAriza/Vitrify-frontend
+├── vitrify-qa\   → github.com/JoaoAriza/Vitrify-qa        (testes de fora: API + E2E)
+└── storage\      (uploads, PNGs, ZIPs, vídeos — fora dos repositórios, nunca no git)
+```
+
+- Branch `main` nos três. Os três usam `git config core.hooksPath .githooks` (pre-commit com
+  **gitleaks** + bloqueio de `.env`/`storage`).
+- As pastas precisam ficar **lado a lado** com esses nomes: o backend grava em `..\storage` e o
+  `vitrify-qa` usa `..\Backend` e `..\Frontend`.
+
+---
+
+## 3. Stack e portas
+
+| Parte | Tecnologia |
+|---|---|
+| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V9, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
+| Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query 5, axios, react-hook-form + zod, Recharts, CSS Modules, Vitest |
+| QA | REST Assured + JUnit, Playwright Java (E2E), WireMock (Google simulado) |
+
+| Serviço | Desenvolvimento | Ambiente de teste (`vitrify-qa`) |
+|---|---|---|
+| Backend | 127.0.0.1:8081 | 127.0.0.1:8091 |
+| Frontend (Vite) | 127.0.0.1:5174 | 127.0.0.1:5175 |
+| Postgres | 127.0.0.1:5435 (container `vitrify-postgres`) | 127.0.0.1:5436 (tmpfs, descartável) |
+| Google simulado | — | 127.0.0.1:8099 (WireMock dentro dos testes) |
+
+Tudo com bind em `127.0.0.1` (regra 1 do HANDOFF).
+
+---
+
+## 4. Como rodar
+
+**Desenvolvimento** (dois terminais):
+```
+cd /d C:\Projetos\Vitrify\Backend && docker compose up -d && mvn spring-boot:run
+cd /d C:\Projetos\Vitrify\Frontend && npm run dev            → http://127.0.0.1:5174
+```
+- O `Backend\.env` **não está no git** (segredos). Criar a partir do `.env.example`: `DB_PASSWORD`,
+  `ADMIN_EMAIL`/`ADMIN_PASSWORD` (só semeiam um banco vazio), `GOOGLE_MAPS_API_KEY`, limites de cota.
+- Primeira vez numa máquina: instalar o Chromium do Playwright (PNGs), na pasta Backend:
+  `mvn exec:java -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args="install --only-shell chromium"`;
+  FFmpeg completo (`winget install Gyan.FFmpeg`); gitleaks (`winget install Gitleaks.Gitleaks`).
+
+**Testes:**
+```
+Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 333/333
+Frontend:    npm test ; npm run lint ; npm run build                              — último: 126/126
+vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 30/30
+```
+O `env\up.cmd` compila o backend, sobe Postgres de teste + backend + Vite em portas próprias (pode
+rodar com o ambiente de desenvolvimento ligado). Admin de teste em
+`vitrify-qa\qa-support\src\main\resources\qa.properties` (só do banco descartável).
+
+---
+
+## 5. Regras de trabalho com o dono (IMPORTANTE)
+
+1. **Responder em português.**
+2. **Ele mesmo commita.** Nunca rodar `git add`, `git commit`, `git push` nem `git rm --cached` nos
+   repositórios dele — o stage é dele. Ao fim de cada entrega: rodar os testes, parar os servidores
+   que você subiu e entregar os **comandos de commit em sintaxe cmd** (`cd /d`, `&&`), separados
+   por repositório, mensagens em PT-BR minúsculas e sem acento: `feat(modulo): ...`,
+   `fix(...)`, `test(...)`, `docs: ...`, terminando com `git push`.
+3. **Uma coisa por vez**: terminou, para e mostra o resultado antes de seguir.
+4. **Chamada real paga ao Google é decisão dele** — nunca rodar por conta própria. Testes sempre
+   contra o Google simulado (WireMock); a chave real nunca entra em teste, log ou chat.
+5. **Não usar o banco nem o login de desenvolvimento dele** para testar. Para ver algo na tela, usar
+   o ambiente do `vitrify-qa` (`env\up.cmd`, admin de teste) ou um banco descartável. Leitura no
+   banco de dev só para diagnóstico.
+6. **Só parar processos que você subiu** (conferir a linha de comando antes de matar).
+7. **Downloads/instalações**: pedir permissão antes (dizer o quê, de onde, tamanho).
+8. **Sandbox**: as ferramentas do assistente podem rodar num sandbox com visão própria de parte do
+   disco (ex.: `%LOCALAPPDATA%\ms-playwright`). O que for instalado por elas pode não existir para
+   ele. Validar setup/ambiente no **terminal real** dele, não só na sua shell.
+9. Explicar decisões com o porquê; quando algo tiver custo, risco ou termo de uso envolvido
+   (Google, WhatsApp, LGPD), dizer antes e deixar a decisão com ele.
+
+---
+
+## 6. Regras do produto (resumo do HANDOFF §1 — não negociar)
+
+1. Tudo em 127.0.0.1. 2. Chave do Google só no backend (`.env`), nunca no frontend/log/git.
+3. Trava de cota antes de **toda** chamada ao Google. 4. Testes nunca chamam a API real.
+5. Segredos só no `.env`; gitleaks no pre-commit. 6. Thymeleaf: nada de `th:utext` com dado de
+cliente/Google (XSS). 7. Nunca fotos do Google Places na vitrine. 8. WhatsApp só assistido (sem
+envio automático, sem libs não oficiais, sem Cloud API); todo primeiro contato pela Fila do dia.
+9. Commits pequenos, PT-BR; nunca `.env` nem `storage/`. 10. Vídeo só depois de `AMOSTRA_ACEITA`.
+
+Mais: limite fixo de 50 primeiros contatos/dia no código; login com 5 tentativas/min por IP;
+sessão com cookie HttpOnly + CSRF (não JWT).
+
+---
+
+## 7. O que já está pronto
+
+As fases 0–9 do HANDOFF §10 estão entregues (cadastro, vitrines 3 modelos + vídeo, contato,
+Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta", relatórios + CSV,
+`vitrify-qa`). Depois disso, a pedido do dono:
+
+| Entrega | Onde |
+|---|---|
+| Busca descarta resultado de **outra cidade** (o Text Search casa o nome da cidade em ruas/nomes) e avisa quantos | `search/CityMatch`, V8 `search.outside_city` |
+| Coluna **Website** nos resultados da busca (endereço como no Maps) | `Frontend pages/SearchResultsPage` |
+| **Detalhes do lugar na importação** (Place Details Enterprise + Atmosphere, 1 consulta por cliente novo, cota própria `MAPS_MONTHLY_LIMIT_DETAILS`=900): comodidades da aba "Sobre" + nota/avaliações + link do Maps | `search/places/PlaceDetails`, `PlacesClient.details`, `SearchImporter`, V9 |
+| **Vitrines completas**: destaques no topo, comodidades por grupo, seção de avaliações (nota, estrelas, "Ver avaliações no Google"), "Cardápio" para comida; 7 idiomas | `showcase/render/*`, `templates/showcase/*`, `showcase/i18n/*` |
+| **Comodidades por tipo de negócio** (comida, loja, beleza, saúde, academia, pet, automotivo, escritório, serviços em casa, outros); comuns a todos: acessibilidade, pagamento (com Pix e parcelamento), estacionamento, banheiro, Wi-Fi, ar | `client/Amenity` (+ `Family`), `CategoryIcon.family()`, `GET /api/amenities?category=` |
+| "**Colar lista**" do cardápio no cadastro (uma linha por item, preço no fim) | `Frontend clients/form/menuList.ts` |
+| Correções: 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
+
+**Situação real:** a chave do Google está configurada no PC do dono (faturamento do Google Cloud
+deu trabalho: erro `OR_SBADL_05`, conta "encerrada / não está em situação regular", pré-pagamento
+de R$ 150 — tudo resolvido por ele). A primeira busca real (padaria em Chapecó/SC) funcionou: 24
+resultados, 2 requisições, a cota contou certo.
+
+---
+
+## 8. Decisões tomadas (não refazer sem falar com ele)
+
+- **Texto das avaliações do Google NÃO vai para a vitrine**: os termos exigem autor junto e
+  restringem guardar; é dado pessoal (LGPD); escolher só as boas seria propaganda enganosa. A
+  vitrine mostra só a nota, o número e o link para as avaliações no próprio Google.
+- **Cardápio do Maps NÃO**: a API não tem esse campo e scraping é proibido. Entra pelo "colar lista".
+- Comodidades que o Google não informa (provador, hora marcada, Pix…) são marcadas à mão.
+- Ao salvar o cadastro, o backend **descarta** comodidades que não valem para a categoria.
+- Busca em grade: estimativa e teto confirmados antes de gastar; célula cheia (60) divide em 4 até
+  4 níveis; Geocoding com cache de 30 dias.
+- **Duas máquinas (PC e notebook) = dois bancos**: cota do Google, limite diário e "já contatado"
+  NÃO são compartilhados. Orientação dada: usar uma máquina por vez e levar o banco junto
+  (`pg_dump`/`pg_restore` + pasta `storage`), ou dividir os limites no `.env` de cada uma.
+
+---
+
+## 9. Pegadinhas conhecidas (já resolvidas — não cair de novo)
+
+- `@Scheduled` chamando um `@Transactional` da mesma classe perde a transação (proxy): pôr
+  `@Transactional` no próprio método agendado.
+- `stream().findFirst()` sobre uma lista com elemento `null` lança NPE (foi o 500 dos relatórios).
+- O conversor de `Path` do Spring rejeita `../algo` num app web (Tomcat): receber `String` e usar
+  `Path.of`.
+- `env\up` num **comentário Java** vira escape unicode (`\u`) e não compila.
+- Todo cliente HTTP novo do Google precisa ter o base-url apontado para o WireMock nos testes
+  (`PlacesMockConfiguration`), senão o teste chama o Google de verdade.
+- Login com rate limit: o `vitrify-qa` usa uma sessão de admin por JVM e roda o teste do 429 por
+  último, esperando o Retry-After.
+- Vite 8 recusa um 2º dev server do mesmo projeto: o `vitrify-qa` sobe o dele com `--bypass-lock`.
+- No `up.ps1`: `Start-Process` com redirecionamento herda o pipe (trava quem lê a saída) e
+  `Win32_Process.Create` herda o ambiente do WMI (Playwright não acha o Chromium) — usar
+  `Start-Process` sem redirect (ShellExecute) com `cmd /d /s /c "... 1> log 2> err"`.
+- `docker compose` com animação de progresso apaga as linhas de cima: usar `--progress plain`.
+- Asserções do Playwright esperam só 5 s por padrão; gerar vitrine com Chromium frio leva mais.
+- Na shell do assistente, heredoc/`node -e` com aspas simples quebram: escrever o script num
+  arquivo e rodar.
+
+---
+
+## 10. Pendências e ideias
+
+- **Fixture real anonimizada do Google** para os testes (HANDOFF §8): exige 1 chamada paga — só com
+  o ok dele.
+- Mudança para o **notebook** em andamento (instruções no chat anterior: clonar os 3 lado a lado,
+  `.env` novo, Chromium/FFmpeg/gitleaks, dump do banco se quiser levar os dados).
+- Clientes importados antes da V9 não têm comodidades (marcar à mão ou reimportar).
+- O limite da consulta de detalhes só existe no `.env` (não tem campo em Configurações).
+- Depois de mudar código do backend, o servidor de desenvolvimento dele precisa reiniciar
+  (Flyway aplica migrações novas sozinho).
+
+---
+
+## 11. Mapa rápido do código
+
+**Backend** (`com.joao.vitrify`): `auth` (login, CSRF, rate limit) · `client` (cadastro, foto,
+tema, `Amenity`, `AmenityController`) · `showcase` (vitrines, `render/` com templates e rótulos,
+`video/`) · `outreach` (telefone, templates de mensagem, `contact/` trava do primeiro contato,
+`queue/` Fila do dia, não contatar) · `search` (busca, `places/` cliente do Google, `grid/`
+grade + Geocoding, `quota/MapsQuota`, `CityMatch`, `SearchImporter`) · `outcome` (resultado,
+funil, "sem resposta") · `report` (relatórios, CSV) · `settings` · `shared` (erros, storage,
+relógio). Migrações em `src/main/resources/db/migration` (V1–V9).
+
+**Frontend** (`src/`): `pages/` (uma por rota: `/`, `/buscas`, `/buscas/:id`, `/clientes`,
+`/clientes/:id` + `/vitrines` `/contato` `/historico`, `/fila`, `/relatorios`, `/configuracoes`),
+`api/` (chamadas tipadas), `clients/form/` (formulário do cliente, comodidades, colar lista),
+`search/`, `queue/`, `contact/`, `outcome/`, `report/`, `settings/`.
+
+**vitrify-qa**: `qa-support` (config, sessão com CSRF, `FakeGoogle`), `api-restassured` (AUTH,
+CLI, VIT, BUS, FIL, RES/REL), `e2e-playwright` (jornada completa e login), `env/` (up/down).
