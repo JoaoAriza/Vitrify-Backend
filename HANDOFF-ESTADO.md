@@ -44,7 +44,7 @@ C:\Projetos\Vitrify\           (pasta comum — NÃO é repositório)
 
 | Parte | Tecnologia |
 |---|---|
-| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V13, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
+| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V16, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
 | Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query 5, axios, react-hook-form + zod, Recharts, CSS Modules, Vitest |
 | QA | REST Assured + JUnit, Playwright Java (E2E), WireMock (Google simulado) |
 
@@ -139,6 +139,7 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Fotos e vídeos da vitrine**: 3 caixas no cadastro (fundo do topo, galeria de fotos, vídeos na galeria); fundo = foto ou vídeo próprio (ou a foto principal) com película escura e texto por cima nos 3 modelos; galeria até 8 fotos + 3 vídeos depois dos serviços. Vídeo convertido pelo FFmpeg (MP4 sem som, ≤ 1280 px, fundo 20 s / galeria 30 s, capa). Versão copia a mídia; PNG/vídeo de rolagem mostram a capa; prévia serve os vídeos com Range; ZIP em `assets/media/` | `client/media/*`, `showcase/video/ClipEncoder`, `render/ShowcaseMedia`, `PreviewController`, V12 `client_media`, `Frontend clients/form/MediaManager` |
 | **O que dizem os clientes**: até 6 depoimentos digitados no cadastro (texto, quem escreveu, nota 1–5), com a autorização de quem escreveu — nunca copiados do Google (decisão do §8 mantida). Cartões com estrelas logo depois das avaliações nos 3 modelos e 8 idiomas; só aparece se houver algum; versão guarda os depoimentos no snapshot. Estrelas com `--star` (3:1 no fundo claro) | `client/Testimonial`, V13 `client.testimonials`, `templates/showcase/fragments.html` (`testimonials`), `Frontend clients/form/TestimonialsEditor` |
 | **Cartões que aparecem ao rolar** no modelo moderno: fade-in subindo, ligado à rolagem, só com CSS (sem script, CSP intacta). Topo parado; no desktop, destaques também. PNG sai sem o efeito e o vídeo de rolagem mostra. Vale para versões geradas depois dele (as antigas guardam o HTML delas) | `showcase/css/moderno.css` (`@keyframes reveal`), `FrameCapturer` (`STOP_CLOCK`), `ShowcaseScreenshotter` (`ReducedMotion.REDUCE`), `ShowcaseRevealTest` |
+| **Níveis, preços e proposta** (parte comercial da planilha do dono): 5 níveis, preços por país editáveis em Configurações (16 países; Espanha sem tabela), nível sugerido pela categoria, proposta pelo WhatsApp Web no idioma e na moeda do cliente (só depois da resposta, fora do limite, desfazer em 10 s), nível e mensalidade no fechamento, que começa pela última proposta. Relatórios: outro nível soma, mesmo nível corrige; KPI de mensalidades; CSV `resultados` com `nivel` e `mensalidade` | `proposal/*`, `proposal/i18n/*`, V14 `tier_price`, V15 `contact_attempt.proposal_*`, V16 `outcome.tier`/`monthly_value`, `Frontend proposal/*` |
 | **Comodidades por tipo de negócio** (comida, loja, beleza, saúde, academia, pet, automotivo, escritório, serviços em casa, outros); comuns a todos: acessibilidade, pagamento (com Pix e parcelamento), estacionamento, banheiro, Wi-Fi, ar | `client/Amenity` (+ `Family`), `CategoryIcon.family()`, `GET /api/amenities?category=` |
 | "**Colar lista**" do cardápio no cadastro (uma linha por item, preço no fim) | `Frontend clients/form/menuList.ts` |
 | Correções: 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
@@ -157,6 +158,10 @@ resultados, 2 requisições, a cota contou certo.
   vitrine mostra só a nota, o número e o link para as avaliações no próprio Google.
   O caminho escolhido (dez/2026) para "os melhores comentários" é **"O que dizem os clientes"**:
   depoimentos digitados no cadastro, que o próprio cliente recebeu e tem autorização para mostrar.
+- **Níveis 2 a 5: só a parte comercial mora no Vitrify** (dez/2026). O Vitrify gera o site do nível 1;
+  painel, agenda, pedidos e pagamento precisam de servidor no ar e de dados de clientes finais, e o
+  Vitrify é só localhost. A ideia do dono é uma base padronizada em outro repositório; ele ainda não
+  decidiu se e quando. Os módulos avulsos da planilha ficaram de fora: repetem o que o nível 3 inclui.
 - **Cardápio do Maps NÃO**: a API não tem esse campo e scraping é proibido. Entra pelo "colar lista".
 - Comodidades que o Google não informa (provador, hora marcada, Pix…) são marcadas à mão.
 - Ao salvar o cadastro, o backend **descarta** comodidades que não valem para a categoria.
@@ -209,15 +214,15 @@ resultados, 2 requisições, a cota contou certo.
 **Backend** (`com.joao.vitrify`): `auth` (login, CSRF, rate limit) · `client` (cadastro, foto,
 tema, `Amenity`, `AmenityController`) · `showcase` (vitrines, `render/` com templates e rótulos,
 `video/`) · `outreach` (telefone, templates de mensagem, `contact/` trava do primeiro contato,
-`queue/` Fila do dia, não contatar) · `search` (busca, `places/` cliente do Google, `grid/`
+`queue/` Fila do dia, não contatar) · `proposal` (níveis, preços por país, proposta) · `search` (busca, `places/` cliente do Google, `grid/`
 grade + Geocoding, `quota/MapsQuota`, `CityMatch`, `SearchImporter`) · `outcome` (resultado,
 funil, "sem resposta") · `report` (relatórios, CSV) · `settings` · `shared` (erros, storage,
-relógio). Migrações em `src/main/resources/db/migration` (V1–V13).
+relógio). Migrações em `src/main/resources/db/migration` (V1–V16).
 
 **Frontend** (`src/`): `pages/` (uma por rota: `/`, `/buscas`, `/buscas/:id`, `/clientes`,
 `/clientes/:id` + `/vitrines` `/contato` `/historico`, `/fila`, `/relatorios`, `/configuracoes`),
 `api/` (chamadas tipadas), `clients/form/` (formulário do cliente, comodidades, colar lista),
-`search/`, `queue/`, `contact/`, `outcome/`, `report/`, `settings/`.
+`search/`, `queue/`, `contact/`, `proposal/`, `outcome/`, `report/`, `settings/`.
 
 **vitrify-qa**: `qa-support` (config, sessão com CSRF, `FakeGoogle`), `api-restassured` (AUTH,
 CLI, VIT, BUS, FIL, RES/REL), `e2e-playwright` (jornada completa e login), `env/` (up/down).

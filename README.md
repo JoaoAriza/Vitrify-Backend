@@ -204,14 +204,14 @@ colada à mão).
 | `GET /api/clients/{id}/whatsapp-link` | link da conversa sem texto (409 antes do primeiro contato) |
 | `GET` · `PUT /api/settings` | remetente (nome, empresa, assinatura), limite diário e intervalo mínimo |
 | `PUT /api/settings/queue` | Fila do dia: janela do cliente, minha disponibilidade, horário de geração, diversificação e freio |
-| `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (amostra / vídeo / benefícios após a imagem / benefícios após o vídeo) |
-| `POST /api/message-templates/preview` | prévia com dados de exemplo e variáveis desconhecidas |
+| `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (amostra / vídeo / benefícios após a imagem / benefícios após o vídeo / proposta) |
+| `POST /api/message-templates/preview` | `{body, purpose?}` → prévia com dados de exemplo e variáveis desconhecidas |
 | `GET` · `POST /api/do-not-contact`, `DELETE /api/do-not-contact/{id}` | lista de não contatar (telefone e/ou `place_id`) |
 | `POST /api/clients/{id}/do-not-contact` | põe o cliente na lista (pedido de parada / LGPD) |
 
 - **Tipos**: `AMOSTRA` (primeiro contato, com a imagem da vitrine), `TEXTO` (conversa depois
-  dele, não conta no limite) e `VIDEO` — só com o cliente em `AMOSTRA_ACEITA` (regra 10; ver
-  "Histórico e resultado").
+  dele, não conta no limite), `VIDEO` — só com o cliente em `AMOSTRA_ACEITA` (regra 10; ver
+  "Histórico e resultado") — e `PROPOSTA` (ver "Níveis, preços e proposta").
 - **Trava do primeiro contato** (`FirstContactGuard`), checada com a linha da fila do dia
   travada (`SELECT … FOR UPDATE`), então dois cliques ao mesmo tempo não furam o limite:
   não contatar · telefone sem WhatsApp · telefone/`place_id` que já recebeu amostra em outro
@@ -237,6 +237,35 @@ colada à mão).
   celular).
 - **Desfazer**: 10 s (+3 s de folga para a rede); o envio desfeito sai da contagem do dia e o
   cliente volta de `ENVIADO` para `VITRINE_GERADA` se não sobrou outra amostra ativa.
+
+## Níveis, preços e proposta (resumo)
+
+Cinco níveis de venda (`proposal/Tier`): 1 vitrine · 2 pedidos de orçamento · 3 agenda e painel ·
+4 catálogo, pedidos e pagamento · 5 sob medida. **O Vitrify gera só o site do nível 1**: os outros
+entram aqui como preço, proposta e fechamento; o sistema deles é feito à parte.
+
+| Endpoint | O que faz |
+|---|---|
+| `GET /api/tiers` | os níveis: nome, o que inclui, quando oferecer, custo de hospedagem |
+| `GET /api/tier-prices` · `PUT /api/tier-prices/{país}` | preços por país (mínimo e máximo da criação e da mensalidade, moeda); o `PUT` troca a tabela inteira do país |
+| `GET /api/clients/{id}/proposal` | os níveis com o preço do país do cliente, o sugerido e por quê, a última proposta e o que impede o envio |
+| `POST /api/clients/{id}/proposal/preview` | `{tier, setup, monthly}` → o texto que sairia (não registra nada) |
+| `POST /api/clients/{id}/proposals` | o mesmo corpo → registra e devolve o link da conversa; 409 com o motivo |
+
+- **Preços** (V14): vieram da planilha do dono, para 16 países (a Argentina em dólar; a Espanha não
+  estava na planilha e começa sem tabela). País sem tabela: a proposta sai com os valores digitados,
+  na moeda do país.
+- **Sugestão** (`Tier.suggestedFor`): pela família da categoria, a mesma das comodidades. Beleza,
+  saúde, academia e pet → 3; comida e loja → 4; o resto → 2. É só uma indicação na tela.
+- **Quando pode**: depois que o cliente respondeu, e também para quem já fechou (o próximo nível).
+  Antes da resposta, depois de uma recusa ou na lista de não contatar, não sai. Não conta no
+  limite diário, não muda o funil e tem os 10 s de desfazer.
+- **Texto** (V15): template `PROPOSTA`, um por idioma, com três variáveis só dele: `{{pacote}}`,
+  `{{itens}}` e `{{valores}}`. O nome e os itens vêm de `proposal/i18n/proposal_*.properties`; os
+  valores saem no idioma e no país do cliente (`ClientMoney`), sem centavos quando são redondos.
+  Sem mensalidade (ou sem criação), a linha some. O envio guarda nível, valores e moeda.
+- **Fechamento** (V16): `outcome.tier` e `outcome.monthly_value`, os dois opcionais. A tela começa
+  pelos valores da última proposta.
 
 ## Fila do dia (resumo)
 
@@ -357,7 +386,7 @@ clico e envio (HANDOFF §4.9).
 
 | Endpoint | O que faz |
 |---|---|
-| `PUT /api/clients/{id}/outcome` | registra um resultado (fica no histórico): `AMOSTRA_ACEITA` · `FECHADO` (`dealValue`, `currency` — vazio = a do país, `chosenTemplate`) · `RECUSOU` (`refusalReason`; `OUTRO` exige `refusalNote`; `addToDoNotContact`); `decidedOn` opcional (não pode ser futuro) |
+| `PUT /api/clients/{id}/outcome` | registra um resultado (fica no histórico): `AMOSTRA_ACEITA` · `FECHADO` (`dealValue`, `currency` — vazio = a do país, `tier`, `monthlyValue`, `chosenTemplate`) · `RECUSOU` (`refusalReason`; `OUTRO` exige `refusalNote`; `addToDoNotContact`); `decidedOn` opcional (não pode ser futuro) |
 | `POST /api/clients/{id}/responded` · `POST /api/clients/{id}/notes` | "o cliente respondeu" (com nota opcional) · nota livre |
 | `GET /api/clients/{id}/timeline` | tudo o que aconteceu, mais recente primeiro, + quando vira "sem resposta" |
 | `GET /api/videos/pending` | painel "Vídeos a enviar": quem aceitou a amostra, com o status do vídeo |
@@ -385,7 +414,7 @@ Todos aceitam os filtros globais: `?from=2026-11-01&to=2026-11-30&country=BR&cit
 
 | Endpoint | O que traz |
 |---|---|
-| `GET /api/reports/summary` | KPIs: buscas, leads encontrados, cadastrados, vitrines, primeiros contatos, taxas de resposta / aceite / fechamento, recusas, valor fechado por moeda, tempo médio até a resposta (h) e até fechar (dias) |
+| `GET /api/reports/summary` | KPIs: buscas, leads encontrados, cadastrados, vitrines, primeiros contatos, taxas de resposta / aceite / fechamento, recusas, valor fechado e mensalidades por moeda, tempo médio até a resposta (h) e até fechar (dias) |
 | `GET /api/reports/funnel` | encontrados → cadastrados → com vitrine → primeiro contato → responderam → aceitaram → fecharam |
 | `GET /api/reports/by-dimension?dim=country|city|category|template` | enviados, respostas, aceites, fechamentos e recusas por país, cidade, categoria ou modelo |
 | `GET /api/reports/refusal-reasons` | motivos de recusa |
@@ -400,6 +429,9 @@ Todos aceitam os filtros globais: `?from=2026-11-01&to=2026-11-30&country=BR&cit
   "Respondeu" = marcou "respondeu" ou registrou qualquer resultado (aceite, fechou, recusou);
   "aceitou" inclui quem fechou; "recusou" = o último resultado é recusa. O modelo é o da vitrine
   que foi no primeiro contato. Volumes (buscas, leads, cadastros, vitrines) contam o período.
+- **Valor fechado**: o último fechamento de cada nível de cada cliente. Fechar de novo no mesmo
+  nível corrige o valor; fechar em outro nível soma. Sem nível (os antigos) conta como nível 1.
+  **Mensalidades**: a do último fechamento que a informou; 0 = deixou de ter.
 - **CSV**: UTF-8 com BOM, `;`, vírgula decimal, datas no meu fuso. Nunca resultado bruto de
   busca do Google (termos, §9). Célula que começa com `= + - @` ganha `'` na frente (proteção
   contra fórmula no Excel) — por isso os telefones aparecem como `'+5544…`.
@@ -430,7 +462,7 @@ Tudo com bind explícito em `127.0.0.1` — nada fica exposto na rede local.
 
 ```
 src/main/java/com/joao/vitrify/   módulos por feature (auth, search, client, showcase,
-                                  outreach, outcome, report, settings, shared)
+                                  outreach, proposal, outcome, report, settings, shared)
 src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates de mensagem,
                                   V4 campos de importação dos resultados do Google, V5 client_event,
                                   V6 índices dos relatórios, V7 busca em grade + geocode_cache,
@@ -438,7 +470,9 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   V10 polonês (país PL + templates), V11 frases de benefícios
                                   (finalidades novas + contact_attempt.follow_up_message),
                                   V12 fotos e vídeos da vitrine (client_media + 3 caixas),
-                                  V13 depoimentos ("O que dizem os clientes")
+                                  V13 depoimentos ("O que dizem os clientes"),
+                                  V14 preços por nível e país, V15 proposta (templates + o que foi
+                                  proposto em contact_attempt), V16 nível e mensalidade no resultado
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
