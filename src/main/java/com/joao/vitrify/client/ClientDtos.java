@@ -1,5 +1,6 @@
 package com.joao.vitrify.client;
 
+import com.joao.vitrify.client.media.ClientMedia;
 import com.joao.vitrify.client.theme.Contrast;
 import com.joao.vitrify.client.theme.Theme;
 import com.joao.vitrify.showcase.TemplateCode;
@@ -48,7 +49,30 @@ public final class ClientDtos {
             /* null = nenhuma (telas antigas não mandam) */
             @Size(max = 40) List<Amenity> amenities,
             /* null = não mostra a nota do Google na vitrine */
-            Boolean showGoogleRating) {
+            Boolean showGoogleRating,
+            /* As caixas "Fundo do topo", "Galeria de fotos" e "Vídeos na galeria"; null = desligada */
+            Boolean heroMediaEnabled,
+            Boolean galleryPhotosEnabled,
+            Boolean galleryVideosEnabled) {
+    }
+
+    /** Foto ou vídeo do fundo do topo / da galeria (os arquivos já re-encodados). */
+    public record MediaItem(
+            UUID id,
+            ClientMedia.Slot slot,
+            ClientMedia.Kind kind,
+            int width,
+            int height,
+            Integer durationMs,
+            String url,
+            /* só vídeo: o quadro de capa */
+            String posterUrl) {
+
+        static MediaItem of(ClientMedia m) {
+            String base = "/api/clients/" + m.getClientId() + "/media/" + m.getId();
+            return new MediaItem(m.getId(), m.getSlot(), m.getKind(), m.getWidth(), m.getHeight(), m.getDurationMs(),
+                    base, m.isVideo() ? base + "/poster" : null);
+        }
     }
 
     public record ClientResponse(
@@ -93,7 +117,12 @@ public final class ClientDtos {
             java.math.BigDecimal googleRating,
             Integer googleRatingCount,
             String googleMapsUri,
-            boolean showGoogleRating) {
+            boolean showGoogleRating,
+            boolean heroMediaEnabled,
+            boolean galleryPhotosEnabled,
+            boolean galleryVideosEnabled,
+            /* fundo do topo primeiro, depois a galeria na ordem de envio */
+            List<MediaItem> media) {
     }
 
     public record ClientSummary(

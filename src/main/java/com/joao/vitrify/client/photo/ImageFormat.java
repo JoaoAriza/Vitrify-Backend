@@ -6,12 +6,12 @@ import java.util.Optional;
  * Formato pelos magic bytes — o Content-Type e a extensão vêm do navegador e não valem
  * nada como prova (HANDOFF §4.3: "validar magic bytes, não confiar no Content-Type").
  */
-enum ImageFormat {
+public enum ImageFormat {
     JPEG,
     PNG,
     WEBP;
 
-    static Optional<ImageFormat> detect(byte[] bytes) {
+    public static Optional<ImageFormat> detect(byte[] bytes) {
         if (startsWith(bytes, 0xFF, 0xD8, 0xFF)) {
             return Optional.of(JPEG);
         }

@@ -114,6 +114,16 @@ public class Client {
     @Column(name = "show_google_rating", nullable = false)
     private boolean showGoogleRating;
 
+    /** Fundo do topo (foto ou vídeo) com o texto por cima — as caixas do cadastro (V12). */
+    @Column(name = "hero_media_enabled", nullable = false)
+    private boolean heroMediaEnabled;
+
+    @Column(name = "gallery_photos_enabled", nullable = false)
+    private boolean galleryPhotosEnabled;
+
+    @Column(name = "gallery_videos_enabled", nullable = false)
+    private boolean galleryVideosEnabled;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ClientStatus status;
@@ -172,6 +182,10 @@ public class Client {
         this.amenities = f.amenities();
         // Sem nota do Google não há o que mostrar: a opção só vale com nota.
         this.showGoogleRating = f.showGoogleRating() && googleRating != null;
+        // Desligar não apaga a mídia: só tira a parte da próxima versão da vitrine.
+        this.heroMediaEnabled = f.heroMediaEnabled();
+        this.galleryPhotosEnabled = f.galleryPhotosEnabled();
+        this.galleryVideosEnabled = f.galleryVideosEnabled();
     }
 
     /** O que veio do Google na importação (não muda pelo formulário). */
@@ -291,6 +305,23 @@ public class Client {
         this.photoPath = newPhotoPath;
         this.updatedAt = Instant.now();
         return previous;
+    }
+
+    /** Foto ou vídeo do fundo/galeria mudou: o cadastro conta como alterado. */
+    public void markMediaChanged() {
+        this.updatedAt = Instant.now();
+    }
+
+    public boolean isHeroMediaEnabled() {
+        return heroMediaEnabled;
+    }
+
+    public boolean isGalleryPhotosEnabled() {
+        return galleryPhotosEnabled;
+    }
+
+    public boolean isGalleryVideosEnabled() {
+        return galleryVideosEnabled;
     }
 
     @PrePersist

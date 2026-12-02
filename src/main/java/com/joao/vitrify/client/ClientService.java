@@ -4,6 +4,8 @@ import com.joao.vitrify.client.ClientDtos.ClientRequest;
 import com.joao.vitrify.client.ClientDtos.ClientResponse;
 import com.joao.vitrify.client.ClientDtos.ClientSummary;
 import com.joao.vitrify.client.ClientDtos.PageResponse;
+import com.joao.vitrify.client.media.ClientMediaRepository;
+import com.joao.vitrify.client.media.ClientMediaService;
 import com.joao.vitrify.client.photo.PhotoFiles;
 import com.joao.vitrify.client.theme.Contrast;
 import com.joao.vitrify.outreach.dnc.DoNotContactService;
@@ -41,15 +43,17 @@ public class ClientService {
     private final PhotoFiles photoFiles;
     private final Storage storage;
     private final DoNotContactService doNotContact;
+    private final ClientMediaRepository media;
 
     ClientService(ClientRepository clients, PhoneNumbers phones, CountryCatalog countries, PhotoFiles photoFiles,
-                  Storage storage, DoNotContactService doNotContact) {
+                  Storage storage, DoNotContactService doNotContact, ClientMediaRepository media) {
         this.clients = clients;
         this.phones = phones;
         this.countries = countries;
         this.photoFiles = photoFiles;
         this.storage = storage;
         this.doNotContact = doNotContact;
+        this.media = media;
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +105,8 @@ public class ClientService {
         photoFiles.deleteAfterCommit(client.getPhotoPath());
         storage.deleteAfterCommit(Storage.SHOWCASES + "/" + client.getId());
         storage.deleteAfterCommit(Storage.VIDEOS + "/" + client.getId());
+        // Fotos e vídeos do fundo/galeria (as linhas saem pelo cascade do banco).
+        storage.deleteAfterCommit(ClientMediaService.clientDir(client.getId()));
     }
 
     Client find(UUID id) {
@@ -185,7 +191,10 @@ public class ClientService {
                         : r.amenities().stream().filter(java.util.Objects::nonNull)
                                 .filter(a -> a.appliesTo(Amenity.Family.of(r.category())))
                                 .distinct().sorted().toList(),
-                Boolean.TRUE.equals(r.showGoogleRating()));
+                Boolean.TRUE.equals(r.showGoogleRating()),
+                Boolean.TRUE.equals(r.heroMediaEnabled()),
+                Boolean.TRUE.equals(r.galleryPhotosEnabled()),
+                Boolean.TRUE.equals(r.galleryVideosEnabled()));
     }
 
     /**
@@ -294,7 +303,11 @@ public class ClientService {
                 c.getGoogleRating(),
                 c.getGoogleRatingCount(),
                 c.getGoogleMapsUri(),
-                c.isShowGoogleRating());
+                c.isShowGoogleRating(),
+                c.isHeroMediaEnabled(),
+                c.isGalleryPhotosEnabled(),
+                c.isGalleryVideosEnabled(),
+                media.findForClient(c.getId()).stream().map(ClientDtos.MediaItem::of).toList());
     }
 
     private ClientSummary toSummary(Client c) {

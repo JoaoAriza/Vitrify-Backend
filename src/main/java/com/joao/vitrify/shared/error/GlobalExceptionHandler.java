@@ -73,9 +73,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
             MaxUploadSizeExceededException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE,
-                "A foto pode ter no máximo 5 MB.");
-        problem.setProperty("errors", Map.of("photo", "A foto pode ter no máximo 5 MB."));
+        // Só chega aqui acima do teto do multipart (o dos vídeos); a foto é barrada antes, com 5 MB.
+        String message = "O arquivo pode ter no máximo 200 MB.";
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE, message);
+        problem.setProperty("errors", Map.of("file", message));
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(problem);
     }
 

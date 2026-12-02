@@ -81,6 +81,27 @@ public class Storage {
         }
     }
 
+    /**
+     * Grava a partir de um arquivo (vídeo: sem carregar tudo na memória), também atômico.
+     * O de origem fica onde está.
+     */
+    public void copyFrom(Path source, String relativePath) {
+        Path target = resolve(relativePath);
+        try {
+            Files.createDirectories(target.getParent());
+            Path temp = Files.createTempFile(target.getParent(), ".tmp-", ".part");
+            Files.copy(source, temp, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new UncheckedIOException("falha ao gravar " + relativePath, e);
+        }
+    }
+
+    /** Cópia dentro do storage (ex.: a mídia do cliente para a pasta de uma versão da vitrine). */
+    public void copy(String fromRelative, String toRelative) {
+        copyFrom(resolve(fromRelative), toRelative);
+    }
+
     public byte[] read(String relativePath) {
         try {
             return Files.readAllBytes(resolve(relativePath));

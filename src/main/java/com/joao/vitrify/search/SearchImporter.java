@@ -202,7 +202,7 @@ class SearchImporter {
                 result.getPhoneInternational(),
                 null, null, website, instagram, facebook, null, null, List.of(),
                 result.getOpeningHours(), null, null, DEFAULT_THEME, null, null,
-                details == null ? List.of() : details.amenities(), null);
+                details == null ? List.of() : details.amenities(), null, null, null, null);
     }
 
     private static String capitalize(String label) {

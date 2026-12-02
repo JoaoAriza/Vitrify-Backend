@@ -37,7 +37,7 @@ import org.springframework.stereotype.Component;
 public class PhotoProcessor {
 
     public static final long MAX_BYTES = 5L * 1024 * 1024;
-    static final int MAX_SIDE = 1920;
+    public static final int MAX_SIDE = 1920;
     static final long MAX_PIXELS = 40_000_000L;
     private static final float JPEG_QUALITY = 0.86f;
 
@@ -52,6 +52,11 @@ public class PhotoProcessor {
     }
 
     public Processed process(byte[] original) {
+        return process(original, MAX_SIDE);
+    }
+
+    /** O mesmo, reduzindo para no máximo {@code maxSide} px (as fotos da galeria são menores). */
+    public Processed process(byte[] original, int maxSide) {
         if (original.length == 0) {
             throw invalid("Envie uma imagem.");
         }
@@ -68,7 +73,7 @@ public class PhotoProcessor {
         try {
             var builder = Thumbnails.of(new ByteArrayInputStream(original));
             BufferedImage decoded = builder.scale(1.0).useExifOrientation(true).asBufferedImage();
-            BufferedImage resized = fitWithin(decoded);
+            BufferedImage resized = fitWithin(decoded, maxSide);
             BufferedImage rgb = flattenOnWhite(resized);
             return new Processed(encodeJpeg(rgb), rgb.getWidth(), rgb.getHeight());
         } catch (IOException | RuntimeException e) {
@@ -101,11 +106,11 @@ public class PhotoProcessor {
         }
     }
 
-    private static BufferedImage fitWithin(BufferedImage image) throws IOException {
-        if (Math.max(image.getWidth(), image.getHeight()) <= MAX_SIDE) {
+    private static BufferedImage fitWithin(BufferedImage image, int maxSide) throws IOException {
+        if (Math.max(image.getWidth(), image.getHeight()) <= maxSide) {
             return image; // nunca amplia
         }
-        return Thumbnails.of(image).size(MAX_SIDE, MAX_SIDE).keepAspectRatio(true).asBufferedImage();
+        return Thumbnails.of(image).size(maxSide, maxSide).keepAspectRatio(true).asBufferedImage();
     }
 
     /** JPEG não tem transparência: o fundo transparente de um PNG viraria preto. */

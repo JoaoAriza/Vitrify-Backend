@@ -5,9 +5,12 @@ import com.joao.vitrify.client.ClientDtos.ClientResponse;
 import com.joao.vitrify.client.ClientDtos.ClientSummary;
 import com.joao.vitrify.client.ClientDtos.PageResponse;
 import com.joao.vitrify.client.photo.ClientPhotoService;
+import com.joao.vitrify.client.photo.PhotoProcessor;
+import com.joao.vitrify.shared.error.ApiException;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.net.URI;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -73,6 +76,11 @@ class ClientController {
 
     @PostMapping(path = "/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ClientResponse uploadPhoto(@PathVariable UUID id, @RequestPart("photo") MultipartFile photo) throws IOException {
+        // O limite do multipart é o dos vídeos (200 MB): a foto grande é barrada antes de ir para a memória.
+        if (photo.getSize() > PhotoProcessor.MAX_BYTES) {
+            throw new ApiException(HttpStatus.CONTENT_TOO_LARGE, "A foto pode ter no máximo 5 MB.",
+                    Map.of("photo", "A foto pode ter no máximo 5 MB."));
+        }
         photos.upload(id, photo.getBytes());
         return clients.get(id);
     }

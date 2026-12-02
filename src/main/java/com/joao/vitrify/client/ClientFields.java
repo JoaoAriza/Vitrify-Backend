@@ -30,5 +30,8 @@ public record ClientFields(
         TemplateCode preferredTemplate,
         String notes,
         List<Amenity> amenities,
-        boolean showGoogleRating) {
+        boolean showGoogleRating,
+        boolean heroMediaEnabled,
+        boolean galleryPhotosEnabled,
+        boolean galleryVideosEnabled) {
 }
