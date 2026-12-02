@@ -147,6 +147,12 @@ fica sem essa parte.
   `--star`, um âmbar com 3:1 sobre o fundo (no claro, mais fechado), porque ali são a única nota
   visível; leitor de tela ouve "Nota 4 de 5". No clássico, o menu "Avaliações" leva aos
   depoimentos quando não há nota do Google.
+- **Aparecer ao rolar** (só no moderno): títulos e cartões entram subindo e clareando conforme a
+  rolagem, e os que ficam lado a lado entram um depois do outro. É só CSS (`animation-timeline:
+  view()`, no fim de `moderno.css`), porque a vitrine não tem script e a CSP proíbe. O topo não
+  anima e, no desktop, os destaques também não (caem na dobra da tela). Navegador sem suporte e
+  quem pede menos movimento veem tudo no lugar. O PNG é capturado sem o efeito; o vídeo de
+  rolagem mostra.
 - **Cores**: secundária/destaque opcionais são derivadas; toda cor de texto é escolhida pelo
   contraste (WCAG).
 - **Versões**: regerar cria a versão seguinte; cada versão guarda o snapshot dos dados e uma
@@ -167,8 +173,9 @@ fica sem essa parte.
   ("interrompido") e PENDENTE/ERRO com menos de 3 tentativas voltam para a fila — só da
   versão mais recente de cada cliente.
 - **Captura** quadro a quadro (não o `recordVideo` do Playwright): tela 390×844 em 3x, fontes
-  prontas, imagens decodificadas, animações zeradas; 1 s parado → rolagem cúbica a ~700 px/s →
-  1,5 s parado; 8–20 s. Os PNGs vão direto no stdin do FFmpeg (nada de quadros em disco).
+  prontas, imagens decodificadas, nada que ande com o relógio (só o que segue a rolagem, como os
+  cartões do moderno); 1 s parado → rolagem cúbica a ~700 px/s → 1,5 s parado; 8–20 s. Os PNGs
+  vão direto no stdin do FFmpeg (nada de quadros em disco).
 - **Saídas** em `../storage/videos/{cliente}/v{n}/`:
   - `master.mp4` — 1080 px, 60 fps, libx264 slow CRF 14, sem áudio;
   - `envio.mp4` — o que vai para o cliente: 30 fps, 2 passadas, perfil Main **sem B-frames**
