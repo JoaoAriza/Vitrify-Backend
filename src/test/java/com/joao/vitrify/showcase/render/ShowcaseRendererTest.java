@@ -159,7 +159,7 @@ class ShowcaseRendererTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"en", "es", "fr", "it", "de", "pt-PT"})
+    @CsvSource({"en", "es", "fr", "it", "de", "pt-PT", "pt-BR"})
     void comodidadesEDestaquesEmTodosOsIdiomas(String locale) {
         String html = renderer.render(TemplateCode.MODERNO, mapsLead(locale), RenderMode.INLINE, null);
 

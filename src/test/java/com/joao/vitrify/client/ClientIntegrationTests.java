@@ -68,6 +68,33 @@ class ClientIntegrationTests extends LoggedInIntegrationTest {
         }
 
         @Test
+        void soFicamAsComodidadesDoTipoDeNegocio() {
+            Map<String, Object> body = padaria();
+            body.put("category", "Loja de roupas");
+            body.put("amenities", List.of("DINE_IN", "BREAKFAST", "FITTING_ROOM", "PIX", "DELIVERY"));
+
+            HttpResponse<String> response = create(body);
+
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+            assertThat((List<String>) read(response, "$.amenities")).containsExactly("DELIVERY", "FITTING_ROOM", "PIX");
+        }
+
+        @Test
+        void catalogoDaCategoriaComOsRotulosEmPortugues() {
+            HttpResponse<String> roupas = api.get("/api/amenities?category=Loja%20de%20roupas");
+            HttpResponse<String> barbearia = api.get("/api/amenities?category=Barbearia");
+
+            assertThat(roupas.statusCode()).isEqualTo(200);
+            assertThat((String) read(roupas, "$.family")).isEqualTo("RETAIL");
+            assertThat((List<String>) read(roupas, "$.groups[*].code")).doesNotContain("MENU");
+            assertThat((List<String>) read(roupas, "$.groups[*].items[*].label"))
+                    .contains("Provador", "Troca facilitada", "Pix", "Entrada acessível para cadeira de rodas")
+                    .doesNotContain("Café da manhã", "Refeição no local");
+            assertThat((List<String>) read(barbearia, "$.groups[*].items[*].label"))
+                    .contains("Atendimento com hora marcada", "Atende sem hora marcada", "Sala de espera");
+        }
+
+        @Test
         void comodidadeQueNaoExisteE400() {
             Map<String, Object> body = padaria();
             body.put("amenities", List.of("DELIVERY", "TELETRANSPORTE"));
