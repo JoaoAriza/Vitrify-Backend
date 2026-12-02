@@ -2,21 +2,29 @@ package com.joao.vitrify.showcase;
 
 import com.joao.vitrify.client.Client;
 import com.joao.vitrify.client.ClientRepository;
+import com.joao.vitrify.client.media.ClientMedia;
+import com.joao.vitrify.client.media.ClientMediaRepository;
 import com.joao.vitrify.outreach.phone.PhoneNumbers;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.storage.Storage;
+import com.joao.vitrify.showcase.render.RenderAssets;
 import com.joao.vitrify.showcase.render.RenderMode;
 import com.joao.vitrify.showcase.render.ShowcaseData;
+import com.joao.vitrify.showcase.render.ShowcaseMedia;
 import com.joao.vitrify.showcase.render.ShowcaseRenderer;
 import java.awt.Dimension;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Year;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import javax.imageio.ImageIO;
@@ -32,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ShowcaseService {
 
     private final ClientRepository clients;
+    private final ClientMediaRepository media;
     private final ShowcaseRepository showcases;
     private final ShowcaseRenderer renderer;
     private final PhoneNumbers phones;
@@ -39,9 +48,11 @@ public class ShowcaseService {
     private final ApplicationEventPublisher events;
     private final Clock clock = Clock.systemDefaultZone();
 
-    ShowcaseService(ClientRepository clients, ShowcaseRepository showcases, ShowcaseRenderer renderer,
-                    PhoneNumbers phones, Storage storage, ApplicationEventPublisher events) {
+    ShowcaseService(ClientRepository clients, ClientMediaRepository media, ShowcaseRepository showcases,
+                    ShowcaseRenderer renderer, PhoneNumbers phones, Storage storage,
+                    ApplicationEventPublisher events) {
         this.clients = clients;
+        this.media = media;
         this.showcases = showcases;
         this.renderer = renderer;
         this.phones = phones;
@@ -58,14 +69,17 @@ public class ShowcaseService {
 
         byte[] photo = copyPhoto(client, version);
         Dimension size = photo == null ? new Dimension(0, 0) : dimensions(photo);
-        ShowcaseData data = snapshot(client, photo != null, size);
-        TemplateCode videoTemplate = videoTemplate(client);
+        CopiedMedia copied = copyMedia(client, version, photo != null);
+        ShowcaseData data = snapshot(client, photo != null, size, copied.media());
+        TemplateCode videoTemplate = videoTemplate(client, copied.media().hero() != null);
 
         List<Showcase> created = new ArrayList<>();
         for (TemplateCode template : TemplateCode.values()) {
-            String html = renderer.render(template, data, RenderMode.INLINE, photo);
-            created.add(new Showcase(clientId, template, version, Slugs.next(client.getBusinessName(), template),
-                    data, html, template == videoTemplate));
+            String slug = Slugs.next(client.getBusinessName(), template);
+            // Vídeo da mídia no INLINE: relativo a /preview/{slug} → /preview/{slug}/media/{arquivo}.
+            String html = renderer.renderWith(template, data, RenderMode.INLINE,
+                    new RenderAssets(photo, copied.stills(), slug + "/media/"));
+            created.add(new Showcase(clientId, template, version, slug, data, html, template == videoTemplate));
         }
         client.markShowcaseGenerated();
         List<Showcase> saved = showcases.saveAll(created);
@@ -129,14 +143,92 @@ public class ShowcaseService {
     }
 
     /**
-     * Vídeo só do modelo preferido (§4.4.1). Sem preferência: clássico se há foto (o hero
-     * dele é a foto), minimal se não há (é o que melhor funciona sem foto).
+     * Mídia de cada arquivo da versão (fundo do topo e galeria), para o ZIP. Só nomes do
+     * snapshot; arquivo que sumiu do disco fica de fora.
      */
-    static TemplateCode videoTemplate(Client client) {
+    Map<String, Path> mediaOf(Showcase showcase) {
+        Map<String, Path> files = new LinkedHashMap<>();
+        for (String file : showcase.getDataSnapshot().mediaOrNone().files()) {
+            String path = ShowcaseFiles.media(showcase.getClientId(), showcase.getVersion(), file);
+            if (storage.exists(path)) {
+                files.put(file, storage.resolve(path));
+            }
+        }
+        return files;
+    }
+
+    /** Um arquivo de mídia da versão para a prévia: só se o nome está no snapshot dela. */
+    Optional<Path> mediaFile(Showcase showcase, String file) {
+        if (!showcase.getDataSnapshot().mediaOrNone().files().contains(file)) {
+            return Optional.empty();
+        }
+        String path = ShowcaseFiles.media(showcase.getClientId(), showcase.getVersion(), file);
+        return storage.exists(path) ? Optional.of(storage.resolve(path)) : Optional.empty();
+    }
+
+    /**
+     * Vídeo só do modelo preferido (§4.4.1). Sem preferência: clássico se há foto ou fundo do
+     * topo próprio (o hero dele é a imagem), minimal se não há (é o que melhor funciona sem foto).
+     */
+    static TemplateCode videoTemplate(Client client, boolean heroMedia) {
         if (client.getPreferredTemplate() != null) {
             return client.getPreferredTemplate();
         }
-        return client.getPhotoPath() != null ? TemplateCode.CLASSICO : TemplateCode.MINIMAL;
+        return client.getPhotoPath() != null || heroMedia ? TemplateCode.CLASSICO : TemplateCode.MINIMAL;
+    }
+
+    /**
+     * @param media  o que vai no snapshot
+     * @param stills bytes das fotos e capas (viram data URI no HTML INLINE)
+     */
+    private record CopiedMedia(ShowcaseMedia media, Map<String, byte[]> stills) {
+    }
+
+    /**
+     * Copia para a pasta da versão só a mídia das partes ligadas no cadastro: fundo do topo,
+     * fotos e vídeos da galeria. Fundo ligado sem mídia própria usa a foto principal.
+     */
+    private CopiedMedia copyMedia(Client client, int version, boolean hasPhoto) {
+        List<ClientMedia> all = media.findForClient(client.getId());
+        Map<String, byte[]> stills = new HashMap<>();
+        ShowcaseMedia.Item hero = null;
+        if (client.isHeroMediaEnabled()) {
+            hero = all.stream().filter(m -> m.getSlot() == ClientMedia.Slot.HERO).findFirst()
+                    .map(m -> copyMedia(m, "hero", version, stills)).orElse(null);
+        }
+        List<ShowcaseMedia.Item> gallery = new ArrayList<>();
+        for (ClientMedia m : all) {
+            boolean enabled = m.isVideo() ? client.isGalleryVideosEnabled() : client.isGalleryPhotosEnabled();
+            if (m.getSlot() == ClientMedia.Slot.GALLERY && enabled) {
+                ShowcaseMedia.Item item = copyMedia(m, "gallery-" + (gallery.size() + 1), version, stills);
+                if (item != null) {
+                    gallery.add(item);
+                }
+            }
+        }
+        boolean heroFromPhoto = client.isHeroMediaEnabled() && hero == null && hasPhoto;
+        return new CopiedMedia(new ShowcaseMedia(hero, heroFromPhoto, List.copyOf(gallery)), stills);
+    }
+
+    private ShowcaseMedia.Item copyMedia(ClientMedia m, String name, int version, Map<String, byte[]> stills) {
+        if (!storage.exists(m.getFilePath()) || (m.isVideo() && !storage.exists(m.getPosterPath()))) {
+            return null; // arquivo sumiu do disco: a versão sai sem ele, em vez de não sair
+        }
+        UUID clientId = m.getClientId();
+        if (!m.isVideo()) {
+            String file = name + ".jpg";
+            byte[] jpeg = storage.read(m.getFilePath());
+            storage.write(ShowcaseFiles.media(clientId, version, file), jpeg);
+            stills.put(file, jpeg);
+            return new ShowcaseMedia.Item(false, file, null, m.getWidth(), m.getHeight());
+        }
+        String file = name + ".mp4";
+        String poster = name + "-poster.jpg";
+        storage.copy(m.getFilePath(), ShowcaseFiles.media(clientId, version, file));
+        byte[] posterJpeg = storage.read(m.getPosterPath());
+        storage.write(ShowcaseFiles.media(clientId, version, poster), posterJpeg);
+        stills.put(poster, posterJpeg);
+        return new ShowcaseMedia.Item(true, file, poster, m.getWidth(), m.getHeight());
     }
 
     private byte[] copyPhoto(Client client, int version) {
@@ -148,7 +240,7 @@ public class ShowcaseService {
         return photo;
     }
 
-    private ShowcaseData snapshot(Client c, boolean hasPhoto, Dimension size) {
+    private ShowcaseData snapshot(Client c, boolean hasPhoto, Dimension size, ShowcaseMedia media) {
         return new ShowcaseData(
                 c.getBusinessName(),
                 c.getCategory(),
@@ -176,7 +268,8 @@ public class ShowcaseService {
                 List.copyOf(c.getAmenities()),
                 c.isShowGoogleRating() ? c.getGoogleRating() : null,
                 c.isShowGoogleRating() ? c.getGoogleRatingCount() : null,
-                c.getGoogleMapsUri());
+                c.getGoogleMapsUri(),
+                media);
     }
 
     /** Largura/altura pelo cabeçalho do JPEG, sem decodificar a imagem inteira. */

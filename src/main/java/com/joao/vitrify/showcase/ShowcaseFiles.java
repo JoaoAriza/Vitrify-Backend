@@ -10,9 +10,11 @@ import java.util.UUID;
  *                                      /{modelo}-desktop.png
  *                                      /{modelo}-mobile.png
  *                                      /{modelo}.zip
+ *                                      /media/hero.jpg | hero.mp4 + hero-poster.jpg
+ *                                      /media/gallery-{n}.jpg | gallery-{n}.mp4 + gallery-{n}-poster.jpg
  * </pre>
- * A foto é copiada: trocar a foto do cliente depois não pode mudar uma versão já gerada
- * (nem quebrá-la, já que o arquivo antigo é apagado).
+ * A foto e a mídia são copiadas: trocar a mídia do cliente depois não pode mudar uma versão
+ * já gerada (nem quebrá-la, já que o arquivo antigo é apagado).
  */
 final class ShowcaseFiles {
 
@@ -29,6 +31,11 @@ final class ShowcaseFiles {
 
     static String photo(UUID clientId, int version) {
         return versionDir(clientId, version) + "/photo.jpg";
+    }
+
+    /** @param file só nomes do snapshot (ShowcaseMedia.files()), nunca um vindo de fora sem checar */
+    static String media(UUID clientId, int version, String file) {
+        return versionDir(clientId, version) + "/media/" + file;
     }
 
     static String png(Showcase showcase, ShowcaseScreenshotter.Device device) {

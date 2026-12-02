@@ -8,9 +8,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -25,6 +28,7 @@ import org.springframework.stereotype.Component;
  * assets/style.css
  * assets/fonts/*.woff2 (+ a licença OFL de cada família)
  * assets/photo.jpg      (se houver foto)
+ * assets/media/*        (fundo do topo e galeria: fotos, vídeos e capas, se houver)
  * LEIAME.txt
  * </pre>
  */
@@ -42,7 +46,8 @@ class ShowcaseExporter {
         this.fonts = fonts;
     }
 
-    byte[] zip(Showcase showcase, byte[] photo) {
+    /** @param media arquivos de assets/media/ por nome (lidos do disco: os vídeos não passam pela memória inteiros) */
+    byte[] zip(Showcase showcase, byte[] photo, Map<String, Path> media) {
         ShowcaseData data = showcase.getDataSnapshot();
         TemplateCode template = showcase.getTemplateCode();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -58,6 +63,13 @@ class ShowcaseExporter {
             }
             if (photo != null) {
                 put(zip, "assets/photo.jpg", photo);
+            }
+            for (Map.Entry<String, Path> file : media.entrySet()) {
+                ZipEntry entry = new ZipEntry("assets/media/" + file.getKey());
+                entry.setLastModifiedTime(FIXED_TIME);
+                zip.putNextEntry(entry);
+                Files.copy(file.getValue(), zip);
+                zip.closeEntry();
             }
             put(zip, "LEIAME.txt", readme(showcase).getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
@@ -83,6 +95,7 @@ class ShowcaseExporter {
 
                 Fontes: arquivos .woff2 com licença SIL Open Font License (OFL) — a licença
                 de cada família está em assets/fonts/. Nenhum recurso é carregado de fora.
+                Fotos e vídeos do negócio (fundo do topo e galeria), se houver: assets/media/.
                 """.formatted(showcase.getDataSnapshot().businessName(), showcase.getTemplateCode().code(),
                 showcase.getVersion());
     }

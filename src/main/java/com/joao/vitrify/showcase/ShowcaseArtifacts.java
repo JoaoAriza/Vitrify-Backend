@@ -61,7 +61,7 @@ class ShowcaseArtifacts {
             return;
         }
         String path = ShowcaseFiles.zip(showcase);
-        storage.write(path, exporter.zip(showcase, showcases.photoOf(showcase)));
+        storage.write(path, exporter.zip(showcase, showcases.photoOf(showcase), showcases.mediaOf(showcase)));
         showcases.saveZipPath(showcase.getId(), path);
     }
 }
