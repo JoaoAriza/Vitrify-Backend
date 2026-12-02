@@ -160,7 +160,7 @@ envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai colada
 | `GET /api/clients/{id}/whatsapp-link` | link da conversa sem texto (409 antes do primeiro contato) |
 | `GET` · `PUT /api/settings` | remetente (nome, empresa, assinatura), limite diário e intervalo mínimo |
 | `PUT /api/settings/queue` | Fila do dia: janela do cliente, minha disponibilidade, horário de geração, diversificação e freio |
-| `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (amostra / vídeo) |
+| `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (amostra / vídeo / benefícios após a imagem / benefícios após o vídeo) |
 | `POST /api/message-templates/preview` | prévia com dados de exemplo e variáveis desconhecidas |
 | `GET` · `POST /api/do-not-contact`, `DELETE /api/do-not-contact/{id}` | lista de não contatar (telefone e/ou `place_id`) |
 | `POST /api/clients/{id}/do-not-contact` | põe o cliente na lista (pedido de parada / LGPD) |
@@ -176,7 +176,15 @@ envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai colada
   dentro da minha disponibilidade. "Hoje" é o dia no fuso do dono (`America/Sao_Paulo`).
 - **Templates**: variáveis `{{estabelecimento}}`, `{{cidade}}`, `{{meuNome}}`,
   `{{minhaEmpresa}}`, `{{link}}`; variável desconhecida é recusada ao salvar. Seeds em pt-BR,
-  pt-PT, es, en, fr, de, it (V3) e pl (V10). Cada idioma + finalidade tem exatamente um padrão.
+  pt-PT, es, en, fr, de, it (V3), pl (V10) e as frases de benefícios (V11). Cada idioma +
+  finalidade tem exatamente um padrão.
+- **Frase de benefícios** (V11): os motivos para ter o site, numa mensagem à parte depois da
+  mídia — `BENEFICIOS_AMOSTRA` (curta, depois da imagem do primeiro contato) e
+  `BENEFICIOS_VIDEO` (completa, em tópicos, depois do vídeo). Sai pronta no `followUp` da
+  prévia, do item da fila, do `open`, do `send-video` e do histórico, e fica gravada em
+  `contact_attempt.follow_up_message`. Não entra no `wa.me` (a área de transferência está com
+  a imagem): a tela tem "Copiar frase de benefícios". Opcional: sem template padrão, ou com
+  `{{meuNome}}` vazio, simplesmente não há frase — nunca bloqueia o envio.
 - **Link**: `https://wa.me/{dígitos do E.164}?text=…` com o texto em UTF-8 e espaço como `%20`
   (o `URLEncoder` é de formulário e põe `+` no lugar do espaço, que o WhatsApp mostraria no
   texto; um `+` de verdade sai como `%2B`).
@@ -380,7 +388,8 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   V4 campos de importação dos resultados do Google, V5 client_event,
                                   V6 índices dos relatórios, V7 busca em grade + geocode_cache,
                                   V8 resultados de outra cidade, V9 comodidades e nota do Google,
-                                  V10 polonês (país PL + templates)
+                                  V10 polonês (país PL + templates), V11 frases de benefícios
+                                  (finalidades novas + contact_attempt.follow_up_message)
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
