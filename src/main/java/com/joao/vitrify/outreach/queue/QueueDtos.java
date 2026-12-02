@@ -45,6 +45,7 @@ final class QueueDtos {
      * @param windowOpensAt  se fechada: a próxima abertura (null = nenhuma na próxima semana)
      * @param blockers       o que impede o envio deste cliente (além do limite/intervalo do dia)
      * @param contactId      envio registrado (ENVIADO), para o "desfazer"
+     * @param followUp       frase de benefícios para depois da imagem (null sem template)
      */
     record Item(
             UUID id,
@@ -71,14 +72,18 @@ final class QueueDtos {
             Instant windowOpensAt,
             List<String> blockers,
             UUID contactId,
-            Instant undoUntil) {
+            Instant undoUntil,
+            String followUp) {
     }
 
     /** Adiado 3 vezes: saiu da seleção automática; só volta se eu fixar. */
     record Review(UUID clientId, String businessName, String category, String city, int postponeCount) {
     }
 
-    /** POST /api/queue/items/{id}/open: abrir waUrl, colar o PNG, "desfazer" até undoUntil. */
+    /**
+     * POST /api/queue/items/{id}/open: abrir waUrl, colar o PNG, "desfazer" até undoUntil; depois
+     * da imagem, copiar followUp (a frase de benefícios; null sem template).
+     */
     record Opened(
             UUID contactId,
             UUID itemId,
@@ -87,7 +92,8 @@ final class QueueDtos {
             String message,
             String locale,
             Instant sentAt,
-            Instant undoUntil) {
+            Instant undoUntil,
+            String followUp) {
     }
 
     record SkipRequest(String reason) {

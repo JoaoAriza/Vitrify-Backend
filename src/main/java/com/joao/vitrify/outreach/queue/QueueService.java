@@ -334,7 +334,8 @@ public class QueueService {
         item.markSent(preview.showcase().getId(), ctx.now());
         return new QueueDtos.Opened(attempt.getId(), item.getId(),
                 WhatsAppLinks.chat(client.getPhoneE164(), preview.message()), pngUrl(preview.showcase().getId()),
-                preview.message(), preview.locale(), attempt.getSentAt(), attempt.undoDeadline());
+                preview.message(), preview.locale(), attempt.getSentAt(), attempt.undoDeadline(),
+                attempt.getFollowUpMessage());
     }
 
     /** "Desfazer" (até 10 s): o envio deixa de contar e o item volta a ser a vez dele. */
@@ -525,12 +526,14 @@ public class QueueService {
                 : windows.next(ctx.now(), FirstContactGuard.WINDOW_HORIZON).map(SendWindows.Interval::start).orElse(null);
 
         String message = null;
+        String followUp = null;
         UUID showcaseId = item.getShowcaseId();
         List<String> blockers = List.of();
         ContactAttempt sent = null;
         if (item.isPending()) {
             ContactService.Draft draft = contacts.firstContactDraft(client, ctx.settings());
             message = draft.message();
+            followUp = draft.followUp();
             if (draft.showcase() != null) {
                 showcaseId = draft.showcase().getId();
             }
@@ -540,13 +543,15 @@ public class QueueService {
         } else if (item.getStatus() == QueueItem.Status.ENVIADO) {
             sent = attempts.findFirstByQueueItemIdAndUndoneFalseOrderBySentAtDesc(item.getId()).orElse(null);
             message = sent == null ? null : sent.getMessageRendered();
+            followUp = sent == null ? null : sent.getFollowUpMessage();
         }
         return new QueueDtos.Item(item.getId(), client.getId(), client.getBusinessName(), client.getCategory(),
                 client.getCity(), client.getCountryCode(), client.getLocale(), clientZone.getId(), item.getStatus(),
                 item.getSelectionReason(), item.getPosition(), item.getPostponeCount(), item.getPriorityScore(),
                 item.getReleasedAt(), item.getSentAt(), item.getSkipReason(), message, showcaseId,
                 pngUrl(showcaseId), open.isPresent(), open.map(SendWindows.Interval::end).orElse(null), opensAt,
-                blockers, sent == null ? null : sent.getId(), sent == null ? null : sent.undoDeadline());
+                blockers, sent == null ? null : sent.getId(), sent == null ? null : sent.undoDeadline(),
+                followUp);
     }
 
     /** "Próximo em 2:13": quando o próximo deve ser liberado (intervalo e janela). */

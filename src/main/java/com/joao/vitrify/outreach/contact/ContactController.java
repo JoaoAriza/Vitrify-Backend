@@ -41,7 +41,7 @@ class ContactController {
                            List<String> blockers, UUID templateId, String templateName, ShowcaseRef showcase,
                            String phoneType, boolean whatsappEnabled, long sentToday, int dailyCap,
                            Instant nextAllowedAt, Instant windowOpensAt, Instant windowClosesAt,
-                           String brakeReason) {
+                           String brakeReason, String followUp) {
     }
 
     record WhatsappLinkResponse(String url, String message, String locale, String phoneType) {
@@ -51,15 +51,16 @@ class ContactController {
     }
 
     record SendResponse(UUID contactId, ContactKind kind, String url, String message, String locale,
-                        ShowcaseRef showcase, Instant sentAt, Instant undoUntil) {
+                        ShowcaseRef showcase, Instant sentAt, Instant undoUntil, String followUp) {
     }
 
     record ContactResponse(UUID id, ContactKind kind, String locale, String message, UUID showcaseId,
-                           UUID templateId, Instant sentAt, boolean undone, Instant undoUntil) {
+                           UUID templateId, Instant sentAt, boolean undone, Instant undoUntil, String followUp) {
 
         static ContactResponse of(ContactAttempt a) {
             return new ContactResponse(a.getId(), a.getKind(), a.getLocale(), a.getMessageRendered(),
-                    a.getShowcaseId(), a.getTemplateId(), a.getSentAt(), a.isUndone(), ContactService.undoUntil(a));
+                    a.getShowcaseId(), a.getTemplateId(), a.getSentAt(), a.isUndone(), ContactService.undoUntil(a),
+                    a.getFollowUpMessage());
         }
     }
 
@@ -81,7 +82,7 @@ class ContactController {
         return new PreviewResponse(p.kind(), p.locale(), p.message(), p.url(), p.canSend(), p.blockers(),
                 p.templateId(), p.templateName(), ShowcaseRef.of(p.showcase()), client.getPhoneType(),
                 client.isWhatsappEnabled(), p.sentToday(), p.dailyCap(), p.nextAllowedAt(), p.windowOpensAt(),
-                p.windowClosesAt(), p.brakeReason());
+                p.windowClosesAt(), p.brakeReason(), p.followUp());
     }
 
     /** Spec §6: link da conversa, só para quem já recebeu o primeiro contato (senão 409). */
@@ -102,7 +103,7 @@ class ContactController {
         Sent sent = contacts.send(clientId, kind, request.showcaseId(), request.templateId());
         ContactAttempt a = sent.attempt();
         return new SendResponse(a.getId(), a.getKind(), sent.url(), a.getMessageRendered(), a.getLocale(),
-                ShowcaseRef.of(sent.showcase()), a.getSentAt(), sent.undoUntil());
+                ShowcaseRef.of(sent.showcase()), a.getSentAt(), sent.undoUntil(), a.getFollowUpMessage());
     }
 
     @PostMapping("/api/contacts/{contactId}/undo")

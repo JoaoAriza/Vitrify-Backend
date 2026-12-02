@@ -28,7 +28,7 @@ class VideoSendController {
     }
 
     record SentVideo(UUID contactId, String waUrl, String videoUrl, String message, String locale, Instant sentAt,
-                     Instant undoUntil) {
+                     Instant undoUntil, String followUp) {
     }
 
     private final ContactService contacts;
@@ -73,6 +73,6 @@ class VideoSendController {
         ContactAttempt a = sent.attempt();
         return new SentVideo(a.getId(), sent.url(),
                 "/api/showcases/" + sent.showcase().getId() + "/video?variant=envio", a.getMessageRendered(),
-                a.getLocale(), a.getSentAt(), sent.undoUntil());
+                a.getLocale(), a.getSentAt(), sent.undoUntil(), a.getFollowUpMessage());
     }
 }
