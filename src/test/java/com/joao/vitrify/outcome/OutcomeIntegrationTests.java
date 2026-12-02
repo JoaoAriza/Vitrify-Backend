@@ -8,6 +8,7 @@ import com.joao.vitrify.showcase.ShowcaseService;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.http.HttpResponse;
+import java.sql.Timestamp;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,6 +52,12 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         String id = JsonPath.read(created.body(), "$.id");
         showcases.createVersion(UUID.fromString(id));
+        // Os dois gravam a hora real do computador: sem isto, depois de WED_10H eles ficariam no
+        // futuro do relógio do teste, e a linha do tempo sairia fora de ordem.
+        jdbc.update("update client set created_at = ? where id = ?::uuid",
+                Timestamp.from(clock.instant().minus(Duration.ofMinutes(2))), id);
+        jdbc.update("update showcase set created_at = ? where client_id = ?::uuid",
+                Timestamp.from(clock.instant().minus(Duration.ofMinutes(1))), id);
         return id;
     }
 
