@@ -174,7 +174,8 @@ class ShowcaseIntegrationTests extends LoggedInIntegrationTest {
         Map<String, byte[]> entries = unzip(response.body());
         assertThat(entries).containsKeys("index.html", "assets/style.css", "assets/photo.jpg", "LEIAME.txt",
                 "assets/fonts/montserrat-latin-700-normal.woff2", "assets/fonts/montserrat-OFL.txt",
-                "assets/fonts/open-sans-latin-400-normal.woff2");
+                "assets/fonts/open-sans-latin-400-normal.woff2", "assets/fonts/montserrat-latin-ext-700-normal.woff2",
+                "assets/fonts/open-sans-latin-ext-400-normal.woff2");
         String index = new String(entries.get("index.html"), StandardCharsets.UTF_8);
         assertThat(index).contains("href=\"assets/style.css\"", "src=\"assets/photo.jpg\"")
                 .doesNotContain("data:font", "data:image");
