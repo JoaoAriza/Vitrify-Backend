@@ -243,3 +243,39 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-
 @media (min-width: 720px) {
   .rating { grid-template-columns: auto 1fr; }
 }
+
+/* ── Fundo do topo (foto ou vídeo do cadastro) ── */
+/* Cobre a seção do topo; cada modelo põe a película escura por cima (z-index -1) e o texto
+   claro. A capa (img) e o vídeo ocupam o mesmo lugar: o vídeo, depois no HTML, fica na frente. */
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: reduce) { .hero-bg-video { display: none; } }
+
+/* ── Galeria ── */
+/* 2 por linha no celular (8 fotos em uma coluna seria rolagem demais); no desktop, quantas couberem. */
+.gallery { display: grid; gap: 0.5rem; grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 720px) {
+  .gallery { gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+}
+.gallery-item {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.gallery-item img, .gallery-item video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: reduce) { .gallery-item video { display: none; } }

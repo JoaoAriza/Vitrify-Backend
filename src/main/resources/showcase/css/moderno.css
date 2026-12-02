@@ -69,3 +69,35 @@
 
 /* Destaques encostados no hero (o hero já tem respiro embaixo). */
 .t-moderno .highlights-band { padding-top: 0; }
+
+/* Fundo do topo do cadastro (foto ou vídeo): película escura e texto branco por cima.
+   No celular a película é uniforme (texto e botões empilhados); no desktop, mais escura
+   do lado do texto e mais clara do lado de onde a imagem aparece. */
+.has-hero-bg .split {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(4rem, 12vw, 7.5rem) 0;
+  background: #16181d;
+  color: #ffffff;
+}
+.has-hero-bg .split::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(0, 0, 0, 0.62);
+}
+.has-hero-bg .split-text h1 { color: inherit; }
+.has-hero-bg .chip { background: rgba(255, 255, 255, 0.16); color: inherit; }
+.has-hero-bg .split .muted { color: rgba(255, 255, 255, 0.85); }
+.has-hero-bg .text-link { color: inherit; }
+/* O botão na cor primária some na película escura: vai na cor de destaque (ou na do fundo). */
+.has-hero-bg .split .btn-primary { background: var(--cta); color: var(--on-cta); }
+@media (min-width: 860px) {
+  .has-hero-bg .split::after {
+    background: linear-gradient(90deg, rgba(0, 0, 0, 0.8) 0%, rgba(0, 0, 0, 0.6) 50%, rgba(0, 0, 0, 0.3) 100%);
+  }
+}
+/* Sem foto do lado (o fundo é a imagem): os destaques ganham respiro de novo. */
+.t-moderno.has-hero-bg .highlights-band { padding-top: clamp(2rem, 5vw, 3rem); }

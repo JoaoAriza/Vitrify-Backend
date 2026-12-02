@@ -8,7 +8,8 @@
 
 <main class="page">
   <header class="intro">
-    <span th:unless="${view.photoSrc}" class="intro-icon"><svg th:replace="~{icons :: ${view.icon}}"></svg></span>
+    <th:block th:replace="~{fragments :: heroBackground}"></th:block>
+    <span th:unless="${view.photoSrc != null or view.hasHeroBg}" class="intro-icon"><svg th:replace="~{icons :: ${view.icon}}"></svg></span>
     <p class="eyebrow"><span th:text="${view.category}">Categoria</span> · <span th:text="${view.cityLine}">Cidade</span></p>
     <h1 th:text="${view.name}">Nome</h1>
     <p class="lead" th:if="${view.tagline}" th:text="${view.tagline}">Slogan</p>
@@ -35,6 +36,13 @@
     <h2 class="row-label" th:text="${view.servicesTitle}">Serviços</h2>
     <div class="row-body">
       <ul th:replace="~{fragments :: serviceList}"></ul>
+    </div>
+  </section>
+
+  <section class="row" id="galeria" th:if="${view.hasGallery}">
+    <h2 class="row-label" th:text="${view.labels['gallery']}">Galeria</h2>
+    <div class="row-body">
+      <div th:replace="~{fragments :: gallery}"></div>
     </div>
   </section>
 

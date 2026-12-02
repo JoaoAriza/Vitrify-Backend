@@ -110,6 +110,77 @@ public final class ShowcaseView {
         }
     }
 
+    /** Uma foto ou um vídeo do fundo do topo / da galeria. */
+    public static final class Media {
+        private final boolean video;
+        private final String src;
+        private final String poster;
+        private final int width;
+        private final int height;
+        private final String label;
+
+        Media(boolean video, String src, String poster, int width, int height, String label) {
+            this.video = video;
+            this.src = src;
+            this.poster = poster;
+            this.width = width;
+            this.height = height;
+            this.label = label;
+        }
+
+        public boolean isVideo() {
+            return video;
+        }
+
+        public String getSrc() {
+            return src;
+        }
+
+        /** Vídeo: a capa (data URI no INLINE). */
+        public String getPoster() {
+            return poster;
+        }
+
+        public int getWidth() {
+            return width;
+        }
+
+        public int getHeight() {
+            return height;
+        }
+
+        /** Texto alternativo ("Foto 2", "Vídeo 1"); vazio no fundo (decorativo). */
+        public String getLabel() {
+            return label;
+        }
+    }
+
+    /** Fundo do topo (foto ou vídeo) com o texto por cima; nulo = o topo de sempre do modelo. */
+    Media heroBg;
+    List<Media> gallery = List.of();
+    /** "lazy" no ZIP publicado; nulo no INLINE (o PNG de página inteira não rola até as fotos). */
+    String lazyLoading;
+
+    public Media getHeroBg() {
+        return heroBg;
+    }
+
+    public boolean isHasHeroBg() {
+        return heroBg != null;
+    }
+
+    public List<Media> getGallery() {
+        return gallery;
+    }
+
+    public boolean isHasGallery() {
+        return !gallery.isEmpty();
+    }
+
+    public String getLazyLoading() {
+        return lazyLoading;
+    }
+
     String lang;
     String title;
     String name;

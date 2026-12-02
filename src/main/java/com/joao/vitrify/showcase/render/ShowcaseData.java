@@ -47,7 +47,26 @@ public record ShowcaseData(
         List<Amenity> amenities,
         BigDecimal googleRating,
         Integer googleRatingCount,
-        String googleMapsUri) {
+        String googleMapsUri,
+        ShowcaseMedia media) {
+
+    /** Sem mídia de fundo/galeria — o formato das versões geradas antes da V12. */
+    public ShowcaseData(String businessName, String category, String city, String region, String countryCode,
+                        String address, String phoneE164, String phoneDisplay, boolean whatsappEnabled, String email,
+                        String website, String instagram, String facebook, String tagline, String about,
+                        List<ServiceItem> services, Map<Weekday, List<TimeRange>> openingHours, String locale,
+                        Theme theme, boolean hasPhoto, int photoWidth, int photoHeight, int year,
+                        List<Amenity> amenities, BigDecimal googleRating, Integer googleRatingCount,
+                        String googleMapsUri) {
+        this(businessName, category, city, region, countryCode, address, phoneE164, phoneDisplay, whatsappEnabled,
+                email, website, instagram, facebook, tagline, about, services, openingHours, locale, theme, hasPhoto,
+                photoWidth, photoHeight, year, amenities, googleRating, googleRatingCount, googleMapsUri, null);
+    }
+
+    /** A mídia, ou nenhuma (versões antigas não têm o campo). */
+    public ShowcaseMedia mediaOrNone() {
+        return media == null ? ShowcaseMedia.NONE : media;
+    }
 
     /** Sem o que veio do Google — o formato das versões geradas antes das comodidades. */
     public ShowcaseData(String businessName, String category, String city, String region, String countryCode,
@@ -57,6 +76,6 @@ public record ShowcaseData(
                         Theme theme, boolean hasPhoto, int photoWidth, int photoHeight, int year) {
         this(businessName, category, city, region, countryCode, address, phoneE164, phoneDisplay, whatsappEnabled,
                 email, website, instagram, facebook, tagline, about, services, openingHours, locale, theme, hasPhoto,
-                photoWidth, photoHeight, year, null, null, null, null);
+                photoWidth, photoHeight, year, null, null, null, null, null);
     }
 }

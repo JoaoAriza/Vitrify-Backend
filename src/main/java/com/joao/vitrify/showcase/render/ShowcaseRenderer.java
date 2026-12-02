@@ -69,8 +69,13 @@ public class ShowcaseRenderer {
      * @param photoJpeg bytes da foto (só no modo INLINE; no EXPORT a foto é assets/photo.jpg)
      */
     public String render(TemplateCode template, ShowcaseData data, RenderMode mode, byte[] photoJpeg) {
+        return renderWith(template, data, mode, RenderAssets.photoOnly(photoJpeg));
+    }
+
+    /** Com a mídia da versão (fundo do topo e galeria): no INLINE, as fotos e capas vão como data URI. */
+    public String renderWith(TemplateCode template, ShowcaseData data, RenderMode mode, RenderAssets assets) {
         Context context = new Context(Locale.forLanguageTag(data.locale()));
-        context.setVariable("view", view(template, data, mode, photoJpeg));
+        context.setVariable("view", view(template, data, mode, assets));
         return engine.process(template.code(), context);
     }
 
@@ -85,7 +90,8 @@ public class ShowcaseRenderer {
 
     // ── Modelo de visão ──────────────────────────────────────────────────────
 
-    ShowcaseView view(TemplateCode template, ShowcaseData d, RenderMode mode, byte[] photoJpeg) {
+    ShowcaseView view(TemplateCode template, ShowcaseData d, RenderMode mode, RenderAssets assets) {
+        byte[] photoJpeg = assets == null ? null : assets.photo();
         Locale locale = Locale.forLanguageTag(d.locale());
         Map<String, String> labels = ShowcaseLabels.forLocale(d.locale());
         ShowcaseView v = new ShowcaseView();
@@ -138,6 +144,7 @@ public class ShowcaseRenderer {
             v.photoWidth = d.photoWidth();
             v.photoHeight = d.photoHeight();
         }
+        media(template, d.mediaOrNone(), mode, assets, labels, v);
 
         CategoryIcon categoryIcon = CategoryIcon.forCategory(d.category());
         v.servicesTitle = labels.get(FOOD.contains(categoryIcon) ? "menuTitle" : "services");
@@ -164,9 +171,61 @@ public class ShowcaseRenderer {
         boolean dark = theme.mode() == ThemeMode.DARK;
         v.cssVariables = cssVariables(theme);
         v.themeColor = theme.primary();
-        v.bodyClass = "t-" + template.code() + (d.hasPhoto() ? " has-photo" : " no-photo") + (dark ? " is-dark" : "");
+        v.bodyClass = "t-" + template.code() + (d.hasPhoto() ? " has-photo" : " no-photo")
+                + (v.heroBg != null ? " has-hero-bg" : "") + (dark ? " is-dark" : "");
         v.inlineCss = mode == RenderMode.INLINE ? stylesheet(template, theme.fontPair(), RenderMode.INLINE) : null;
         return v;
+    }
+
+    /**
+     * Fundo do topo e galeria. O fundo é a mídia própria (foto ou vídeo) ou, se o cadastro
+     * ligou o fundo sem enviar mídia, a foto principal. A foto principal não se repete: se ela
+     * virou o fundo, sai do lugar de sempre; no clássico o topo inteiro já é o fundo, então
+     * a mídia própria toma o lugar da foto.
+     */
+    private static void media(TemplateCode template, ShowcaseMedia media, RenderMode mode, RenderAssets assets,
+                              Map<String, String> labels, ShowcaseView v) {
+        if (media.hero() != null) {
+            v.heroBg = media(media.hero(), mode, assets, "");
+        } else if (media.heroFromPhoto() && v.photoSrc != null) {
+            v.heroBg = new ShowcaseView.Media(false, v.photoSrc, null, v.photoWidth, v.photoHeight, "");
+        }
+        if (v.heroBg != null && (template == TemplateCode.CLASSICO || media.hero() == null)) {
+            v.photoSrc = null;
+        }
+
+        List<ShowcaseView.Media> gallery = new ArrayList<>();
+        int photos = 0;
+        int videos = 0;
+        for (ShowcaseMedia.Item item : media.gallery() == null ? List.<ShowcaseMedia.Item>of() : media.gallery()) {
+            String label = item.video()
+                    ? labels.get("galleryVideo").replace("{0}", Integer.toString(++videos))
+                    : labels.get("galleryPhoto").replace("{0}", Integer.toString(++photos));
+            gallery.add(media(item, mode, assets, label));
+        }
+        v.gallery = List.copyOf(gallery);
+        // O PNG é a página inteira de uma vez: com "lazy", as fotos de baixo podiam sair em branco.
+        v.lazyLoading = mode == RenderMode.EXPORT ? "lazy" : null;
+    }
+
+    /**
+     * EXPORT: tudo em assets/media/. INLINE: foto e capa do vídeo como data URI (o PNG e o
+     * vídeo de rolagem não carregam nada da rede: o vídeo aparece pela capa); o vídeo em si
+     * vem de /preview/{slug}/media/, só para quem abre a prévia no painel.
+     */
+    private static ShowcaseView.Media media(ShowcaseMedia.Item item, RenderMode mode, RenderAssets assets,
+                                            String label) {
+        if (mode == RenderMode.EXPORT) {
+            return new ShowcaseView.Media(item.video(), "assets/media/" + item.file(),
+                    item.poster() == null ? null : "assets/media/" + item.poster(), item.width(), item.height(), label);
+        }
+        String still = item.video() ? item.poster() : item.file();
+        String stillUri = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(Objects.requireNonNull(
+                assets == null ? null : assets.mediaBytes(still), "INLINE com mídia exige os bytes de " + still));
+        return item.video()
+                ? new ShowcaseView.Media(true, assets.mediaBase() + item.file(), stillUri, item.width(), item.height(),
+                        label)
+                : new ShowcaseView.Media(false, stillUri, null, item.width(), item.height(), label);
     }
 
     /**

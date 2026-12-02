@@ -16,6 +16,7 @@
 
 <main>
   <section class="split">
+    <th:block th:replace="~{fragments :: heroBackground}"></th:block>
     <div class="container split-inner">
       <div class="split-text">
         <span class="chip" th:text="${view.category}">Categoria</span>
@@ -29,7 +30,9 @@
           <a class="text-link" th:if="${view.hasServices}" href="#servicos" th:text="${view.servicesTitle}">Ver serviços</a>
         </div>
       </div>
-      <div class="split-media">
+      <!--/* Com fundo no topo, o painel com ícone sai: o fundo já é a imagem (a foto principal
+             continua aqui se o fundo for outra mídia). */-->
+      <div class="split-media" th:if="${view.photoSrc != null or !view.hasHeroBg}">
         <img th:if="${view.photoSrc}" class="media-photo" th:src="${view.photoSrc}" th:alt="${view.name}"
              th:width="${view.photoWidth}" th:height="${view.photoHeight}" fetchpriority="high">
         <div th:unless="${view.photoSrc}" class="media-panel">
@@ -58,6 +61,13 @@
     <div class="container">
       <h2 class="section-title" th:text="${view.servicesTitle}">Serviços</h2>
       <div th:replace="~{fragments :: serviceCards}"></div>
+    </div>
+  </section>
+
+  <section id="galeria" class="section" th:if="${view.hasGallery}">
+    <div class="container">
+      <h2 class="section-title" th:text="${view.labels['gallery']}">Galeria</h2>
+      <div th:replace="~{fragments :: gallery}"></div>
     </div>
   </section>
 

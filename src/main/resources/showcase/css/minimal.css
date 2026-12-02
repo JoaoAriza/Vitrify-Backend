@@ -43,3 +43,29 @@
 @media (min-width: 760px) {
   .row-wide { grid-template-columns: 1fr; }
 }
+
+/* Fundo do topo do cadastro (foto ou vídeo): o bloco de abertura vira um cartão escuro com
+   a imagem e o texto branco por cima. */
+.has-hero-bg .intro {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(3rem, 9vw, 5.5rem) clamp(1.5rem, 5vw, 3.5rem);
+  border-bottom: none;
+  border-radius: 0.75rem;
+  background: #16181d;
+  color: #ffffff;
+}
+.has-hero-bg .intro::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(0, 0, 0, 0.6);
+}
+.has-hero-bg .intro h1 { color: inherit; }
+.has-hero-bg .intro .eyebrow, .has-hero-bg .intro .lead { color: rgba(255, 255, 255, 0.88); }
+.has-hero-bg .intro .btn-primary { background: var(--cta); color: var(--on-cta); }
+@media (min-width: 720px) {
+  .row .gallery { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+}

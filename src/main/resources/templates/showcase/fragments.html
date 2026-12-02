@@ -9,7 +9,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!--/* Sem script nenhum: mesmo que um escape falhasse, nada executaria. */-->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; base-uri 'none'; form-action 'none'">
   <meta name="robots" content="noindex, nofollow">
   <title th:text="${view.title}">Vitrine</title>
   <meta name="description" th:if="${view.tagline}" th:content="${view.tagline}">
@@ -19,6 +19,26 @@
 </head>
 
 <body>
+
+<!--/* ── Fundo do topo: foto ou vídeo do cadastro, com o texto por cima (decorativo: alt vazio).
+       No vídeo, a capa fica embaixo dele: é o que aparece no PNG, no vídeo de rolagem,
+       enquanto carrega e para quem pede menos movimento (o CSS esconde o vídeo). Sem som. ── */-->
+<th:block th:fragment="heroBackground" th:if="${view.hasHeroBg}">
+  <img class="hero-bg" th:src="${view.heroBg.video} ? ${view.heroBg.poster} : ${view.heroBg.src}" alt=""
+       th:width="${view.heroBg.width}" th:height="${view.heroBg.height}" fetchpriority="high">
+  <video th:if="${view.heroBg.video}" class="hero-bg hero-bg-video" th:src="${view.heroBg.src}"
+         autoplay muted loop playsinline aria-hidden="true"></video>
+</th:block>
+
+<!--/* ── Galeria: fotos e vídeos (mudos, em loop) do cadastro. O texto alternativo fica na
+       imagem; no vídeo, a capa é a imagem e o vídeo por cima é só movimento. ── */-->
+<div th:fragment="gallery" class="gallery">
+  <figure th:each="item : ${view.gallery}" class="gallery-item" th:classappend="${item.video} ? 'is-video'">
+    <img th:src="${item.video} ? ${item.poster} : ${item.src}" th:alt="${item.label}"
+         th:width="${item.width}" th:height="${item.height}" th:loading="${view.lazyLoading}">
+    <video th:if="${item.video}" th:src="${item.src}" autoplay muted loop playsinline aria-hidden="true"></video>
+  </figure>
+</div>
 
 <!--/* ── Serviços ── */-->
 <ul th:fragment="serviceList" class="service-list">

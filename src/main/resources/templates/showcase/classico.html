@@ -12,6 +12,7 @@
     <nav class="topnav" th:aria-label="${view.labels['menu']}">
       <a th:if="${view.hasAbout}" href="#sobre" th:text="${view.labels['about']}">Sobre</a>
       <a th:if="${view.hasServices}" href="#servicos" th:text="${view.servicesTitle}">Serviços</a>
+      <a th:if="${view.hasGallery}" href="#galeria" th:text="${view.labels['gallery']}">Galeria</a>
       <a th:if="${view.hasAmenities}" href="#comodidades" th:text="${view.labels['amenities']}">Comodidades</a>
       <a th:if="${view.hasRating}" href="#avaliacoes" th:text="${view.labels['ratingTitle']}">Avaliações</a>
       <a th:if="${view.hasHours}" href="#horario" th:text="${view.labels['hours']}">Horário</a>
@@ -22,10 +23,11 @@
 
 <main id="inicio">
   <section class="hero">
+    <th:block th:replace="~{fragments :: heroBackground}"></th:block>
     <img th:if="${view.photoSrc}" class="hero-photo" th:src="${view.photoSrc}" th:alt="${view.name}"
          th:width="${view.photoWidth}" th:height="${view.photoHeight}" fetchpriority="high">
     <div class="container hero-content">
-      <span th:unless="${view.photoSrc}" class="hero-icon"><svg th:replace="~{icons :: ${view.icon}}"></svg></span>
+      <span th:unless="${view.photoSrc != null or view.hasHeroBg}" class="hero-icon"><svg th:replace="~{icons :: ${view.icon}}"></svg></span>
       <p class="hero-kicker" th:text="${view.category}">Categoria</p>
       <h1 th:text="${view.name}">Nome</h1>
       <p class="hero-tagline" th:if="${view.tagline}" th:text="${view.tagline}">Slogan</p>
@@ -61,6 +63,13 @@
         <h2 class="section-title" th:text="${view.servicesTitle}">Serviços</h2>
         <ul th:replace="~{fragments :: serviceList}"></ul>
       </div>
+    </div>
+  </section>
+
+  <section id="galeria" class="section" th:if="${view.hasGallery}">
+    <div class="container">
+      <h2 class="section-title" th:text="${view.labels['gallery']}">Galeria</h2>
+      <div th:replace="~{fragments :: gallery}"></div>
     </div>
   </section>
 
