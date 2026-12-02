@@ -184,13 +184,14 @@ fica sem essa parte.
 
 ## Contato pelo WhatsApp (resumo)
 
-Modo assistido: o app monta o link `wa.me` com o texto no idioma do cliente e **registra** o
-envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai colada à mão).
+Modo assistido: o app monta o link da conversa no **WhatsApp Web** com o texto no idioma do
+cliente e **registra** o envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai
+colada à mão).
 
 | Endpoint | O que faz |
 |---|---|
 | `GET /api/clients/{id}/contact-preview?kind=&showcaseId=&templateId=` | texto pronto + bloqueios + contador do dia + janela (não registra nada) |
-| `POST /api/clients/{id}/contacts` | `{kind: "TEXTO", templateId?}` → registra a conversa e devolve o link `wa.me` (o primeiro contato → 409: sai pela Fila do dia) |
+| `POST /api/clients/{id}/contacts` | `{kind: "TEXTO", templateId?}` → registra a conversa e devolve o link da conversa (o primeiro contato → 409: sai pela Fila do dia) |
 | `POST /api/contacts/{id}/undo` | desfaz um envio em até 10 s |
 | `GET /api/clients/{id}/contacts` | histórico de envios do cliente |
 | `GET /api/clients/{id}/whatsapp-link` | link da conversa sem texto (409 antes do primeiro contato) |
@@ -218,12 +219,15 @@ envio; quem aperta "enviar" no WhatsApp é você (a imagem da amostra vai colada
   mídia — `BENEFICIOS_AMOSTRA` (curta, depois da imagem do primeiro contato) e
   `BENEFICIOS_VIDEO` (completa, em tópicos, depois do vídeo). Sai pronta no `followUp` da
   prévia, do item da fila, do `open`, do `send-video` e do histórico, e fica gravada em
-  `contact_attempt.follow_up_message`. Não entra no `wa.me` (a área de transferência está com
+  `contact_attempt.follow_up_message`. Não entra no link (a área de transferência está com
   a imagem): a tela tem "Copiar frase de benefícios". Opcional: sem template padrão, ou com
   `{{meuNome}}` vazio, simplesmente não há frase — nunca bloqueia o envio.
-- **Link**: `https://wa.me/{dígitos do E.164}?text=…` com o texto em UTF-8 e espaço como `%20`
-  (o `URLEncoder` é de formulário e põe `+` no lugar do espaço, que o WhatsApp mostraria no
-  texto; um `+` de verdade sai como `%2B`).
+- **Link**: `https://web.whatsapp.com/send?phone={dígitos do E.164}&text=…`, direto no WhatsApp
+  Web — o `wa.me`, no computador, para numa página intermediária ("Continuar para a conversa" →
+  "usar o WhatsApp Web") a cada envio. Texto em UTF-8 e espaço como `%20` (o `URLEncoder` é de
+  formulário e põe `+` no lugar do espaço, que o WhatsApp mostraria no texto; um `+` de verdade
+  sai como `%2B`). O botão de WhatsApp da **vitrine** continua `wa.me` (quem abre o site está no
+  celular).
 - **Desfazer**: 10 s (+3 s de folga para a rede); o envio desfeito sai da contagem do dia e o
   cliente volta de `ENVIADO` para `VITRINE_GERADA` se não sobrou outra amostra ativa.
 

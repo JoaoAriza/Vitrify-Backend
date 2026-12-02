@@ -16,8 +16,8 @@ dono, João). Fluxo:
 2. Importa o lead (vira cliente, com as comodidades e a nota do Google) ou cadastra à mão.
 3. Gera **vitrines** (sites de exemplo) em 3 modelos — clássico, moderno, minimal — com PNG
    desktop/mobile, ZIP publicável e vídeo (rolagem da página, FFmpeg).
-4. Primeiro contato pelo **WhatsApp no modo assistido** (o sistema prepara o `wa.me` com a
-   mensagem no idioma do país; o dono envia) — **só pela Fila do dia**, com trava de limite.
+4. Primeiro contato pelo **WhatsApp no modo assistido** (o sistema prepara o link do WhatsApp
+   Web com a mensagem no idioma do país; o dono envia) — **só pela Fila do dia**, com trava de limite.
 5. Registra resposta, aceite da amostra, recusa, fechamento → histórico → **relatórios**.
 6. O vídeo só vai depois que o cliente aceita a amostra.
 
