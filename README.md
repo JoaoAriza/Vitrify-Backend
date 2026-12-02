@@ -260,6 +260,13 @@ clico e envio (HANDOFF §4.9).
   e a **nota** com o número de avaliações e o link do lugar (só leitura; a vitrine mostra se
   "mostrar a nota na vitrine" — marcado sozinho quando a nota é 4,0 ou mais). Feita fora da
   transação; sem chave, sem cota ou com erro do Google, importa do mesmo jeito sem comodidades.
+  **Por tipo de negócio** (pela categoria, o mesmo classificador do ícone da vitrine: comida, loja,
+  beleza, saúde, academia, pet, automotivo, escritório, serviços em casa, outros): cada um vê as
+  suas comodidades (loja: provador, troca facilitada, retirada na loja; beleza: hora marcada…) e
+  as comuns a todos (acessibilidade, pagamento com Pix e parcelamento, estacionamento, banheiro,
+  Wi-Fi, ar-condicionado). `GET /api/amenities?category=` devolve o catálogo da categoria; ao
+  salvar, o que não vale para a categoria é descartado. As que o Google não informa (provador,
+  hora marcada…) são marcadas no cadastro.
   O texto das avaliações não é trazido (termos do Google e dado de terceiros) nem o cardápio
   (a API não tem); o cardápio entra pelo "colar lista" do cadastro.
 - **`known_place`** (só `place_id` + status, para sempre): VISTO → DESCARTADO → IMPORTADO →
