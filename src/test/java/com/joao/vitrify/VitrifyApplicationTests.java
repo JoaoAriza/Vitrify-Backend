@@ -17,7 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class VitrifyApplicationTests {
 
     private static final List<String> SUPPORTED_LOCALES =
-            List.of("pt-BR", "pt-PT", "es", "en", "fr", "de", "it");
+            List.of("pt-BR", "pt-PT", "es", "en", "fr", "de", "it", "pl");
 
     @LocalServerPort
     private int port;

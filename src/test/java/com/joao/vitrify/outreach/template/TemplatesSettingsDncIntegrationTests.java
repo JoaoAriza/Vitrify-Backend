@@ -58,7 +58,7 @@ class TemplatesSettingsDncIntegrationTests extends LoggedInIntegrationTest {
         String list = api.get("/api/message-templates").body();
 
         assertThat((List<String>) JsonPath.read(list, "$[?(@.isDefault == true && @.purpose == 'AMOSTRA')].locale"))
-                .containsExactlyInAnyOrder("pt-BR", "pt-PT", "es", "en", "fr", "de", "it");
+                .containsExactlyInAnyOrder("pt-BR", "pt-PT", "es", "en", "fr", "de", "it", "pl");
     }
 
     @Test

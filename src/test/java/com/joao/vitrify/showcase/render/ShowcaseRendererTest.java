@@ -159,7 +159,7 @@ class ShowcaseRendererTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"en", "es", "fr", "it", "de", "pt-PT", "pt-BR"})
+    @CsvSource({"en", "es", "fr", "it", "de", "pt-PT", "pt-BR", "pl"})
     void comodidadesEDestaquesEmTodosOsIdiomas(String locale) {
         String html = renderer.render(TemplateCode.MODERNO, mapsLead(locale), RenderMode.INLINE, null);
 
@@ -213,7 +213,19 @@ class ShowcaseRendererTest {
         assertThat(html).doesNotContain("data:font/woff2", "data:image/jpeg");
         assertThat(renderer.exportStylesheet(TemplateCode.CLASSICO, data(true, "pt-BR", "Navalha")))
                 .contains("src:url(fonts/montserrat-latin-700-normal.woff2)", "src:url(fonts/open-sans-latin-400-normal.woff2)")
+                .contains("src:url(fonts/montserrat-latin-ext-700-normal.woff2)", "src:url(fonts/open-sans-latin-ext-400-normal.woff2)")
                 .contains(".hero");
+    }
+
+    @Test
+    void fontesTemOsDoisSubsetsComUnicodeRangeParaAsLetrasPolonesas() {
+        String html = renderer.render(TemplateCode.MODERNO, data(false, "pl", "Fryzjer Łódź"), RenderMode.INLINE, null);
+
+        // O latin-ext (ą ć ę ł ń ś ź ż) entra com o intervalo dele; o latin continua com o seu,
+        // então pt/es/fr/de/it renderizam com o mesmo arquivo de antes.
+        assertThat(html).contains("unicode-range:U+0000-00FF,", "unicode-range:U+0100-02BA,");
+        assertThat(html.split("@font-face", -1)).hasSize(1 + 2 * 3); // Montserrat 700 + Open Sans 400/700, × 2 subsets
+        assertThat(html).contains("Łódź", "Usługi", "Godziny otwarcia");
     }
 
     @ParameterizedTest(name = "{0} → {1} / {2} / {3}")
@@ -225,6 +237,7 @@ class ShowcaseRendererTest {
         "fr,    Services, Lundi, Écrire sur WhatsApp",
         "de,    Leistungen, Montag, Per WhatsApp schreiben",
         "it,    Servizi, Lunedì, Scrivici su WhatsApp",
+        "pl,    Usługi, Poniedziałek, Napisz na WhatsApp",
     })
     void rotulosEDiasNoIdiomaDoCliente(String locale, String services, String monday, String cta) {
         String html = renderer.render(TemplateCode.CLASSICO, data(false, locale, "Navalha"), RenderMode.INLINE, null);
