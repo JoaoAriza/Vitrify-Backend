@@ -1,7 +1,14 @@
 package com.joao.vitrify.outreach.template;
 
-/** AMOSTRA = primeiro contato (vai com o PNG); VIDEO = texto curto do envio do vídeo. */
+/**
+ * AMOSTRA = primeiro contato (vai com o PNG); VIDEO = texto curto do envio do vídeo.
+ * BENEFICIOS_* = a frase com os motivos para ter o site, que vai depois da mídia: curta depois
+ * da imagem do primeiro contato, completa depois do vídeo. Opcionais: sem template, só não há
+ * frase para copiar (nada é bloqueado).
+ */
 public enum TemplatePurpose {
     AMOSTRA,
-    VIDEO
+    VIDEO,
+    BENEFICIOS_AMOSTRA,
+    BENEFICIOS_VIDEO
 }
