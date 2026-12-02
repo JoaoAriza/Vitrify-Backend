@@ -8,6 +8,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.ReducedMotion;
 import com.microsoft.playwright.options.ScreenshotAnimations;
 import com.microsoft.playwright.options.ScreenshotCaret;
 import com.microsoft.playwright.options.ScreenshotType;
@@ -19,8 +20,11 @@ import java.util.Map;
  *
  * <p>Tela 390×844 com deviceScaleFactor 3 → quadros de 1170×2532; o FFmpeg reduz para 1080 px
  * (supersampling: texto mais nítido). Antes do 1º quadro: fontes prontas, imagens decodificadas,
- * animações/transições zeradas, sem barra de rolagem e rolagem instantânea. Mesmo HTML = mesmos
+ * nada que se mexa com o relógio, sem barra de rolagem e rolagem instantânea. Mesmo HTML = mesmos
  * quadros.
+ *
+ * <p>Os cartões que aparecem ao rolar (modelo moderno) ficam: eles seguem a posição da rolagem,
+ * que o roteiro controla, e não o relógio. É o efeito que o lead vê no vídeo.
  *
  * <p>NÃO é thread-safe (Playwright não é): uma instância por thread, usada só por ela.
  */
@@ -30,16 +34,21 @@ final class FrameCapturer implements AutoCloseable {
     static final int VIEWPORT_HEIGHT = 844;
     static final int SCALE = 3;
 
-    /** Determinismo: nada se mexe sozinho entre um quadro e outro. */
+    /** Determinismo: nada se mexe sozinho entre um quadro e outro (as animações, ver STOP_CLOCK). */
     private static final String FREEZE_CSS = """
             *, *::before, *::after {
-              animation: none !important;
               transition: none !important;
               caret-color: transparent !important;
             }
             html { scroll-behavior: auto !important; scrollbar-width: none !important; }
             ::-webkit-scrollbar { display: none !important; }
             """;
+
+    /** Cancela as animações que andam com o relógio; as ligadas à rolagem continuam. */
+    private static final String STOP_CLOCK = """
+            () => document.getAnimations()
+              .filter(animation => animation.timeline === document.timeline)
+              .forEach(animation => animation.cancel())""";
 
     /** Rola e espera dois quadros de renderização: o screenshot já vê a posição nova. */
     private static final String SCROLL_AND_SETTLE = """
@@ -68,12 +77,14 @@ final class FrameCapturer implements AutoCloseable {
                 .setDeviceScaleFactor(SCALE)
                 .setIsMobile(true)
                 .setHasTouch(true)
+                .setReducedMotion(ReducedMotion.NO_PREFERENCE)
                 .setLocale("pt-BR");
         try (BrowserContext context = browser.newContext(options)) {
             context.route("**/*", Route::abort); // INLINE: nada vem da rede
             Page page = context.newPage();
             page.setContent(html);
             page.addStyleTag(new Page.AddStyleTagOptions().setContent(FREEZE_CSS));
+            page.evaluate(STOP_CLOCK);
             page.evaluate("() => document.fonts.ready.then(() => true)");
             page.evaluate("() => Promise.all([...document.images].map(i => i.decode().catch(() => null)))");
 
@@ -82,7 +93,8 @@ final class FrameCapturer implements AutoCloseable {
 
             Page.ScreenshotOptions shot = new Page.ScreenshotOptions()
                     .setType(ScreenshotType.PNG)
-                    .setAnimations(ScreenshotAnimations.DISABLED)
+                    // DISABLED adiantaria também as ligadas à rolagem, e o efeito sumiria do vídeo.
+                    .setAnimations(ScreenshotAnimations.ALLOW)
                     .setCaret(ScreenshotCaret.HIDE);
             double lastY = Double.NaN;
             byte[] lastFrame = null;
