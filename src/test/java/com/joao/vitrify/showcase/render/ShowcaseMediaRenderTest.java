@@ -46,7 +46,7 @@ class ShowcaseMediaRenderTest {
                 d.phoneE164(), d.phoneDisplay(), d.whatsappEnabled(), d.email(), d.website(), d.instagram(),
                 d.facebook(), d.tagline(), d.about(), d.services(), d.openingHours(), d.locale(), d.theme(),
                 d.hasPhoto(), d.photoWidth(), d.photoHeight(), d.year(), d.amenities(), d.googleRating(),
-                d.googleRatingCount(), d.googleMapsUri(), media);
+                d.googleRatingCount(), d.googleMapsUri(), media, d.testimonials());
     }
 
     static byte[] jpeg(Color color, int width, int height) throws IOException {

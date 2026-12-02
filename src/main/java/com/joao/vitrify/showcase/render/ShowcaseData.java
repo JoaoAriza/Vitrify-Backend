@@ -2,6 +2,7 @@ package com.joao.vitrify.showcase.render;
 
 import com.joao.vitrify.client.Amenity;
 import com.joao.vitrify.client.ServiceItem;
+import com.joao.vitrify.client.Testimonial;
 import com.joao.vitrify.client.TimeRange;
 import com.joao.vitrify.client.Weekday;
 import com.joao.vitrify.client.theme.Theme;
@@ -19,6 +20,8 @@ import java.util.Map;
  * @param googleRating      nota do Google — só quando o cadastro pede para mostrar; senão nulo
  * @param googleRatingCount quantas avaliações (junto com a nota)
  * @param googleMapsUri     o lugar no Google Maps ("ver as avaliações" e "como chegar")
+ * @param media             fundo do topo e galeria (V12); nulo em versões antigas
+ * @param testimonials      "O que dizem os clientes", digitados no cadastro (V13); nulo em versões antigas
  */
 public record ShowcaseData(
         String businessName,
@@ -48,7 +51,8 @@ public record ShowcaseData(
         BigDecimal googleRating,
         Integer googleRatingCount,
         String googleMapsUri,
-        ShowcaseMedia media) {
+        ShowcaseMedia media,
+        List<Testimonial> testimonials) {
 
     /** Sem mídia de fundo/galeria — o formato das versões geradas antes da V12. */
     public ShowcaseData(String businessName, String category, String city, String region, String countryCode,
@@ -60,7 +64,7 @@ public record ShowcaseData(
                         String googleMapsUri) {
         this(businessName, category, city, region, countryCode, address, phoneE164, phoneDisplay, whatsappEnabled,
                 email, website, instagram, facebook, tagline, about, services, openingHours, locale, theme, hasPhoto,
-                photoWidth, photoHeight, year, amenities, googleRating, googleRatingCount, googleMapsUri, null);
+                photoWidth, photoHeight, year, amenities, googleRating, googleRatingCount, googleMapsUri, null, null);
     }
 
     /** A mídia, ou nenhuma (versões antigas não têm o campo). */
@@ -76,6 +80,6 @@ public record ShowcaseData(
                         Theme theme, boolean hasPhoto, int photoWidth, int photoHeight, int year) {
         this(businessName, category, city, region, countryCode, address, phoneE164, phoneDisplay, whatsappEnabled,
                 email, website, instagram, facebook, tagline, about, services, openingHours, locale, theme, hasPhoto,
-                photoWidth, photoHeight, year, null, null, null, null, null);
+                photoWidth, photoHeight, year, null, null, null, null, null, null);
     }
 }
