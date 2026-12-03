@@ -24,9 +24,10 @@ public class ClientPhotoService {
 
     @Transactional
     public void upload(UUID clientId, byte[] original) {
-        Client client = find(clientId);
         PhotoProcessor.Processed processed = processor.process(original);
-        String previous = client.replacePhoto(files.save(processed.jpeg()));
+        // Travado: a pasta dele não muda de nome enquanto a foto é gravada.
+        Client client = clients.findByIdForUpdate(clientId).orElseThrow(ClientPhotoService::notFound);
+        String previous = client.replacePhoto(files.save(client.getFolder(), processed.jpeg()));
         files.deleteAfterCommit(previous);
     }
 
@@ -47,7 +48,10 @@ public class ClientPhotoService {
     }
 
     private Client find(UUID id) {
-        return clients.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Cliente não encontrado."));
+        return clients.findById(id).orElseThrow(ClientPhotoService::notFound);
+    }
+
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "Cliente não encontrado.");
     }
 }

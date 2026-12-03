@@ -215,7 +215,7 @@ class ClientMediaIntegrationTests extends LoggedInIntegrationTest {
     @Test
     void excluirOClienteApagaAPastaDeMidia() throws IOException {
         upload("GALLERY", "f.jpg", "image/jpeg", image(300, 200, "jpeg"));
-        Path dir = storage.resolve(ClientMediaService.clientDir(java.util.UUID.fromString(clientId)));
+        Path dir = storage.resolve("uploads/" + folder(clientId));
         assertThat(dir).isDirectory();
 
         assertThat(api.delete("/api/clients/" + clientId).statusCode()).isEqualTo(204);

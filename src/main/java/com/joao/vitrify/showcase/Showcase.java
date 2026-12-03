@@ -86,14 +86,13 @@ public class Showcase {
     }
 
     public Showcase(UUID clientId, TemplateCode templateCode, int version, String slug, ShowcaseData dataSnapshot,
-                    String html, boolean withVideo) {
+                    String html) {
         this.clientId = clientId;
         this.templateCode = templateCode;
         this.version = version;
         this.slug = slug;
         this.dataSnapshot = dataSnapshot;
         this.html = html;
-        this.videoStatus = withVideo ? VideoStatus.PENDENTE : null;
         this.createdAt = Instant.now();
     }
 
@@ -106,7 +105,7 @@ public class Showcase {
         this.zipPath = zipPath;
     }
 
-    // ── Vídeo (§4.4.1) ───────────────────────────────────────────────────────
+    // ── Vídeo (§4.4.1): nasce sem; só existe na vitrine que o dono escolheu ──
 
     public boolean hasVideo() {
         return videoStatus != null;
@@ -133,11 +132,22 @@ public class Showcase {
         this.videoError = error == null ? "Erro desconhecido." : error.length() > 2000 ? error.substring(0, 2000) : error;
     }
 
-    /** "Regerar vídeo": volta para a fila com as tentativas zeradas. */
-    public void resetVideo() {
+    /** "Gerar vídeo" (ou gerar de novo): entra na fila com as tentativas zeradas. */
+    public void requestVideo() {
         this.videoStatus = VideoStatus.PENDENTE;
         this.videoAttempts = 0;
         this.videoError = null;
+    }
+
+    /** O dono escolheu outra vitrine desta versão para o vídeo: esta volta a não ter. */
+    public void dropVideo() {
+        this.videoStatus = null;
+        this.videoAttempts = 0;
+        this.videoError = null;
+        this.videoMasterPath = null;
+        this.videoSendPath = null;
+        this.videoPosterPath = null;
+        this.videoDurationMs = null;
     }
 
     public UUID getId() {

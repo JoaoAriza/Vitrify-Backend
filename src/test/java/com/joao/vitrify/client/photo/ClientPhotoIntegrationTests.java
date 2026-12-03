@@ -57,8 +57,8 @@ class ClientPhotoIntegrationTests extends LoggedInIntegrationTest {
         assertThat((Boolean) JsonPath.read(response.body(), "$.hasPhoto")).isTrue();
 
         Path file = storedPhoto();
-        assertThat(file.getFileName().toString()).matches("[0-9a-f-]{36}\\.jpg");
-        assertThat(file.startsWith(storage.resolve(Storage.UPLOADS))).isTrue();
+        assertThat(file.getFileName().toString()).matches("foto-[0-9a-f-]{36}\\.jpg");
+        assertThat(file.getParent()).isEqualTo(storage.resolve(Storage.UPLOADS).resolve(folder(clientId)));
 
         byte[] stored = Files.readAllBytes(file);
         assertThat(ImageFormat.detect(stored)).hasValue(ImageFormat.JPEG);

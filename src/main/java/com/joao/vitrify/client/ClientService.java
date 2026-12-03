@@ -5,8 +5,6 @@ import com.joao.vitrify.client.ClientDtos.ClientResponse;
 import com.joao.vitrify.client.ClientDtos.ClientSummary;
 import com.joao.vitrify.client.ClientDtos.PageResponse;
 import com.joao.vitrify.client.media.ClientMediaRepository;
-import com.joao.vitrify.client.media.ClientMediaService;
-import com.joao.vitrify.client.photo.PhotoFiles;
 import com.joao.vitrify.client.theme.Contrast;
 import com.joao.vitrify.outreach.dnc.DoNotContactService;
 import com.joao.vitrify.outreach.phone.PhoneInfo;
@@ -15,7 +13,6 @@ import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
 import com.joao.vitrify.shared.i18n.CountryInfo;
 import com.joao.vitrify.shared.i18n.SupportedLocales;
-import com.joao.vitrify.shared.storage.Storage;
 import com.joao.vitrify.shared.web.Urls;
 import java.time.DateTimeException;
 import java.time.ZoneId;
@@ -40,18 +37,16 @@ public class ClientService {
     private final ClientRepository clients;
     private final PhoneNumbers phones;
     private final CountryCatalog countries;
-    private final PhotoFiles photoFiles;
-    private final Storage storage;
+    private final ClientFolders folders;
     private final DoNotContactService doNotContact;
     private final ClientMediaRepository media;
 
-    ClientService(ClientRepository clients, PhoneNumbers phones, CountryCatalog countries, PhotoFiles photoFiles,
-                  Storage storage, DoNotContactService doNotContact, ClientMediaRepository media) {
+    ClientService(ClientRepository clients, PhoneNumbers phones, CountryCatalog countries, ClientFolders folders,
+                  DoNotContactService doNotContact, ClientMediaRepository media) {
         this.clients = clients;
         this.phones = phones;
         this.countries = countries;
-        this.photoFiles = photoFiles;
-        this.storage = storage;
+        this.folders = folders;
         this.doNotContact = doNotContact;
         this.media = media;
     }
@@ -100,13 +95,9 @@ public class ClientService {
     public void delete(UUID id) {
         Client client = find(id);
         clients.delete(client);
-        // Só some do disco se o delete do banco for confirmado. As vitrines (cascade no banco)
-        // levam junto a pasta com PNGs, ZIPs e a cópia da foto de cada versão.
-        photoFiles.deleteAfterCommit(client.getPhotoPath());
-        storage.deleteAfterCommit(Storage.SHOWCASES + "/" + client.getId());
-        storage.deleteAfterCommit(Storage.VIDEOS + "/" + client.getId());
-        // Fotos e vídeos do fundo/galeria (as linhas saem pelo cascade do banco).
-        storage.deleteAfterCommit(ClientMediaService.clientDir(client.getId()));
+        // Só some do disco se o delete do banco for confirmado (vitrines e mídia saem do banco pelo
+        // cascade): PNGs, ZIPs, vídeos, a foto e os arquivos do fundo e da galeria.
+        folders.deleteAfterCommit(client);
     }
 
     Client find(UUID id) {

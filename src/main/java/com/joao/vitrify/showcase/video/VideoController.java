@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * GET …/video?variant=master|envio|poster — arquivos do vídeo pronto (o Spring atende Range,
- * então o player avança e volta sem baixar tudo). POST …/video/regenerate — de volta à fila.
+ * então o player avança e volta sem baixar tudo). POST …/video — esta é a vitrine do vídeo: entra na fila.
  *
  * <p>Ver o vídeo aqui não é enviar: o envio ao cliente só depois de AMOSTRA_ACEITA (regra 10).
  */
@@ -52,7 +52,7 @@ class VideoController {
     ResponseEntity<Resource> video(@PathVariable UUID id, @RequestParam(defaultValue = "envio") String variant) {
         Showcase showcase = showcases.get(id);
         if (!showcase.hasVideo()) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Esta vitrine não tem vídeo (só o modelo preferido tem).");
+            throw new ApiException(HttpStatus.NOT_FOUND, "Esta vitrine não tem vídeo. Clique em \"Gerar vídeo\" nela.");
         }
         if (showcase.getVideoStatus() != VideoStatus.PRONTO) {
             throw new ApiException(HttpStatus.CONFLICT,
@@ -90,9 +90,9 @@ class VideoController {
                 .body(new FileSystemResource(storage.resolve(path)));
     }
 
-    @PostMapping("/api/showcases/{id}/video/regenerate")
-    ResponseEntity<ShowcaseResponse> regenerate(@PathVariable UUID id) {
-        Showcase showcase = jobs.reset(id); // commita antes de entrar na fila
+    @PostMapping("/api/showcases/{id}/video")
+    ResponseEntity<ShowcaseResponse> request(@PathVariable UUID id) {
+        Showcase showcase = jobs.request(id); // commita antes de entrar na fila
         queue.enqueue(id);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(mapper.toResponse(showcase));
     }

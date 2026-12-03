@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
@@ -34,6 +35,9 @@ class ShowcaseIntegrationTests extends LoggedInIntegrationTest {
 
     @Autowired
     private Storage storage;
+
+    @Autowired
+    private ShowcaseService showcases;
 
     @BeforeEach
     void cleanClients() {
@@ -66,7 +70,7 @@ class ShowcaseIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
-    void gera3ModelosSemFotoComPngEZipEVideoPendenteSoNoMinimal() {
+    void gera3ModelosSemFotoComPngEZipESemVideoAteODonoEscolher() {
         String clientId = createClient("Barbearia Navalha", null);
 
         HttpResponse<String> response = generate(clientId);
@@ -78,9 +82,7 @@ class ShowcaseIntegrationTests extends LoggedInIntegrationTest {
         assertThat((List<Boolean>) JsonPath.read(response.body(), "$.showcases[*].pngReady")).containsOnly(true);
         assertThat((List<Boolean>) JsonPath.read(response.body(), "$.showcases[*].zipReady")).containsOnly(true);
         assertThat((List<String>) JsonPath.read(response.body(), "$.problems")).isEmpty();
-        // Sem foto e sem preferência: o vídeo (fase 3b) é do minimal.
-        assertThat((List<String>) JsonPath.read(response.body(), "$.showcases[?(@.videoStatus == 'PENDENTE')].templateCode"))
-                .containsExactly("minimal");
+        assertThat((List<String>) JsonPath.read(response.body(), "$.showcases[*].videoStatus")).containsOnlyNulls();
         assertThat((String) JsonPath.read(api.get("/api/clients/" + clientId).body(), "$.status"))
                 .isEqualTo("VITRINE_GERADA");
     }
@@ -104,14 +106,12 @@ class ShowcaseIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
-    void comFotoEPreferidoModernoOVideoEhDoModernoEAFotoDaVersaoFicaCopiada() throws IOException {
-        String clientId = createClient("Barbearia Navalha", "moderno");
+    void aFotoDaVersaoFicaCopiada() throws IOException {
+        String clientId = createClient("Barbearia Navalha", null);
         api.upload("/api/clients/" + clientId + "/photo", "photo", "foto.jpg", "image/jpeg", jpeg());
 
         HttpResponse<String> v1 = generate(clientId);
-        assertThat((List<String>) JsonPath.read(v1.body(), "$.showcases[?(@.videoStatus == 'PENDENTE')].templateCode"))
-                .containsExactly("moderno");
-        Path photoV1 = storage.resolve("showcases/" + clientId + "/v1/photo.jpg");
+        Path photoV1 = storage.resolve("showcases/" + folder(clientId) + "/v1/photo.jpg");
         assertThat(photoV1).exists();
         String previewV1 = JsonPath.read(v1.body(), "$.showcases[0].previewUrl");
         assertThat(api.get(previewV1).body()).contains("data:image/jpeg;base64,");
@@ -119,6 +119,32 @@ class ShowcaseIntegrationTests extends LoggedInIntegrationTest {
         // Trocar a foto do cliente não mexe na versão já gerada.
         api.upload("/api/clients/" + clientId + "/photo", "photo", "outra.jpg", "image/jpeg", jpeg());
         assertThat(photoV1).exists();
+    }
+
+    @Test
+    void noPrimeiroContatoVaiAEscolhidaParaOVideoDepoisOPreferidoDepoisASugestao() throws IOException {
+        String semNada = createClient("Barbearia Navalha", null);
+        String comFoto = createClient("Padaria da Vila", null);
+        String comPreferido = createClient("Studio Aurora", "moderno");
+        api.upload("/api/clients/" + comFoto + "/photo", "photo", "foto.jpg", "image/jpeg", jpeg());
+        List.of(semNada, comFoto, comPreferido).forEach(id -> showcases.createVersion(UUID.fromString(id)));
+
+        assertThat(defaultTemplate(semNada)).isEqualTo(TemplateCode.MINIMAL);
+        assertThat(defaultTemplate(comFoto)).isEqualTo(TemplateCode.CLASSICO);
+        assertThat(defaultTemplate(comPreferido)).isEqualTo(TemplateCode.MODERNO);
+
+        String minimal = jdbc.queryForObject("select id::text from showcase where client_id = ?::uuid "
+                + "and template_code = 'minimal'", String.class, comPreferido);
+        assertThat(api.post("/api/showcases/" + minimal + "/video", "").statusCode()).isEqualTo(202);
+        assertThat(defaultTemplate(comPreferido)).isEqualTo(TemplateCode.MINIMAL);
+
+        // Versão nova: a escolha do vídeo era da anterior, volta para o preferido.
+        showcases.createVersion(UUID.fromString(comPreferido));
+        assertThat(defaultTemplate(comPreferido)).isEqualTo(TemplateCode.MODERNO);
+    }
+
+    private TemplateCode defaultTemplate(String clientId) {
+        return showcases.defaultForContact(UUID.fromString(clientId)).orElseThrow().getTemplateCode();
     }
 
     @Test
@@ -230,7 +256,7 @@ class ShowcaseIntegrationTests extends LoggedInIntegrationTest {
     void excluirOClienteApagaAsVitrinesDoDisco() {
         String clientId = createClient("Barbearia Navalha", null);
         generate(clientId);
-        Path dir = storage.resolve("showcases/" + clientId);
+        Path dir = storage.resolve("showcases/" + folder(clientId));
         assertThat(dir).isDirectory();
 
         assertThat(api.delete("/api/clients/" + clientId).statusCode()).isEqualTo(204);

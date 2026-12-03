@@ -51,7 +51,8 @@ class VideoSendController {
                         left join lateral (
                             select s.id, s.video_status, s.video_error from showcase s
                             where s.client_id = c.id and s.video_status is not null
-                            order by s.version desc limit 1) v on true
+                              and s.version = (select max(l.version) from showcase l where l.client_id = c.id)
+                            limit 1) v on true
                         where c.status = 'AMOSTRA_ACEITA'
                         order by accepted_at nulls last, c.business_name""")
                 .query((rs, n) -> {

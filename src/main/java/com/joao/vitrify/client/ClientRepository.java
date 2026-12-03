@@ -21,6 +21,10 @@ public interface ClientRepository extends JpaRepository<Client, UUID>, JpaSpecif
     @Query("select c from Client c where c.id = :id")
     Optional<Client> findByIdForUpdate(@Param("id") UUID id);
 
+    /** Pasta do cliente no storage (com a linha travada antes, ela não muda até o commit). */
+    @Query("select c.folder from Client c where c.id = :id")
+    Optional<String> findFolder(@Param("id") UUID id);
+
     /** O mesmo negócio do Google já cadastrado (importação não duplica). */
     Optional<Client> findFirstByPlaceId(String placeId);
 

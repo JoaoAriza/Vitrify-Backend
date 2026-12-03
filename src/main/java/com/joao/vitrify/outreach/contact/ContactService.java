@@ -303,7 +303,7 @@ public class ContactService {
         }
         Showcase video = showcases.defaultForContact(client.getId()).filter(Showcase::hasVideo).orElse(null);
         if (video == null) {
-            blockers.add("Este cliente ainda não tem vídeo: gere as vitrines.");
+            blockers.add("Este cliente ainda não tem vídeo: na aba Vitrines, escolha o modelo e clique em \"Gerar vídeo\".");
         } else if (video.getVideoStatus() == VideoStatus.ERRO) {
             blockers.add("O vídeo falhou" + (video.getVideoError() == null ? "" : ": " + video.getVideoError())
                     + ". Tente de novo na aba Vitrines.");

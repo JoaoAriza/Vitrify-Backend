@@ -35,10 +35,12 @@ class ClientController {
 
     private final ClientService clients;
     private final ClientPhotoService photos;
+    private final ClientFolders folders;
 
-    ClientController(ClientService clients, ClientPhotoService photos) {
+    ClientController(ClientService clients, ClientPhotoService photos, ClientFolders folders) {
         this.clients = clients;
         this.photos = photos;
+        this.folders = folders;
     }
 
     @GetMapping
@@ -63,7 +65,9 @@ class ClientController {
 
     @PutMapping("/{id}")
     ClientResponse update(@PathVariable UUID id, @Valid @RequestBody ClientRequest request) {
-        return clients.update(id, request);
+        ClientResponse updated = clients.update(id, request);
+        folders.sync(id); // mudou o nome: a pasta dele no storage acompanha
+        return updated;
     }
 
     @DeleteMapping("/{id}")

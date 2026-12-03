@@ -15,6 +15,11 @@ public interface ShowcaseRepository extends JpaRepository<Showcase, UUID> {
 
     List<Showcase> findByClientIdOrderByVersionDesc(UUID clientId);
 
+    List<Showcase> findByClientIdAndVersion(UUID clientId, int version);
+
+    @Query("select s.clientId from Showcase s where s.id = :id")
+    Optional<UUID> findClientId(@Param("id") UUID id);
+
     @Query("select coalesce(max(s.version), 0) from Showcase s where s.clientId = :clientId")
     int maxVersion(@Param("clientId") UUID clientId);
 

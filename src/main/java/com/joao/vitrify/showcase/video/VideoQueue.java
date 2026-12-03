@@ -1,7 +1,6 @@
 package com.joao.vitrify.showcase.video;
 
 import com.joao.vitrify.shared.storage.Storage;
-import com.joao.vitrify.showcase.ShowcaseVersionCreated;
 import com.microsoft.playwright.PlaywrightException;
 import java.util.List;
 import java.util.Optional;
@@ -17,13 +16,11 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Fila de vídeo (HANDOFF §4.4.1): executor de 1 thread — Chromium + FFmpeg pesam, e o
- * Playwright não é thread-safe. Recebe a vitrine depois do commit da versão e, ao subir o
- * app, retoma PENDENTE e ERRO com menos de 3 tentativas.
+ * Playwright não é thread-safe. Só entra a vitrine que o dono escolheu ("Gerar vídeo"); ao
+ * subir o app, retoma as PENDENTE e ERRO com menos de 3 tentativas.
  *
  * <p>Gerar não é enviar: o vídeo só vai para o cliente depois de AMOSTRA_ACEITA (regra 10).
  */
@@ -48,13 +45,6 @@ class VideoQueue implements DisposableBean {
         this.generator = generator;
         this.storage = storage;
         this.settings = settings;
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    void onVersionCreated(ShowcaseVersionCreated event) {
-        if (settings.workerEnabled()) {
-            enqueue(event.videoShowcaseId());
-        }
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -99,7 +89,7 @@ class VideoQueue implements DisposableBean {
                     result.sendBytes() / 1024);
         } catch (RuntimeException e) {
             log.warn("Falha no vídeo da vitrine {}: {}", showcaseId, e.getMessage());
-            jobs.fail(showcaseId, describe(e));
+            jobs.fail(job, describe(e));
         }
     }
 

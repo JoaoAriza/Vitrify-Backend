@@ -68,11 +68,6 @@ public class ClientMediaService {
         this.tx = new TransactionTemplate(transactions);
     }
 
-    /** Pasta da mídia de um cliente (apagada junto com ele). */
-    public static String clientDir(UUID clientId) {
-        return Storage.UPLOADS + "/media/" + clientId;
-    }
-
     @Transactional(readOnly = true)
     public List<ClientMedia> list(UUID clientId) {
         return media.findForClient(clientId);
@@ -196,7 +191,7 @@ public class ClientMediaService {
     }
 
     private interface Writer {
-        /** Grava os arquivos com o prefixo dado ({pasta do cliente}/{uuid}). */
+        /** Grava os arquivos com o prefixo dado (uploads/{pasta do cliente}/{uuid}). */
         Written write(String basePath);
     }
 
@@ -213,7 +208,7 @@ public class ClientMediaService {
                         });
                 media.flush();
             }
-            Written w = writer.write(clientDir(clientId) + "/" + UUID.randomUUID());
+            Written w = writer.write(Storage.UPLOADS + "/" + client.getFolder() + "/" + UUID.randomUUID());
             int position = slot == ClientMedia.Slot.HERO ? 0 : media.maxPosition(clientId, slot) + 1;
             media.save(kind == ClientMedia.Kind.VIDEO
                     ? ClientMedia.video(clientId, slot, w.file(), w.poster(), w.width(), w.height(), w.durationMs(),

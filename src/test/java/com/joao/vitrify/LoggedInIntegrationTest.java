@@ -54,4 +54,9 @@ public abstract class LoggedInIntegrationTest {
         assertThat(api.login(IntegrationTest.ADMIN_EMAIL, IntegrationTest.ADMIN_SEED_PASSWORD).statusCode())
                 .isEqualTo(200);
     }
+
+    /** Pasta do cliente no storage ("barbearia-navalha-3f9a1c"). */
+    protected String folder(String clientId) {
+        return jdbc.queryForObject("select folder from client where id = ?::uuid", String.class, clientId);
+    }
 }

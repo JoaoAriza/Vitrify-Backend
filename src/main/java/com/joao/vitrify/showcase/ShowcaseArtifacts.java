@@ -34,34 +34,29 @@ class ShowcaseArtifacts {
     }
 
     byte[] png(UUID showcaseId, Device device) {
-        Showcase showcase = showcases.get(showcaseId);
-        ensurePngs(showcase);
-        return storage.read(ShowcaseFiles.png(showcase, device));
+        Showcase showcase = ensurePngs(showcases.get(showcaseId));
+        return storage.read(device == Device.DESKTOP ? showcase.getPngDesktopPath() : showcase.getPngMobilePath());
     }
 
     byte[] zip(UUID showcaseId) {
-        Showcase showcase = showcases.get(showcaseId);
-        ensureZip(showcase);
-        return storage.read(ShowcaseFiles.zip(showcase));
+        return storage.read(ensureZip(showcases.get(showcaseId)).getZipPath());
     }
 
-    private void ensurePngs(Showcase showcase) {
-        String desktop = ShowcaseFiles.png(showcase, Device.DESKTOP);
-        String mobile = ShowcaseFiles.png(showcase, Device.MOBILE);
+    /** Captura primeiro (segundos) e só depois grava: a pasta do cliente pode mudar de nome enquanto isso. */
+    private Showcase ensurePngs(Showcase showcase) {
         if (storage.exists(showcase.getPngDesktopPath()) && storage.exists(showcase.getPngMobilePath())) {
-            return;
+            return showcase;
         }
-        storage.write(desktop, screenshotter.capture(showcase.getHtml(), Device.DESKTOP));
-        storage.write(mobile, screenshotter.capture(showcase.getHtml(), Device.MOBILE));
-        showcases.savePngPaths(showcase.getId(), desktop, mobile);
+        byte[] desktop = screenshotter.capture(showcase.getHtml(), Device.DESKTOP);
+        byte[] mobile = screenshotter.capture(showcase.getHtml(), Device.MOBILE);
+        return showcases.savePngs(showcase.getId(), desktop, mobile);
     }
 
-    private void ensureZip(Showcase showcase) {
+    private Showcase ensureZip(Showcase showcase) {
         if (storage.exists(showcase.getZipPath())) {
-            return;
+            return showcase;
         }
-        String path = ShowcaseFiles.zip(showcase);
-        storage.write(path, exporter.zip(showcase, showcases.photoOf(showcase), showcases.mediaOf(showcase)));
-        showcases.saveZipPath(showcase.getId(), path);
+        return showcases.saveZip(showcase.getId(),
+                exporter.zip(showcase, showcases.photoOf(showcase), showcases.mediaOf(showcase)));
     }
 }

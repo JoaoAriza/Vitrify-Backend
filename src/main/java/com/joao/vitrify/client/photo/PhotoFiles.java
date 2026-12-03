@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
- * Arquivos de foto em storage/uploads/{uuid}.jpg. Nome sempre gerado aqui (nunca o nome
+ * Arquivos de foto em storage/uploads/{pasta do cliente}/foto-{uuid}.jpg. Nome sempre gerado aqui (nunca o nome
  * enviado pelo navegador) e fora de qualquer pasta servida estaticamente.
  *
  * <p>Arquivo e banco andam juntos: o arquivo antigo só é apagado depois do commit; se a
@@ -14,6 +14,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class PhotoFiles {
 
+    /** Separa a foto principal dos arquivos do fundo e da galeria, que ficam na mesma pasta. */
+    public static final String PREFIX = "foto-";
+
     private final Storage storage;
 
     PhotoFiles(Storage storage) {
@@ -21,8 +24,8 @@ public class PhotoFiles {
     }
 
     /** Grava o JPEG e devolve o caminho relativo ("uploads/…jpg"). Apaga se a transação desfizer. */
-    public String save(byte[] jpeg) {
-        String relative = Storage.UPLOADS + "/" + UUID.randomUUID() + ".jpg";
+    public String save(String clientFolder, byte[] jpeg) {
+        String relative = Storage.UPLOADS + "/" + clientFolder + "/" + PREFIX + UUID.randomUUID() + ".jpg";
         storage.write(relative, jpeg);
         storage.deleteOnRollback(relative);
         return relative;

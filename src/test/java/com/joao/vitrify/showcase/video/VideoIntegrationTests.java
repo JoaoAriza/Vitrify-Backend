@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.jayway.jsonpath.JsonPath;
 import com.joao.vitrify.LoggedInIntegrationTest;
 import com.joao.vitrify.shared.storage.Storage;
+import com.joao.vitrify.showcase.ShowcaseService;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -27,6 +28,9 @@ import org.springframework.beans.factory.annotation.Autowired;
  * Sem FFmpeg instalado, o teste é pulado (não falha).
  */
 class VideoIntegrationTests extends LoggedInIntegrationTest {
+
+    @Autowired
+    private ShowcaseService showcases;
 
     @Autowired
     private VideoQueue queue;
@@ -61,18 +65,35 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
         }
     }
 
-    /** Cliente sem foto e sem preferência → o vídeo é do modelo minimal. */
-    private String createClientAndGenerate() {
+    /** Gera as vitrines e escolhe o modelo minimal para o vídeo. */
+    private String createClientAndChooseVideo() {
         HttpResponse<String> created = api.post("/api/clients", """
                 {"businessName":"Barbearia Navalha","category":"Barbearia","countryCode":"BR","city":"Maringá",
                  "phone":"(44) 99999-8888","tagline":"Corte e barba desde 2010",
                  "services":[{"name":"Corte","price":"R$ 45"},{"name":"Barba","price":"R$ 35"}],
                  "theme":{"primary":"#1f2937","accent":"#d4a017","mode":"light","fontPair":"forte"}}""");
         String clientId = JsonPath.read(created.body(), "$.id");
-        HttpResponse<String> generated = api.post("/api/clients/" + clientId + "/showcases", "");
-        List<String> withVideo = JsonPath.read(generated.body(), "$.showcases[?(@.videoStatus == 'PENDENTE')].id");
-        assertThat(withVideo).hasSize(1);
-        return withVideo.getFirst();
+        showcases.createVersion(UUID.fromString(clientId));
+        String minimal = showcaseId(clientId, 1, "minimal");
+        assertThat(request(minimal).statusCode()).isEqualTo(202);
+        return minimal;
+    }
+
+    private HttpResponse<String> request(String showcaseId) {
+        return api.post("/api/showcases/" + showcaseId + "/video", "");
+    }
+
+    private String showcaseId(String clientId, int version, String template) {
+        return jdbc.queryForObject("select id::text from showcase where client_id = ?::uuid and version = ? "
+                + "and template_code = ?", String.class, clientId, version, template);
+    }
+
+    private String clientOf(String showcaseId) {
+        return jdbc.queryForObject("select client_id::text from showcase where id = ?::uuid", String.class, showcaseId);
+    }
+
+    private static String detail(HttpResponse<String> response) {
+        return JsonPath.read(response.body(), "$.detail");
     }
 
     private Map<String, Object> row(String showcaseId) {
@@ -84,7 +105,7 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
     @Test
     void geraMasterEnvioEPosterDentroDoPadraoDoWhatsapp() throws Exception {
         assumeTrue(ffmpegInstalled(), "FFmpeg não instalado (winget install Gyan.FFmpeg) — teste pulado");
-        String id = createClientAndGenerate();
+        String id = createClientAndChooseVideo();
 
         queue.process(UUID.fromString(id));
 
@@ -100,7 +121,7 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
         assertThat(master).exists().hasFileName("master.mp4");
         assertThat(send).exists().hasFileName("envio.mp4");
         assertThat(poster).exists().hasFileName("poster.jpg");
-        assertThat(master.toString().replace('\\', '/')).contains("/videos/");
+        assertThat(master.getParent()).isEqualTo(storage.resolve("videos/" + folder(clientOf(id)) + "/v1"));
 
         // A mesma checagem do HANDOFF, aqui pelo lado do teste.
         Ffmpeg.Probe sendProbe = ffmpeg.probe(send);
@@ -135,23 +156,99 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
 
     @Test
     void videoNaoProntoEh409EModeloSemVideoEh404() {
-        String id = createClientAndGenerate();
+        String id = createClientAndChooseVideo();
 
         assertThat(api.get("/api/showcases/" + id + "/video?variant=envio").statusCode()).isEqualTo(409);
 
         String other = jdbc.queryForObject(
                 "select id::text from showcase where video_status is null limit 1", String.class);
         assertThat(api.get("/api/showcases/" + other + "/video").statusCode()).isEqualTo(404);
-        assertThat(api.post("/api/showcases/" + other + "/video/regenerate", "").statusCode()).isEqualTo(409);
     }
 
     @Test
-    void regerarZeraAsTentativasEVoltaParaAFila() {
-        String id = createClientAndGenerate();
+    void gerarVitrinesNaoPoeNenhumVideoNaFila() {
+        String clientId = clientOf(createClientAndChooseVideo());
+
+        showcases.createVersion(UUID.fromString(clientId));
+
+        assertThat(jdbc.queryForObject("select count(*) from showcase where client_id = ?::uuid and version = 2 "
+                + "and video_status is null", Integer.class, clientId)).isEqualTo(3);
+    }
+
+    @Test
+    void escolherOutroModeloTrocaOVideoEApagaOAnterior() {
+        String minimal = createClientAndChooseVideo();
+        String clientId = clientOf(minimal);
+        String dir = "videos/" + folder(clientId) + "/v1";
+        storage.write(dir + "/envio.mp4", new byte[] {1});
+        jdbc.update("update showcase set video_status = 'PRONTO', video_attempts = 1, video_duration_ms = 9000, "
+                + "video_send_path = ? where id = ?::uuid", dir + "/envio.mp4", minimal);
+
+        HttpResponse<String> response = request(showcaseId(clientId, 1, "classico"));
+
+        assertThat(response.statusCode()).isEqualTo(202);
+        assertThat((String) JsonPath.read(response.body(), "$.templateCode")).isEqualTo("classico");
+        assertThat((String) JsonPath.read(response.body(), "$.videoStatus")).isEqualTo("PENDENTE");
+        assertThat(row(minimal)).containsEntry("video_status", null).containsEntry("video_send_path", null)
+                .containsEntry("video_duration_ms", null).containsEntry("video_attempts", 0);
+        assertThat(storage.resolve(dir)).doesNotExist();
+
+        // O minimal ainda podia estar esperando na fila: quando chega a vez dele, não há o que gerar.
+        queue.process(UUID.fromString(minimal));
+        assertThat(row(minimal)).containsEntry("video_status", null);
+    }
+
+    @Test
+    void enquantoUmVideoEhGeradoNaoRepeteNemTroca() {
+        String minimal = createClientAndChooseVideo();
+        assertThat(jobs.claim(UUID.fromString(minimal))).isPresent();
+
+        HttpResponse<String> same = request(minimal);
+        HttpResponse<String> other = request(showcaseId(clientOf(minimal), 1, "moderno"));
+
+        assertThat(same.statusCode()).isEqualTo(409);
+        assertThat(detail(same)).contains("já está sendo gerado");
+        assertThat(other.statusCode()).isEqualTo(409);
+        assertThat(detail(other)).contains("outro modelo");
+        assertThat(row(minimal)).containsEntry("video_status", "GERANDO");
+    }
+
+    @Test
+    void videoSoDaVersaoMaisNova() {
+        String v1 = createClientAndChooseVideo();
+        showcases.createVersion(UUID.fromString(clientOf(v1)));
+
+        HttpResponse<String> response = request(v1);
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(detail(response)).contains("versão mais nova");
+        assertThat(request(UUID.randomUUID().toString()).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void clienteExcluidoDuranteAGeracaoNaoDeixaPastaComONomeDele() {
+        String id = createClientAndChooseVideo();
+        String clientId = clientOf(id);
+        VideoJobs.Job job = jobs.claim(UUID.fromString(id)).orElseThrow();
+        assertThat(api.delete("/api/clients/" + clientId).statusCode()).isEqualTo(204);
+        storage.write(job.dir() + "/envio.mp4", new byte[] {1}); // o gerador ainda estava gravando
+
+        jobs.succeed(job, 9000);
+
+        assertThat(storage.resolve("videos/" + job.clientFolder())).doesNotExist();
+
+        storage.write(job.dir() + "/master.mp4", new byte[] {1});
+        jobs.fail(job, "FFmpeg parou");
+        assertThat(storage.resolve("videos/" + job.clientFolder())).doesNotExist();
+    }
+
+    @Test
+    void gerarDeNovoZeraAsTentativasEVoltaParaAFila() {
+        String id = createClientAndChooseVideo();
         jdbc.update("update showcase set video_status = 'ERRO', video_attempts = 3, video_error = 'x' where id = ?::uuid",
                 id);
 
-        HttpResponse<String> response = api.post("/api/showcases/" + id + "/video/regenerate", "");
+        HttpResponse<String> response = request(id);
 
         assertThat(response.statusCode()).isEqualTo(202);
         assertThat((String) JsonPath.read(response.body(), "$.videoStatus")).isEqualTo("PENDENTE");
@@ -160,10 +257,11 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
 
     @Test
     void noBootInterrompidoViraErroEVoltaComPendentesSoDaVersaoMaisNova() {
-        String v1 = createClientAndGenerate();
-        String clientId = jdbc.queryForObject("select client_id::text from showcase where id = ?::uuid", String.class, v1);
-        String v2 = JsonPath.<List<String>>read(api.post("/api/clients/" + clientId + "/showcases", "").body(),
-                "$.showcases[?(@.videoStatus == 'PENDENTE')].id").getFirst();
+        String v1 = createClientAndChooseVideo();
+        String clientId = clientOf(v1);
+        showcases.createVersion(UUID.fromString(clientId));
+        String v2 = showcaseId(clientId, 2, "minimal");
+        assertThat(request(v2).statusCode()).isEqualTo(202);
         // v2 estava gerando quando o app caiu; v1 ficou pendente, mas é de uma versão antiga.
         jdbc.update("update showcase set video_status = 'GERANDO', video_attempts = 1 where id = ?::uuid", v2);
 
@@ -176,7 +274,7 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
 
     @Test
     void esgotou3TentativasNaoVoltaSozinho() {
-        String id = createClientAndGenerate();
+        String id = createClientAndChooseVideo();
         jdbc.update("update showcase set video_status = 'ERRO', video_attempts = 3 where id = ?::uuid", id);
 
         assertThat(jobs.resumable()).doesNotContain(UUID.fromString(id));
@@ -184,9 +282,8 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
 
     @Test
     void versaoAntigaNaoEhProcessada() {
-        String v1 = createClientAndGenerate();
-        String clientId = jdbc.queryForObject("select client_id::text from showcase where id = ?::uuid", String.class, v1);
-        api.post("/api/clients/" + clientId + "/showcases", "");
+        String v1 = createClientAndChooseVideo();
+        showcases.createVersion(UUID.fromString(clientOf(v1)));
 
         queue.process(UUID.fromString(v1));
 

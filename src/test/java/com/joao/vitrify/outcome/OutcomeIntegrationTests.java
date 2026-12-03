@@ -78,6 +78,14 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
         return JsonPath.read(api.get("/api/clients/" + clientId).body(), "$.status");
     }
 
+    /** "Gerar vídeo" num dos modelos: em produção a fila gera; aqui ele fica PENDENTE. */
+    private void chooseVideo(String clientId) {
+        String showcaseId = jdbc.queryForObject("select id::text from showcase where client_id = ?::uuid "
+                + "and template_code = 'moderno'", String.class, clientId);
+        HttpResponse<String> response = api.post("/api/showcases/" + showcaseId + "/video", "");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(202);
+    }
+
     private void videoReady(String clientId) {
         jdbc.update("update showcase set video_status = 'PRONTO', video_send_path = 'videos/x/v1/envio.mp4' "
                 + "where client_id = ?::uuid and video_status is not null", clientId);
@@ -269,6 +277,9 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
 
         HttpResponse<String> beforeAccept = api.post("/api/clients/" + id + "/send-video", "");
         outcome(id, "{\"result\":\"AMOSTRA_ACEITA\"}");
+        HttpResponse<String> noVideo = api.post("/api/clients/" + id + "/send-video", "");
+        List<Map<String, Object>> pendingNoVideo = JsonPath.read(api.get("/api/videos/pending").body(), "$");
+        chooseVideo(id);
         HttpResponse<String> notReady = api.post("/api/clients/" + id + "/send-video", "");
         List<Map<String, Object>> pendingBefore = JsonPath.read(api.get("/api/videos/pending").body(), "$");
         videoReady(id);
@@ -276,6 +287,10 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
 
         assertThat(beforeAccept.statusCode()).isEqualTo(409);
         assertThat((String) JsonPath.read(beforeAccept.body(), "$.detail")).contains("aceitar a amostra");
+        assertThat(noVideo.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(noVideo.body(), "$.detail")).contains("escolha o modelo");
+        assertThat(pendingNoVideo).hasSize(1);
+        assertThat(pendingNoVideo.getFirst()).containsEntry("ready", false).containsEntry("videoStatus", null);
         assertThat(notReady.statusCode()).isEqualTo(409);
         assertThat((String) JsonPath.read(notReady.body(), "$.detail")).contains("sendo gerado");
         assertThat(pendingBefore).hasSize(1);
@@ -298,9 +313,25 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void versaoNovaSemVideoNaoOfereceOVideoDaVersaoAntiga() {
+        String id = contacted("Padaria da Vila", "(44) 99999-0001");
+        outcome(id, "{\"result\":\"AMOSTRA_ACEITA\"}");
+        chooseVideo(id);
+        videoReady(id);
+
+        showcases.createVersion(UUID.fromString(id));
+
+        List<Map<String, Object>> pending = JsonPath.read(api.get("/api/videos/pending").body(), "$");
+        assertThat(pending).hasSize(1);
+        assertThat(pending.getFirst()).containsEntry("ready", false).containsEntry("videoStatus", null);
+        assertThat(api.post("/api/clients/" + id + "/send-video", "").statusCode()).isEqualTo(409);
+    }
+
+    @Test
     void depoisDoVideoAFraseDeBeneficiosCompletaFicaProntaParaCopiar() {
         String id = contacted("Padaria da Vila", "(44) 99999-0001");
         outcome(id, "{\"result\":\"AMOSTRA_ACEITA\"}");
+        chooseVideo(id);
         videoReady(id);
 
         String preview = api.get("/api/clients/" + id + "/contact-preview?kind=VIDEO").body();
@@ -331,6 +362,7 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
         api.post("/api/clients/" + id + "/notes", "{\"note\":\"Ligar sexta\"}");
         clock.advance(Duration.ofMinutes(5));
         outcome(id, "{\"result\":\"AMOSTRA_ACEITA\"}");
+        chooseVideo(id);
         videoReady(id);
         clock.advance(Duration.ofMinutes(5));
         api.post("/api/clients/" + id + "/send-video", "");

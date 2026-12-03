@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
@@ -39,6 +40,9 @@ class ShowcaseMediaIntegrationTests extends LoggedInIntegrationTest {
 
     @Autowired
     private Storage storage;
+
+    @Autowired
+    private ShowcaseService showcases;
 
     @Autowired
     private VideoSettings videoSettings;
@@ -79,15 +83,15 @@ class ShowcaseMediaIntegrationTests extends LoggedInIntegrationTest {
 
         HttpResponse<String> v1 = generate(clientId);
 
-        Path media = storage.resolve("showcases/" + clientId + "/v1/media");
+        Path media = storage.resolve("showcases/" + folder(clientId) + "/v1/media");
         assertThat(media.resolve("hero.mp4")).isRegularFile();
         assertThat(media.resolve("hero-poster.jpg")).isRegularFile();
         assertThat(media.resolve("gallery-1.jpg")).isRegularFile();
         assertThat(media.resolve("gallery-2.mp4")).isRegularFile();
         assertThat(media.resolve("gallery-2-poster.jpg")).isRegularFile();
-        // Sem foto principal, mas com fundo próprio: o vídeo de rolagem é do clássico (o topo dele é a imagem).
-        assertThat((List<String>) JsonPath.read(v1.body(),
-                "$.showcases[?(@.videoStatus == 'PENDENTE')].templateCode")).containsExactly("classico");
+        // Sem foto principal, mas com fundo próprio: no primeiro contato vai o clássico (o topo dele é a imagem).
+        assertThat(showcases.defaultForContact(UUID.fromString(clientId)).orElseThrow().getTemplateCode())
+                .isEqualTo(TemplateCode.CLASSICO);
 
         String slug = JsonPath.read(v1.body(), "$.showcases[0].slug");
         HttpResponse<String> preview = api.get("/preview/" + slug);
@@ -138,7 +142,7 @@ class ShowcaseMediaIntegrationTests extends LoggedInIntegrationTest {
 
         HttpResponse<String> v1 = generate(clientId);
 
-        assertThat(storage.resolve("showcases/" + clientId + "/v1/media")).doesNotExist();
+        assertThat(storage.resolve("showcases/" + folder(clientId) + "/v1/media")).doesNotExist();
         String html = api.get(JsonPath.read(v1.body(), "$.showcases[0].previewUrl")).body();
         assertThat(html).doesNotContain("class=\"hero-bg", "id=\"galeria\"");
     }

@@ -16,10 +16,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+/**
+ * Update só das colunas que mudaram (DynamicUpdate): andar o funil não pode regravar, com o valor
+ * antigo, um caminho que o {@link ClientFolders} acabou de trocar.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "client")
 public class Client {
 
@@ -91,6 +97,10 @@ public class Client {
     @Column(name = "photo_path")
     private String photoPath;
 
+    /** Nome da pasta dele no storage ("delicias-da-mari-279d27"). Quem troca é só o {@link ClientFolders}. */
+    @Column(nullable = false, updatable = false)
+    private String folder;
+
     @Column(name = "time_zone")
     private String timeZone;
 
@@ -152,6 +162,7 @@ public class Client {
         client.source = ClientSource.MANUAL;
         client.status = ClientStatus.NOVO;
         client.apply(fields);
+        client.folder = ClientFolders.newFolder(client.businessName);
         return client;
     }
 
@@ -453,6 +464,10 @@ public class Client {
 
     public String getPhotoPath() {
         return photoPath;
+    }
+
+    public String getFolder() {
+        return folder;
     }
 
     public String getTimeZone() {

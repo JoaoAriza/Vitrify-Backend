@@ -12,7 +12,7 @@ public final class ShowcaseDtos {
     /**
      * @param previewUrl   HTML completo (só neste PC, logado)
      * @param pngReady     PNGs já gerados; se false, o primeiro pedido gera
-     * @param videoStatus  nulo nos modelos sem vídeo (só o preferido tem)
+     * @param videoStatus  nulo sem vídeo (uma vitrine por versão tem, a que o dono escolher)
      * @param videoUrl     envio.mp4 (o que vai para o cliente, só depois do aceite) — quando PRONTO
      */
     public record ShowcaseResponse(

@@ -1,8 +1,8 @@
 package com.joao.vitrify.showcase;
 
 /**
- * Vídeo de rolagem da vitrine (HANDOFF §4.4.1, fase 3b). Só a vitrine do modelo preferido
- * tem vídeo; nas outras o status fica nulo. Toda versão nova nasce PENDENTE.
+ * Vídeo de rolagem da vitrine (HANDOFF §4.4.1, fase 3b). Só tem vídeo a vitrine que o dono
+ * escolheu ("Gerar vídeo"), uma por versão; nas outras, e em toda versão nova, o status é nulo.
  */
 public enum VideoStatus {
     PENDENTE,
