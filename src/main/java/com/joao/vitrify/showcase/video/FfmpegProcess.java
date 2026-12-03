@@ -30,7 +30,7 @@ final class FfmpegProcess implements AutoCloseable {
         this.process = process;
         this.program = program;
         LIVE.add(process);
-        this.stderrReader = Thread.ofVirtual().start(this::drainStderr);
+        this.stderrReader = Thread.ofPlatform().daemon().name("ffmpeg-stderr").start(this::drainStderr);
     }
 
     /** Encerra todo FFmpeg ainda rodando (shutdown do app no meio de um vídeo). */

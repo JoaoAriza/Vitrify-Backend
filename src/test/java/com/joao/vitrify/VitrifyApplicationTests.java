@@ -6,10 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.tomcat.TomcatWebServer;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Fase 0: o app sobe, o Flyway aplica V1–V3 e o health responde UP. */
@@ -24,6 +29,25 @@ class VitrifyApplicationTests {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ServletWebServerApplicationContext app;
+
+    /** JDK-8335362: no Windows, retomar uma thread virtual de pilha funda derruba a JVM (foi o 502 na Fila do dia). */
+    @Test
+    void requisicoesEAsyncNaoRodamEmThreadVirtual() throws Exception {
+        Executor tomcat = ((TomcatWebServer) app.getWebServer()).getTomcat().getConnector()
+                .getProtocolHandler().getExecutor();
+        Executor async = app.getBean("applicationTaskExecutor", Executor.class);
+
+        assertThat(runsOnVirtualThread(tomcat)).as("Tomcat").isFalse();
+        assertThat(runsOnVirtualThread(async)).as("@Async").isFalse();
+    }
+
+    private static boolean runsOnVirtualThread(Executor executor) throws Exception {
+        return CompletableFuture.supplyAsync(() -> Thread.currentThread().isVirtual(), executor)
+                .get(10, TimeUnit.SECONDS);
+    }
 
     @Test
     void healthRespondeUpSemLogin() {
