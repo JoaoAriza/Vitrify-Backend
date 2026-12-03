@@ -44,7 +44,7 @@ C:\Projetos\Vitrify\           (pasta comum — NÃO é repositório)
 
 | Parte | Tecnologia |
 |---|---|
-| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V16, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
+| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V18, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
 | Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query 5, axios, react-hook-form + zod, Recharts, CSS Modules, Vitest |
 | QA | REST Assured + JUnit, Playwright Java (E2E), WireMock (Google simulado) |
 
@@ -74,9 +74,9 @@ cd /d C:\Projetos\Vitrify\Frontend && npm run dev            → http://127.0.0.
 
 **Testes:**
 ```
-Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 333/333
-Frontend:    npm test ; npm run lint ; npm run build                              — último: 126/126
-vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 30/30
+Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 542/542
+Frontend:    npm test ; npm run lint ; npm run build                              — último: 178/178
+vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 30/30 (ver §10)
 ```
 O `env\up.cmd` compila o backend, sobe Postgres de teste + backend + Vite em portas próprias (pode
 rodar com o ambiente de desenvolvimento ligado). Admin de teste em
@@ -141,7 +141,11 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Cartões que aparecem ao rolar** no modelo moderno: fade-in subindo, ligado à rolagem, só com CSS (sem script, CSP intacta). Topo parado; no desktop, destaques também. PNG sai sem o efeito e o vídeo de rolagem mostra. Vale para versões geradas depois dele (as antigas guardam o HTML delas) | `showcase/css/moderno.css` (`@keyframes reveal`), `FrameCapturer` (`STOP_CLOCK`), `ShowcaseScreenshotter` (`ReducedMotion.REDUCE`), `ShowcaseRevealTest` |
 | **Níveis, preços e proposta** (parte comercial da planilha do dono): 5 níveis, preços por país editáveis em Configurações (16 países; Espanha sem tabela), nível sugerido pela categoria, proposta pelo WhatsApp Web no idioma e na moeda do cliente (só depois da resposta, fora do limite, desfazer em 10 s), nível e mensalidade no fechamento, que começa pela última proposta. Relatórios: outro nível soma, mesmo nível corrige; KPI de mensalidades; CSV `resultados` com `nivel` e `mensalidade` | `proposal/*`, `proposal/i18n/*`, V14 `tier_price`, V15 `contact_attempt.proposal_*`, V16 `outcome.tier`/`monthly_value`, `Frontend proposal/*` |
 | **Comodidades por tipo de negócio** (comida, loja, beleza, saúde, academia, pet, automotivo, escritório, serviços em casa, outros); comuns a todos: acessibilidade, pagamento (com Pix e parcelamento), estacionamento, banheiro, Wi-Fi, ar | `client/Amenity` (+ `Family`), `CategoryIcon.family()`, `GET /api/amenities?category=` |
-| "**Colar lista**" do cardápio no cadastro (uma linha por item, preço no fim) | `Frontend clients/form/menuList.ts` |
+| "**Colar lista**" no cadastro: uma linha por item, preço no fim; marcadores embaixo do item, "Inclui:"/"Highlights:"/"Ingredientes:" e "pão, carne, queijo" viram a composição; prévia antes de entrar e opção de trocar a lista inteira | `Frontend clients/form/menuList.ts`, `ServicesEditor` |
+| **Composição dos serviços e pratos**: o que a lavagem faz, o que vem no hambúrguer; lista com ✓ ou uma linha de cardápio, conforme o negócio; vários preços no mesmo item, separados por `\|` | `client/ServiceItem.includes`, `templates/showcase/fragments.html` (`serviceIncludes`) |
+| **Privacidade nas vitrines (RGPD/GDPR, UK GDPR, LGPD)**: aviso no rodapé, sem script, nos 8 idiomas, com a lei e a autoridade do país; dados legais opcionais no cadastro (Impressum, NIF/VAT). Sem banner de cookies: a vitrine não usa nenhum. Textos escritos por nós, **sem revisão de advogado** | `showcase/render/PrivacyNotice`, V18 `client.legal_info`, `ShowcasePrivacyRenderTest` |
+| **Texto da vitrine não fica azul** ao clicar e arrastar; contato e rodapé continuam copiáveis | `showcase/css/base.css` |
+| **Busca fora do Brasil**: texto no idioma do país, cidade pelo `postal_town` (Reino Unido), "Turim" = "Torino" pelo Geocoding, e a tela diz de quais cidades eram os resultados que ficaram de fora | `client/CategoryNames`, `search/CityMatch`, `SearchRunner`, V17 |
 | Correções: 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
 
 **Situação real:** a chave do Google está configurada no PC do dono (faturamento do Google Cloud
@@ -158,6 +162,11 @@ resultados, 2 requisições, a cota contou certo.
   vitrine mostra só a nota, o número e o link para as avaliações no próprio Google.
   O caminho escolhido (dez/2026) para "os melhores comentários" é **"O que dizem os clientes"**:
   depoimentos digitados no cadastro, que o próprio cliente recebeu e tem autorização para mostrar.
+  **Tirar o nome e mostrar só o comentário também não** (perguntado em dez/2026): o autor junto da
+  avaliação é exigência dos termos, e o texto sozinho ainda leva à pessoa numa busca.
+- **Sem banner de cookies nas vitrines** (dez/2026): não há cookie, script, formulário nem nada
+  carregado de fora, então não há o que consentir. O aviso de privacidade no rodapé basta enquanto
+  isso for verdade (um teste confere).
 - **Níveis 2 a 5: só a parte comercial mora no Vitrify** (dez/2026). O Vitrify gera o site do nível 1;
   painel, agenda, pedidos e pagamento precisam de servidor no ar e de dados de clientes finais, e o
   Vitrify é só localhost. A ideia do dono é uma base padronizada em outro repositório; ele ainda não
@@ -178,6 +187,9 @@ resultados, 2 requisições, a cota contou certo.
 - `@Scheduled` chamando um `@Transactional` da mesma classe perde a transação (proxy): pôr
   `@Transactional` no próprio método agendado.
 - `stream().findFirst()` sobre uma lista com elemento `null` lança NPE (foi o 500 dos relatórios).
+- Endereço do Google fora do Brasil: no Reino Unido a cidade é `postal_town` (sem `locality`), na
+  Espanha `admin_area_level_2` é a província, e a sigla do estado só faz sentido em BR/US/CA/AU (na
+  Irlanda o Google devolve "D" para Dublin).
 - O conversor de `Path` do Spring rejeita `../algo` num app web (Tomcat): receber `String` e usar
   `Path.of`.
 - `env\up` num **comentário Java** vira escape unicode (`\u`) e não compila.
@@ -202,6 +214,8 @@ resultados, 2 requisições, a cota contou certo.
   o ok dele.
 - Mudança para o **notebook** em andamento (instruções no chat anterior: clonar os 3 lado a lado,
   `.env` novo, Chromium/FFmpeg/gitleaks, dump do banco se quiser levar os dados).
+- **`vitrify-qa` desatualizado**: o FIL-02 e a jornada E2E ainda esperam `https://wa.me/`, e os envios
+  abrem o WhatsApp Web desde dez/2026. No PC atual as dependências Maven dele nunca foram baixadas.
 - Clientes importados antes da V9 não têm comodidades (marcar à mão ou reimportar).
 - O limite da consulta de detalhes só existe no `.env` (não tem campo em Configurações).
 - Depois de mudar código do backend, o servidor de desenvolvimento dele precisa reiniciar
@@ -217,7 +231,7 @@ tema, `Amenity`, `AmenityController`) · `showcase` (vitrines, `render/` com tem
 `queue/` Fila do dia, não contatar) · `proposal` (níveis, preços por país, proposta) · `search` (busca, `places/` cliente do Google, `grid/`
 grade + Geocoding, `quota/MapsQuota`, `CityMatch`, `SearchImporter`) · `outcome` (resultado,
 funil, "sem resposta") · `report` (relatórios, CSV) · `settings` · `shared` (erros, storage,
-relógio). Migrações em `src/main/resources/db/migration` (V1–V16).
+relógio). Migrações em `src/main/resources/db/migration` (V1–V18).
 
 **Frontend** (`src/`): `pages/` (uma por rota: `/`, `/buscas`, `/buscas/:id`, `/clientes`,
 `/clientes/:id` + `/vitrines` `/contato` `/historico`, `/fila`, `/relatorios`, `/configuracoes`),

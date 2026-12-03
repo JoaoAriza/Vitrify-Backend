@@ -102,6 +102,15 @@ até 8 fotos e 3 vídeos, na ordem de envio (409 acima disso).
   = 400.
 - Arquivos em `../storage/uploads/media/{cliente}/`, apagados junto com o cliente.
 
+**Serviços, produtos ou cardápio**: até 30 itens com `name`, `description`, `price` e `includes`
+(a composição: o que a lavagem faz, o que vem no hambúrguer — até 30 linhas de 120 caracteres).
+O preço é texto livre (≤ 80); mais de um vai separado por `|` ("Carro pequeno €120 | SUV €150") e
+a vitrine mostra um por linha. Fica no mesmo jsonb dos serviços: cadastro antigo, sem `includes`,
+volta com a lista vazia.
+
+**Dados legais** (V18): `legalInfo`, opcional (≤ 300) — razão social, CNPJ/NIF/VAT, registro. Saem
+no rodapé da vitrine e no aviso de privacidade.
+
 **O que dizem os clientes** (V13): `testimonials` no cadastro — até 6 depoimentos com `text`
 (≤ 400), `author` (≤ 60) e `rating` (1 a 5), na ordem da vitrine; espaços das pontas saem e as
 quebras de linha ficam. Digitados por quem cadastra, com a autorização de quem escreveu — nunca
@@ -147,6 +156,21 @@ fica sem essa parte.
   `--star`, um âmbar com 3:1 sobre o fundo (no claro, mais fechado), porque ali são a única nota
   visível; leitor de tela ouve "Nota 4 de 5". No clássico, o menu "Avaliações" leva aos
   depoimentos quando não há nota do Google.
+- **Composição**: o item com `includes` mostra o que inclui. Para comida, uma linha como num
+  cardápio ("Vem com pão · burger · queijo"); para os outros, uma lista com ✓ ("O que está
+  incluso"). No moderno, cartão com lista fica mais largo e o preço vem antes dela.
+- **Privacidade** (RGPD/GDPR, LGPD): todo rodapé tem "Privacidade", um `<details>` que abre sem
+  script, com quem responde pelos dados, o que o site faz, o que acontece com quem entra em
+  contato, a base legal, os direitos e a autoridade do país (`PrivacyNotice`; textos nos 8
+  idiomas). Com `legalInfo`, o título vira "Informações legais e privacidade" (em alemão,
+  "Impressum und Datenschutz"). **Não há banner de cookies porque não há cookie**: a vitrine não
+  grava nada no navegador, não tem script nem formulário e não carrega nada de fora. Se um dia
+  entrar mapa embutido, análise de visitas ou formulário, o texto e essa decisão mudam.
+- **Texto**: clicar e arrastar não pinta o texto (`user-select: none`); contato e rodapé continuam
+  copiáveis, com a seleção nas cores do site.
+- **Categoria e cidade**: a categoria da lista sai no idioma do cliente ("Lava-rápido" → "Car
+  wash", `CategoryNames`); a digitada fica como está. A região some quando repete a cidade
+  ("Lisboa · Lisboa") ou é uma letra só ("Dublin · D").
 - **Aparecer ao rolar** (só no moderno): títulos e cartões entram subindo e clareando conforme a
   rolagem, e os que ficam lado a lado entram um depois do outro. É só CSS (`animation-timeline:
   view()`, no fim de `moderno.css`), porque a vitrine não tem script e a CSP proíbe. O topo não
@@ -327,11 +351,20 @@ clico e envio (HANDOFF §4.9).
   para com o motivo ("Parou na página 2 de 3: …"). Limite = o de Configurações, nunca acima de
   `MAPS_MONTHLY_LIMIT_ENTERPRISE` (padrão 900; o Google dá 1.000 grátis). O mês é contado no
   horário do Pacífico (o do Google) — o lado seguro.
+- **Texto da busca no idioma do país**: "car wash, Birmingham, United Kingdom", e não "lava-rápido,
+  Birmingham, Reino Unido" (as categorias da lista têm nome nos 8 idiomas em
+  `client/i18n/categories*.properties`; texto livre vai como foi digitado). A região é opcional.
 - **Só a cidade pesquisada**: o Text Search casa o texto também com nome e rua (na 1ª busca
   real, "padaria, Chapecó, SC" trouxe a "Padaria mercearia Chapecó", na Rua Chapecó de
   Mandaguaçu/PR). Resultado cuja cidade no endereço do Google não é a pesquisada (sem acento,
   maiúsculas nem espaços; UF quando os dois lados são sigla) não entra nem fica como visto; a
-  busca guarda quantos foram (`outsideCity`) e a tela avisa. Sem cidade no endereço, entra.
+  busca guarda quantos foram (`outsideCity`) e de quais cidades (`outsideCities`, V17), e a tela
+  avisa. Sem cidade no endereço, entra.
+  A cidade vem de `locality` e de `postal_town` (no Reino Unido é só essa; antes valia o condado e
+  "Birmingham" saía como "West Midlands"); só sem as duas vale o município (`admin_area_level_2`).
+  Cidade escrita em português ("Turim"): se a 1ª página não trouxer nenhum lugar dela, 1 consulta
+  ao Geocoding (cache de 30 dias, trava própria) diz o nome do Google ("Torino") e os dois valem.
+  Sem a Geocoding API na chave, vale só o nome digitado.
 - **Resultados**: só `OPERATIONAL`; o mesmo lugar em duas páginas entra uma vez. Site
   classificado em `NONE`/`SOCIAL`/`SITE` (Instagram, Facebook, Linktree, wa.me… contam como rede
   social). Score: sem site +40, só rede social +30, celular +20, 20+ avaliações +10.
@@ -472,7 +505,8 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   V12 fotos e vídeos da vitrine (client_media + 3 caixas),
                                   V13 depoimentos ("O que dizem os clientes"),
                                   V14 preços por nível e país, V15 proposta (templates + o que foi
-                                  proposto em contact_attempt), V16 nível e mensalidade no resultado
+                                  proposto em contact_attempt), V16 nível e mensalidade no resultado,
+                                  V17 nomes das cidades na busca, V18 dados legais no cadastro
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
