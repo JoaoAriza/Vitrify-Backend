@@ -76,7 +76,7 @@ cd /d C:\Projetos\Vitrify\Frontend && npm run dev            → http://127.0.0.
 ```
 Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 542/542
 Frontend:    npm test ; npm run lint ; npm run build                              — último: 178/178
-vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 30/30 (ver §10)
+vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 33/33
 ```
 O `env\up.cmd` compila o backend, sobe Postgres de teste + backend + Vite em portas próprias (pode
 rodar com o ambiente de desenvolvimento ligado). Admin de teste em
@@ -214,8 +214,6 @@ resultados, 2 requisições, a cota contou certo.
   o ok dele.
 - Mudança para o **notebook** em andamento (instruções no chat anterior: clonar os 3 lado a lado,
   `.env` novo, Chromium/FFmpeg/gitleaks, dump do banco se quiser levar os dados).
-- **`vitrify-qa` desatualizado**: o FIL-02 e a jornada E2E ainda esperam `https://wa.me/`, e os envios
-  abrem o WhatsApp Web desde dez/2026. No PC atual as dependências Maven dele nunca foram baixadas.
 - Clientes importados antes da V9 não têm comodidades (marcar à mão ou reimportar).
 - O limite da consulta de detalhes só existe no `.env` (não tem campo em Configurações).
 - Depois de mudar código do backend, o servidor de desenvolvimento dele precisa reiniciar
