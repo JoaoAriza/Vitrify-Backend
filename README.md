@@ -88,7 +88,7 @@ No cadastro, `whatsappEnabled`, `locale` e `timeZone` em `null` = automático (p
 telefone, pelo país e pelo país/DDD). Links (site, Instagram, Facebook) só aceitam http(s) e são
 normalizados. A foto tem formato conferido pelos magic bytes, dimensões checadas antes de
 decodificar (máx. 40 MP), orientação EXIF aplicada, redução para 1920 px e re-encode em JPEG sem
-metadados; o arquivo vai para `../storage/uploads/{uuid}.jpg` (variável `STORAGE_DIR`).
+metadados; o arquivo vai para `../storage/uploads/{pasta do cliente}/foto-{uuid}.jpg` (variável `STORAGE_DIR`).
 
 **Fotos e vídeos da vitrine** (V12): três caixas no cadastro — `heroMediaEnabled` (fundo do
 topo), `galleryPhotosEnabled` e `galleryVideosEnabled` — dizem o que entra na vitrine; a mídia
@@ -100,7 +100,13 @@ até 8 fotos e 3 vídeos, na ordem de envio (409 acima disso).
   e a galeria com os primeiros 30 s — e tira a capa (`-poster.jpg`). Um vídeo por vez
   (semáforo); FFmpeg ausente = 503 com a mensagem de instalação; arquivo que só finge ser vídeo
   = 400.
-- Arquivos em `../storage/uploads/media/{cliente}/`, apagados junto com o cliente.
+- Arquivos em `../storage/uploads/{pasta do cliente}/`, junto com a foto principal.
+
+**Pasta do cliente** (V19, `client/ClientFolders`): a mesma em `showcases/`, `videos/` e `uploads/`,
+com o nome dele — `delicias-da-mari-279d27`. O final separa dois clientes de mesmo nome e não muda.
+Mudou o nome no cadastro, a pasta e os caminhos no banco mudam juntos; os clientes de antes da V19
+(pasta = id) são renomeados quando o app sobe. Arquivo aberto em outro programa ou vídeo sendo
+gerado: fica com o nome antigo e o próximo início tenta de novo. Excluir o cliente apaga as três.
 
 **Serviços, produtos ou cardápio**: até 30 itens com `name`, `description`, `price` e `includes`
 (a composição: o que a lavagem faz, o que vem no hambúrguer — até 30 linhas de 120 caracteres).
@@ -181,26 +187,28 @@ fica sem essa parte.
   contraste (WCAG).
 - **Versões**: regerar cria a versão seguinte; cada versão guarda o snapshot dos dados e uma
   cópia da foto e da mídia ligada (`media/hero.*`, `media/gallery-{n}.*`) em
-  `../storage/showcases/{cliente}/v{n}/`, junto com PNGs e ZIPs — trocar ou remover a mídia do
-  cliente depois não mexe numa versão já gerada.
-- **Vídeo**: a vitrine do modelo preferido nasce com `videoStatus = PENDENTE` (ver abaixo).
+  `../storage/showcases/{pasta do cliente}/v{n}/`, junto com PNGs e ZIPs — trocar ou remover a
+  mídia do cliente depois não mexe numa versão já gerada.
+- **Vídeo**: nenhuma nasce com vídeo; o dono compara as 3 e escolhe a que vira vídeo (ver abaixo).
+- **No primeiro contato** vai, sem escolha na hora: a vitrine do vídeo; sem vídeo, a do modelo
+  preferido do cadastro; sem preferência, o clássico (com foto ou fundo) ou o minimal.
 
 ## Vídeo da vitrine (resumo)
 
 | Endpoint | O que faz |
 |---|---|
 | `GET /api/showcases/{id}/video?variant=master\|envio\|poster` | arquivos do vídeo pronto (atende `Range`) |
-| `POST /api/showcases/{id}/video/regenerate` | volta para a fila com as tentativas zeradas (202) |
+| `POST /api/showcases/{id}/video` | esta é a vitrine do vídeo: entra na fila com as tentativas zeradas (202). Serve para gerar, tentar de novo e trocar de modelo. 409 em versão antiga ou com um vídeo da versão sendo gerado |
 
-- **Quando**: depois do commit de "Gerar vitrines" (`@TransactionalEventListener`), numa fila
-  de **1 thread** (Chromium + FFmpeg pesam). Ao subir o app: o que estava GERANDO vira ERRO
-  ("interrompido") e PENDENTE/ERRO com menos de 3 tentativas voltam para a fila — só da
-  versão mais recente de cada cliente.
+- **Quando**: só quando o dono clica em "Gerar vídeo" numa vitrine — uma por versão; escolher
+  outra apaga o vídeo da anterior. Fila de **1 thread** (Chromium + FFmpeg pesam). Ao subir o
+  app: o que estava GERANDO vira ERRO ("interrompido") e PENDENTE/ERRO com menos de 3 tentativas
+  voltam para a fila — só da versão mais recente de cada cliente.
 - **Captura** quadro a quadro (não o `recordVideo` do Playwright): tela 390×844 em 3x, fontes
   prontas, imagens decodificadas, nada que ande com o relógio (só o que segue a rolagem, como os
   cartões do moderno); 1 s parado → rolagem cúbica a ~700 px/s → 1,5 s parado; 8–20 s. Os PNGs
   vão direto no stdin do FFmpeg (nada de quadros em disco).
-- **Saídas** em `../storage/videos/{cliente}/v{n}/`:
+- **Saídas** em `../storage/videos/{pasta do cliente}/v{n}/`:
   - `master.mp4` — 1080 px, 60 fps, libx264 slow CRF 14, sem áudio;
   - `envio.mp4` — o que vai para o cliente: 30 fps, 2 passadas, perfil Main **sem B-frames**
     (o WhatsApp no Android não toca High com B-frames), sem áudio, ≤ 15 MB. Bitrate: o da
@@ -433,8 +441,8 @@ clico e envio (HANDOFF §4.9).
   sem nenhuma atualização — envio, resposta, nota ou resultado — vira `SEM_RESPOSTA`, com um
   resultado "automático" na timeline. Se o cliente aparecer depois, "respondeu" volta o funil.
 - **Vídeo só depois do aceite** (regra 10): `send-video` exige `AMOSTRA_ACEITA` (ou reenvio em
-  `VIDEO_ENVIADO`), vídeo `PRONTO`, fora do "não contatar" e template de vídeo no idioma do
-  cliente; não conta no limite diário; "desfazer" em 10 s volta para `AMOSTRA_ACEITA`.
+  `VIDEO_ENVIADO`), vídeo `PRONTO` na versão mais nova, fora do "não contatar" e template de
+  vídeo no idioma do cliente; não conta no limite diário; "desfazer" em 10 s volta para `AMOSTRA_ACEITA`.
 - **Recusas** alimentam o freio de qualidade da Fila do dia; "bloqueou ou denunciou" com
   `addToDoNotContact` põe o cliente no "não contatar" na hora. Moeda sem país mapeado: BRL.
 - **Timeline**: cadastro (e a busca de origem), vitrines, Fila do dia (pulado/adiado), envios
@@ -506,7 +514,8 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   V13 depoimentos ("O que dizem os clientes"),
                                   V14 preços por nível e país, V15 proposta (templates + o que foi
                                   proposto em contact_attempt), V16 nível e mensalidade no resultado,
-                                  V17 nomes das cidades na busca, V18 dados legais no cadastro
+                                  V17 nomes das cidades na busca, V18 dados legais no cadastro,
+                                  V19 pasta do cliente com o nome dele
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```

@@ -44,7 +44,7 @@ C:\Projetos\Vitrify\           (pasta comum — NÃO é repositório)
 
 | Parte | Tecnologia |
 |---|---|
-| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V18, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
+| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V19, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
 | Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query 5, axios, react-hook-form + zod, Recharts, CSS Modules, Vitest |
 | QA | REST Assured + JUnit, Playwright Java (E2E), WireMock (Google simulado) |
 
@@ -74,9 +74,9 @@ cd /d C:\Projetos\Vitrify\Frontend && npm run dev            → http://127.0.0.
 
 **Testes:**
 ```
-Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 542/542
-Frontend:    npm test ; npm run lint ; npm run build                              — último: 178/178
-vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 33/33
+Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 566/566
+Frontend:    npm test ; npm run lint ; npm run build                              — último: 192/192
+vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 34/34
 ```
 O `env\up.cmd` compila o backend, sobe Postgres de teste + backend + Vite em portas próprias (pode
 rodar com o ambiente de desenvolvimento ligado). Admin de teste em
@@ -146,7 +146,9 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Privacidade nas vitrines (RGPD/GDPR, UK GDPR, LGPD)**: aviso no rodapé, sem script, nos 8 idiomas, com a lei e a autoridade do país; dados legais opcionais no cadastro (Impressum, NIF/VAT). Sem banner de cookies: a vitrine não usa nenhum. Textos escritos por nós, **sem revisão de advogado** | `showcase/render/PrivacyNotice`, V18 `client.legal_info`, `ShowcasePrivacyRenderTest` |
 | **Texto da vitrine não fica azul** ao clicar e arrastar; contato e rodapé continuam copiáveis | `showcase/css/base.css` |
 | **Busca fora do Brasil**: texto no idioma do país, cidade pelo `postal_town` (Reino Unido), "Turim" = "Torino" pelo Geocoding, e a tela diz de quais cidades eram os resultados que ficaram de fora | `client/CategoryNames`, `search/CityMatch`, `SearchRunner`, V17 |
-| Correções: 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
+| **Vídeo só da vitrine escolhida**: gerar as vitrines não gera mais vídeo; "Gerar vídeo" no cartão do modelo, um por versão, com troca (apaga o anterior). "Modelo preferido" virou só a sugestão do primeiro contato | `showcase/video/VideoJobs.request`, `ShowcaseService.defaultForContact`, `Frontend showcases/VideoPanel` |
+| **Pastas do storage com o nome do cliente** em `showcases/`, `videos/` e `uploads/` (`delicias-da-mari-279d27`); renomear o cliente renomeia a pasta; as antigas (id) são renomeadas ao subir | `client/ClientFolders`, V19 `client.folder`, `Storage.move` |
+| Correções: 502 em todas as telas (a JVM caía: ver §9, threads virtuais), 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
 
 **Situação real:** a chave do Google está configurada no PC do dono (faturamento do Google Cloud
 deu trabalho: erro `OR_SBADL_05`, conta "encerrada / não está em situação regular", pré-pagamento
@@ -184,6 +186,12 @@ resultados, 2 requisições, a cota contou certo.
 
 ## 9. Pegadinhas conhecidas (já resolvidas — não cair de novo)
 
+- **Não ligar `spring.threads.virtual.enabled` no Windows com Java 21.** Em dez/2026 a JVM inteira
+  caiu (código `0xC0000005`, sem `hs_err`) com a Fila do dia abrindo, e todas as telas deram 502. O
+  despejo em `%LOCALAPPDATA%\CrashDumps` parou ao retomar uma thread virtual, o quadro do
+  [JDK-8335362](https://bugs.openjdk.org/browse/JDK-8335362). Um programa isolado caiu 6 de 6 vezes
+  com threads virtuais e 0 de 6 com as comuns; dentro do Vitrify não se repetiu em teste de carga.
+  Um teste confere que requisições e `@Async` usam threads comuns.
 - `@Scheduled` chamando um `@Transactional` da mesma classe perde a transação (proxy): pôr
   `@Transactional` no próprio método agendado.
 - `stream().findFirst()` sobre uma lista com elemento `null` lança NPE (foi o 500 dos relatórios).
@@ -229,7 +237,7 @@ tema, `Amenity`, `AmenityController`) · `showcase` (vitrines, `render/` com tem
 `queue/` Fila do dia, não contatar) · `proposal` (níveis, preços por país, proposta) · `search` (busca, `places/` cliente do Google, `grid/`
 grade + Geocoding, `quota/MapsQuota`, `CityMatch`, `SearchImporter`) · `outcome` (resultado,
 funil, "sem resposta") · `report` (relatórios, CSV) · `settings` · `shared` (erros, storage,
-relógio). Migrações em `src/main/resources/db/migration` (V1–V18).
+relógio). Migrações em `src/main/resources/db/migration` (V1–V19).
 
 **Frontend** (`src/`): `pages/` (uma por rota: `/`, `/buscas`, `/buscas/:id`, `/clientes`,
 `/clientes/:id` + `/vitrines` `/contato` `/historico`, `/fila`, `/relatorios`, `/configuracoes`),
