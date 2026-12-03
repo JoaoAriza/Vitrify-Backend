@@ -141,6 +141,18 @@ class ShowcaseIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void composicaoEInformacoesLegaisEntramNaVersao() {
+        String clientId = createClient("Barbearia Navalha", null);
+        jdbc.update("update client set services = ?::jsonb, legal_info = 'Navalha Lda · NIF 501234567' where id = ?::uuid",
+                "[{\"name\":\"Gold\",\"price\":\"P R$ 80 | G R$ 120\",\"includes\":[\"Corte\",\"Barba\"]}]", clientId);
+
+        String preview = JsonPath.read(generate(clientId).body(), "$.showcases[0].previewUrl");
+
+        assertThat(api.get(preview).body()).contains("<span>Corte</span>", "<span>Barba</span>", ">P R$ 80<",
+                ">G R$ 120<", "class=\"footer-legal\">Navalha Lda · NIF 501234567<", "class=\"privacy\"");
+    }
+
+    @Test
     void regerarCriaVersaoNovaSemApagarAAnterior() {
         String clientId = createClient("Barbearia Navalha", null);
         generate(clientId);

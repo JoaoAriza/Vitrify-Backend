@@ -1,12 +1,14 @@
 package com.joao.vitrify.showcase.render;
 
 import com.joao.vitrify.client.Amenity;
+import com.joao.vitrify.client.CategoryNames;
 import com.joao.vitrify.client.TimeRange;
 import com.joao.vitrify.client.Weekday;
 import com.joao.vitrify.client.theme.Contrast;
 import com.joao.vitrify.client.theme.FontPair;
 import com.joao.vitrify.client.theme.Theme;
 import com.joao.vitrify.client.theme.ThemeMode;
+import com.joao.vitrify.shared.i18n.PlainText;
 import com.joao.vitrify.showcase.TemplateCode;
 import java.io.IOException;
 import java.io.InputStream;
@@ -99,7 +101,7 @@ public class ShowcaseRenderer {
         v.lang = d.locale();
         v.labels = labels;
         v.name = d.businessName();
-        v.category = d.category();
+        v.category = CategoryNames.localized(d.category(), d.locale());
         v.tagline = d.tagline();
         v.title = d.businessName() + " · " + d.city();
         v.year = d.year();
@@ -107,12 +109,12 @@ public class ShowcaseRenderer {
 
         v.aboutParagraphs = paragraphs(d.about());
         v.services = d.services() == null ? List.of() : d.services().stream()
-                .map(s -> new ShowcaseView.Service(s.name(), s.description(), s.price()))
+                .map(s -> new ShowcaseView.Service(s.name(), s.description(), prices(s.price()), s.includes()))
                 .toList();
         v.hours = hours(d.openingHours(), locale, labels.get("closed"));
 
         v.address = d.address();
-        v.cityLine = Stream.of(d.city(), d.region()).filter(Objects::nonNull).collect(Collectors.joining(" · "));
+        v.cityLine = cityLine(d.city(), d.region());
         v.mapsUrl = d.address() == null ? null : "https://www.google.com/maps/search/?api=1&query="
                 + encode(Stream.of(d.address(), d.city(), d.region(),
                                 Locale.of("", d.countryCode()).getDisplayCountry(locale))
@@ -147,7 +149,9 @@ public class ShowcaseRenderer {
         media(template, d.mediaOrNone(), mode, assets, labels, v);
 
         CategoryIcon categoryIcon = CategoryIcon.forCategory(d.category());
-        v.servicesTitle = labels.get(FOOD.contains(categoryIcon) ? "menuTitle" : "services");
+        v.menu = FOOD.contains(categoryIcon);
+        v.servicesTitle = labels.get(v.menu ? "menuTitle" : "services");
+        v.includesTitle = labels.get(v.menu ? "comesWith" : "includes");
         Set<Amenity> amenities = d.amenities() == null || d.amenities().isEmpty()
                 ? EnumSet.noneOf(Amenity.class) : EnumSet.copyOf(d.amenities());
         v.amenityGroups = amenityGroups(amenities, labels);
@@ -170,6 +174,8 @@ public class ShowcaseRenderer {
             v.mapsUrl = d.googleMapsUri(); // "Como chegar" abre o próprio lugar no Maps
         }
         v.highlights = highlights(d, v, amenities, labels);
+        v.legalInfo = d.legalInfo();
+        v.privacy = PrivacyNotice.of(d, v, labels);
 
         Theme theme = d.theme();
         boolean dark = theme.mode() == ThemeMode.DARK;
@@ -387,6 +393,18 @@ public class ShowcaseRenderer {
             }
         }
         return found;
+    }
+
+    /** "Carro pequeno €120 | SUV €150" → um preço por variação. */
+    static List<String> prices(String price) {
+        return price == null ? List.of() : Arrays.stream(price.split("\\|")).map(String::trim)
+                .filter(p -> !p.isEmpty()).toList();
+    }
+
+    /** "Maringá · PR"; sem a região quando ela repete a cidade ("Lisboa") ou é uma letra só ("Dublin · D"). */
+    static String cityLine(String city, String region) {
+        boolean useful = region != null && region.trim().length() > 1 && !PlainText.same(region, city);
+        return useful ? city + " · " + region : city;
     }
 
     private static List<String> paragraphs(String about) {

@@ -44,17 +44,40 @@
 <ul th:fragment="serviceList" class="service-list">
   <li th:each="service : ${view.services}" class="service">
     <span class="service-name" th:text="${service.name}">Serviço</span>
-    <span class="service-price" th:if="${service.price}" th:text="${service.price}">R$ 0</span>
+    <span class="service-price" th:if="${service.priced}">
+      <span th:each="price : ${service.prices}" th:text="${price}">R$ 0</span>
+    </span>
     <p class="service-desc" th:if="${service.description}" th:text="${service.description}">Descrição</p>
+    <div th:replace="~{fragments :: serviceIncludes}"></div>
   </li>
 </ul>
 
 <div th:fragment="serviceCards" class="service-cards">
-  <article th:each="service : ${view.services}" class="service-card">
+  <article th:each="service : ${view.services}" class="service-card" th:classappend="${service.detailed and !view.menu} ? 'is-detailed'">
     <h3 th:text="${service.name}">Serviço</h3>
     <p class="service-desc" th:if="${service.description}" th:text="${service.description}">Descrição</p>
-    <span class="service-badge" th:if="${service.price}" th:text="${service.price}">R$ 0</span>
+    <th:block th:if="${view.menu}"><div th:replace="~{fragments :: serviceIncludes}"></div></th:block>
+    <div class="service-badges" th:if="${service.priced}">
+      <span class="service-badge" th:each="price : ${service.prices}" th:text="${price}">R$ 0</span>
+    </div>
+    <!--/* Lista comprida: depois do preço, para ele não ficar lá embaixo. */-->
+    <th:block th:unless="${view.menu}"><div th:replace="~{fragments :: serviceIncludes}"></div></th:block>
   </article>
+</div>
+
+<!--/* A composição do item (usa o "service" de quem chama): em comida, uma linha como num
+       cardápio; no resto, uma lista do que o serviço inclui. */-->
+<div th:fragment="serviceIncludes" th:if="${service.detailed}" class="service-includes">
+  <p th:if="${view.menu}" class="includes-inline">
+    <span class="includes-title" th:text="${view.includesTitle}">Vem com</span>
+    <span th:text="${service.includesText}">pão · carne · queijo</span>
+  </p>
+  <th:block th:unless="${view.menu}">
+    <p class="includes-title" th:text="${view.includesTitle}">O que está incluso</p>
+    <ul class="includes-list">
+      <li th:each="part : ${service.includes}"><svg th:replace="~{icons :: ui-check}"></svg><span th:text="${part}">Lavagem externa</span></li>
+    </ul>
+  </th:block>
 </div>
 
 <!--/* ── Destaques (logo abaixo do topo) ── */-->
@@ -179,11 +202,25 @@
   <span class="wa-float-label">WhatsApp</span>
 </a>
 
+<!--/* ── Privacidade (RGPD/GDPR, art. 13): fechada no rodapé, abre sem script nenhum. O que
+       ela diz está em PrivacyNotice; muda junto se a vitrine ganhar mapa, formulário ou script. ── */-->
+<details th:fragment="privacy" class="privacy" id="privacidade">
+  <summary th:text="${view.privacy.title}">Privacidade</summary>
+  <div class="privacy-text">
+    <p><strong th:text="${view.privacy.controllerLabel}">Quem responde:</strong> <span th:text="${view.privacy.controller}">Nome · Endereço · Telefone</span></p>
+    <p th:each="paragraph : ${view.privacy.paragraphs}" th:text="${paragraph}">Este site não usa cookies.</p>
+    <p th:if="${view.privacy.authorityUrl}"><span th:text="${view.privacy.authorityLabel}">Autoridade:</span>
+      <a th:href="${view.privacy.authorityUrl}" target="_blank" rel="noopener noreferrer" th:text="${view.privacy.authorityName}">ANPD</a></p>
+  </div>
+</details>
+
 <!--/* ── Rodapé ── */-->
 <footer th:fragment="footer" class="footer">
   <div class="container">
     <span>© <span th:text="${view.year}">2026</span> <span th:text="${view.name}">Nome</span>. <span th:text="${view.labels['rights']}">Todos os direitos reservados.</span></span>
     <span th:text="${view.cityLine}">Cidade</span>
+    <span class="footer-legal" th:if="${view.legalInfo}" th:text="${view.legalInfo}">Razão social · CNPJ</span>
+    <details th:replace="~{fragments :: privacy}"></details>
   </div>
 </footer>
 

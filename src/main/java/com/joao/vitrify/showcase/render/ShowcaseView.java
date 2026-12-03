@@ -35,16 +35,68 @@ public final class ShowcaseView {
         }
     }
 
-    /** Serviço com preço e descrição opcionais. */
+    /** O aviso de privacidade do rodapé ({@link PrivacyNotice}); sem autoridade = sem o link. */
+    public static final class Privacy {
+        private final String title;
+        private final String controllerLabel;
+        private final String controller;
+        private final List<String> paragraphs;
+        private final String authorityLabel;
+        private final String authorityName;
+        private final String authorityUrl;
+
+        Privacy(String title, String controllerLabel, String controller, List<String> paragraphs,
+                String authorityLabel, String authorityName, String authorityUrl) {
+            this.title = title;
+            this.controllerLabel = controllerLabel;
+            this.controller = controller;
+            this.paragraphs = paragraphs;
+            this.authorityLabel = authorityLabel;
+            this.authorityName = authorityName;
+            this.authorityUrl = authorityUrl;
+        }
+
+        public String getTitle() {
+            return title;
+        }
+
+        public String getControllerLabel() {
+            return controllerLabel;
+        }
+
+        public String getController() {
+            return controller;
+        }
+
+        public List<String> getParagraphs() {
+            return paragraphs;
+        }
+
+        public String getAuthorityLabel() {
+            return authorityLabel;
+        }
+
+        public String getAuthorityName() {
+            return authorityName;
+        }
+
+        public String getAuthorityUrl() {
+            return authorityUrl;
+        }
+    }
+
+    /** Serviço com preços, descrição e composição opcionais. */
     public static final class Service {
         private final String name;
         private final String description;
-        private final String price;
+        private final List<String> prices;
+        private final List<String> includes;
 
-        Service(String name, String description, String price) {
+        Service(String name, String description, List<String> prices, List<String> includes) {
             this.name = name;
             this.description = description;
-            this.price = price;
+            this.prices = prices;
+            this.includes = includes;
         }
 
         public String getName() {
@@ -55,8 +107,27 @@ public final class ShowcaseView {
             return description;
         }
 
-        public String getPrice() {
-            return price;
+        /** Um por variação ("Carro pequeno €120", "SUV €150"); vazio = sem preço. */
+        public List<String> getPrices() {
+            return prices;
+        }
+
+        public boolean isPriced() {
+            return !prices.isEmpty();
+        }
+
+        /** O que o serviço inclui, ou o que vem no prato. */
+        public List<String> getIncludes() {
+            return includes;
+        }
+
+        public boolean isDetailed() {
+            return !includes.isEmpty();
+        }
+
+        /** Numa linha só, como num cardápio: "pão brioche · burger 180 g · cheddar". */
+        public String getIncludesText() {
+            return String.join(" · ", includes);
         }
     }
 
@@ -232,6 +303,8 @@ public final class ShowcaseView {
     List<HourRow> hours;
     String address;
     String cityLine;
+    String legalInfo;
+    Privacy privacy;
     String mapsUrl;
     String phoneDisplay;
     String telUrl;
@@ -261,6 +334,9 @@ public final class ShowcaseView {
     int year;
     /** "Cardápio" para comida, "Serviços" para o resto. */
     String servicesTitle;
+    /** Comida: a composição sai numa linha ("Vem com…"); no resto, em lista ("O que está incluso"). */
+    boolean menu;
+    String includesTitle;
     List<Highlight> highlights = List.of();
     List<AmenityGroup> amenityGroups = List.of();
     /** Nota do Google: "4,7", "443 avaliações no Google", as 5 estrelas e o link do lugar. */
@@ -271,6 +347,14 @@ public final class ShowcaseView {
 
     public String getServicesTitle() {
         return servicesTitle;
+    }
+
+    public boolean isMenu() {
+        return menu;
+    }
+
+    public String getIncludesTitle() {
+        return includesTitle;
     }
 
     public List<Highlight> getHighlights() {
@@ -463,6 +547,15 @@ public final class ShowcaseView {
 
     public Map<String, String> getLabels() {
         return labels;
+    }
+
+    /** Razão social, CNPJ/NIF/VAT e registro, se o cadastro tiver. */
+    public String getLegalInfo() {
+        return legalInfo;
+    }
+
+    public Privacy getPrivacy() {
+        return privacy;
     }
 
     public int getYear() {

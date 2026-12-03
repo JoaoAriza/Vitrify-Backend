@@ -22,6 +22,7 @@ import java.util.Map;
  * @param googleMapsUri     o lugar no Google Maps ("ver as avaliações" e "como chegar")
  * @param media             fundo do topo e galeria (V12); nulo em versões antigas
  * @param testimonials      "O que dizem os clientes", digitados no cadastro (V13); nulo em versões antigas
+ * @param legalInfo         razão social, CNPJ/NIF/VAT, registro (V18); nulo se não há ou em versões antigas
  */
 public record ShowcaseData(
         String businessName,
@@ -52,7 +53,22 @@ public record ShowcaseData(
         Integer googleRatingCount,
         String googleMapsUri,
         ShowcaseMedia media,
-        List<Testimonial> testimonials) {
+        List<Testimonial> testimonials,
+        String legalInfo) {
+
+    /** Sem informações legais — o formato das versões geradas antes da V18. */
+    public ShowcaseData(String businessName, String category, String city, String region, String countryCode,
+                        String address, String phoneE164, String phoneDisplay, boolean whatsappEnabled, String email,
+                        String website, String instagram, String facebook, String tagline, String about,
+                        List<ServiceItem> services, Map<Weekday, List<TimeRange>> openingHours, String locale,
+                        Theme theme, boolean hasPhoto, int photoWidth, int photoHeight, int year,
+                        List<Amenity> amenities, BigDecimal googleRating, Integer googleRatingCount,
+                        String googleMapsUri, ShowcaseMedia media, List<Testimonial> testimonials) {
+        this(businessName, category, city, region, countryCode, address, phoneE164, phoneDisplay, whatsappEnabled,
+                email, website, instagram, facebook, tagline, about, services, openingHours, locale, theme, hasPhoto,
+                photoWidth, photoHeight, year, amenities, googleRating, googleRatingCount, googleMapsUri, media,
+                testimonials, null);
+    }
 
     /** Sem mídia de fundo/galeria — o formato das versões geradas antes da V12. */
     public ShowcaseData(String businessName, String category, String city, String region, String countryCode,

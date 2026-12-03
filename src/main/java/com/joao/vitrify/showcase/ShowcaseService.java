@@ -270,7 +270,8 @@ public class ShowcaseService {
                 c.isShowGoogleRating() ? c.getGoogleRatingCount() : null,
                 c.getGoogleMapsUri(),
                 media,
-                List.copyOf(c.getTestimonials()));
+                List.copyOf(c.getTestimonials()),
+                c.getLegalInfo());
     }
 
     /** Largura/altura pelo cabeçalho do JPEG, sem decodificar a imagem inteira. */
