@@ -34,4 +34,19 @@ class StorageTest {
         assertThat(storage.resolve("uploads/foto.jpg")).isEqualTo(storage.root().resolve("uploads").resolve("foto.jpg"));
         assertThatThrownBy(() -> storage.resolve("../../.env")).isInstanceOf(IllegalArgumentException.class);
     }
+
+    /** Um nome de pasta vazio viraria "showcases/": nunca apagar as vitrines de todo mundo. */
+    @Test
+    void naoApagaARaizNemUmaPastaDeBase() {
+        Storage storage = new Storage("target/storage-relativo");
+        storage.write("showcases/alguem-1a2b3c/v1/x.txt", new byte[] {1});
+
+        for (String base : new String[] {"", "showcases", "showcases/", "videos/", "uploads/"}) {
+            assertThatThrownBy(() -> storage.deleteQuietly(base)).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        assertThat(storage.exists("showcases/alguem-1a2b3c/v1/x.txt")).isTrue();
+        storage.deleteQuietly("showcases/alguem-1a2b3c");
+        assertThat(storage.resolve("showcases/alguem-1a2b3c")).doesNotExist();
+    }
 }

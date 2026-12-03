@@ -1,8 +1,7 @@
 package com.joao.vitrify.showcase;
 
+import com.joao.vitrify.shared.i18n.PlainText;
 import java.security.SecureRandom;
-import java.text.Normalizer;
-import java.util.Locale;
 
 /**
  * Slug da vitrine: "barbearia-navalha-classico-k3j9x2m4". Legível e com sufixo aleatório,
@@ -19,16 +18,8 @@ final class Slugs {
     }
 
     static String next(String businessName, TemplateCode template) {
-        return slugify(businessName) + "-" + template.code() + "-" + randomSuffix(8);
-    }
-
-    static String slugify(String text) {
-        String ascii = Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
-        String slug = ascii.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-+|-+$)", "");
-        if (slug.length() > MAX_NAME_LENGTH) {
-            slug = slug.substring(0, MAX_NAME_LENGTH).replaceAll("-+$", "");
-        }
-        return slug.isEmpty() ? "vitrine" : slug;
+        String name = PlainText.slug(businessName, MAX_NAME_LENGTH);
+        return (name.isEmpty() ? "vitrine" : name) + "-" + template.code() + "-" + randomSuffix(8);
     }
 
     private static String randomSuffix(int length) {

@@ -5,7 +5,8 @@ import java.util.Locale;
 
 /**
  * Para comparar nomes escritos de jeitos diferentes: "Chapecó" = "chapeco", "Łódź" = "Lodz",
- * "Saint-Denis" = "saint denis". Só para comparar — nunca para mostrar.
+ * "Saint-Denis" = "saint denis". Só para comparar — nunca para mostrar. E o nome que vai em
+ * endereço e em pasta ({@link #slug}).
  */
 public final class PlainText {
 
@@ -24,6 +25,15 @@ public final class PlainText {
                 .replaceAll("[-'’.]", " ")
                 .trim()
                 .replaceAll("\\s+", " ");
+    }
+
+    /**
+     * "Barbearia São João" → "barbearia-sao-joao": só a-z, 0-9 e hífen, sem hífen sobrando nas pontas.
+     * Vazio se o nome não tem nenhuma letra latina nem número.
+     */
+    public static String slug(String value, int maxLength) {
+        String slug = normalize(value).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-+|-+$)", "");
+        return slug.length() > maxLength ? slug.substring(0, maxLength).replaceAll("-+$", "") : slug;
     }
 
     public static boolean same(String a, String b) {

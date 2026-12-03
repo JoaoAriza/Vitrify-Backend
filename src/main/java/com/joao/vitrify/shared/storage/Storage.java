@@ -2,10 +2,12 @@ package com.joao.vitrify.shared.storage;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,8 +23,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <p>No banco ficam caminhos RELATIVOS a esta raiz ("uploads/…jpg"); {@link #resolve}
  * recusa qualquer caminho que escape dela.
  *
- * <p>Arquivo e banco andam juntos: {@link #deleteOnRollback} e {@link #deleteAfterCommit}
- * amarram a limpeza ao resultado da transação — sem isso, um erro no meio deixaria arquivo
+ * <p>Arquivo e banco andam juntos: {@link #deleteOnRollback}, {@link #deleteAfterCommit} e
+ * {@link #move} amarram o disco ao resultado da transação — sem isso, um erro no meio deixaria arquivo
  * órfão no disco ou registro apontando para arquivo apagado.
  */
 @Component
@@ -31,6 +33,7 @@ public class Storage {
     public static final String UPLOADS = "uploads";
     public static final String SHOWCASES = "showcases";
     public static final String VIDEOS = "videos";
+    private static final Set<String> BASE_DIRS = Set.of(UPLOADS, SHOWCASES, VIDEOS);
 
     private static final Logger log = LoggerFactory.getLogger(Storage.class);
 
@@ -102,6 +105,33 @@ public class Storage {
         copyFrom(resolve(fromRelative), toRelative);
     }
 
+    /**
+     * Move arquivo ou pasta dentro do storage; se a transação atual desfizer, volta para onde estava.
+     * Sem origem não há o que fazer (nada gerado ainda, ou já movida por um início interrompido).
+     */
+    public void move(String fromRelative, String toRelative) {
+        Path from = resolve(fromRelative);
+        Path to = resolve(toRelative);
+        if (!Files.exists(from)) {
+            return;
+        }
+        try {
+            Files.createDirectories(to.getParent());
+            Files.move(from, to);
+        } catch (IOException e) {
+            throw new UncheckedIOException("falha ao mover " + fromRelative + " para " + toRelative, e);
+        }
+        onRollback(() -> {
+            try {
+                Files.createDirectories(from.getParent());
+                Files.move(to, from);
+            } catch (IOException e) {
+                log.error("Não foi possível desfazer a mudança de {} para {}: {}", fromRelative, toRelative,
+                        e.getMessage());
+            }
+        });
+    }
+
     public byte[] read(String relativePath) {
         try {
             return Files.readAllBytes(resolve(relativePath));
@@ -120,8 +150,8 @@ public class Storage {
             return;
         }
         Path path = resolve(relativePath);
-        if (path.equals(root)) {
-            throw new IllegalArgumentException("não apaga a raiz do storage");
+        if (path.equals(root) || BASE_DIRS.contains(relativize(path))) {
+            throw new IllegalArgumentException("não apaga a raiz nem uma pasta de base do storage");
         }
         try (Stream<Path> walk = Files.exists(path) ? Files.walk(path) : Stream.empty()) {
             for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
@@ -134,29 +164,51 @@ public class Storage {
 
     /** Apaga depois do commit (ou já, se não houver transação). */
     public void deleteAfterCommit(String relativePath) {
-        if (relativePath == null) {
-            return;
+        if (relativePath != null) {
+            afterCommit(() -> deleteQuietly(relativePath));
         }
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    deleteQuietly(relativePath);
-                }
-            });
-        } else {
-            deleteQuietly(relativePath);
-        }
+    }
+
+    /** Pasta que pode ter ficado vazia depois de mover o que havia nela: com qualquer arquivo dentro, fica. */
+    public void deleteIfEmptyAfterCommit(String relativeDir) {
+        afterCommit(() -> {
+            try {
+                Files.deleteIfExists(resolve(relativeDir));
+            } catch (DirectoryNotEmptyException e) {
+                log.info("{} não está vazia: fica como está.", relativeDir);
+            } catch (IOException e) {
+                log.warn("Não foi possível apagar {}: {}", relativeDir, e.getMessage());
+            }
+        });
     }
 
     /** Apaga se a transação atual desfizer (o que foi gravado nela não pode ficar órfão). */
     public void deleteOnRollback(String relativePath) {
-        if (relativePath != null && TransactionSynchronizationManager.isSynchronizationActive()) {
+        if (relativePath != null) {
+            onRollback(() -> deleteQuietly(relativePath));
+        }
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
+
+    private static void onRollback(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCompletion(int status) {
                     if (status != STATUS_COMMITTED) {
-                        deleteQuietly(relativePath);
+                        action.run();
                     }
                 }
             });
