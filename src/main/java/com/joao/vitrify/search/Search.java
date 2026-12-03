@@ -9,6 +9,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -96,6 +99,11 @@ public class Search {
     @Column(name = "outside_city", nullable = false)
     private int outsideCity;
 
+    /** De quais cidades eram os que ficaram de fora (nome → quantos). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "outside_cities", nullable = false)
+    private Map<String, Integer> outsideCities = Map.of();
+
     protected Search() {
         // JPA
     }
@@ -142,8 +150,15 @@ public class Search {
         this.resultsCount = resultsCount;
     }
 
-    void addOutsideCity(int count) {
-        this.outsideCity += count;
+    /** Um nome de cidade para cada resultado que ficou de fora. */
+    void addOutside(List<String> cities) {
+        if (cities.isEmpty()) {
+            return;
+        }
+        Map<String, Integer> counts = new TreeMap<>(outsideCities);
+        cities.forEach(city -> counts.merge(city, 1, Integer::sum));
+        this.outsideCity += cities.size();
+        this.outsideCities = counts;
     }
 
     public UUID getId() {
@@ -228,5 +243,9 @@ public class Search {
 
     public int getOutsideCity() {
         return outsideCity;
+    }
+
+    public Map<String, Integer> getOutsideCities() {
+        return outsideCities;
     }
 }

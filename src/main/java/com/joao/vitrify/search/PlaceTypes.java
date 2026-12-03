@@ -1,5 +1,6 @@
 package com.joao.vitrify.search;
 
+import com.joao.vitrify.client.CategoryNames;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,6 +40,15 @@ public final class PlaceTypes {
             new PlaceType("Encanador", "plumber"));
 
     private PlaceTypes() {
+    }
+
+    /**
+     * O que vai no texto da busca: o tipo da lista no idioma do país ("Law firm" no Reino Unido;
+     * "advocacia" só acha os escritórios brasileiros de lá). Texto livre vai como foi digitado.
+     */
+    static String queryLabel(String type, String label, String languageTag) {
+        return type == null || CategoryNames.OWNER_LOCALE.equals(languageTag)
+                ? label : CategoryNames.ofType(type, languageTag);
     }
 
     public static Optional<PlaceType> byType(String type) {

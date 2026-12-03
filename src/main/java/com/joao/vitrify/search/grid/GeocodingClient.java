@@ -8,8 +8,11 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,9 +40,19 @@ public class GeocodingClient {
 
     private static final Logger log = LoggerFactory.getLogger(GeocodingClient.class);
 
-    /** A cidade: o retângulo e como o Google a chamou. fromCache = não gastou consulta agora. */
-    public record City(GridPlanner.Bounds bounds, String formattedAddress, boolean fromCache) {
+    /**
+     * A cidade: o retângulo, como o Google a chamou e os nomes dela no endereço ("Torino" para
+     * quem pesquisou "Turim"). fromCache = não gastou consulta agora.
+     */
+    public record City(GridPlanner.Bounds bounds, String formattedAddress, List<String> names, boolean fromCache) {
     }
+
+    /**
+     * Onde o nome da cidade vem, conforme o país — a mesma regra do Places. O município só vale
+     * sem a localidade: na Espanha esse campo é a província, e "Alcalá" aceitaria Madri inteira.
+     */
+    private static final List<Set<String>> CITY_TYPES = List.of(Set.of("locality", "postal_town"),
+            Set.of("administrative_area_level_2", "administrative_area_level_3"));
 
     private final RestClient http;
     private final JsonMapper json = JsonMapper.builder().build();
@@ -108,8 +121,27 @@ public class GeocodingClient {
                 box.path("southwest").path("lat").asDouble(), box.path("southwest").path("lng").asDouble(),
                 box.path("northeast").path("lat").asDouble(), box.path("northeast").path("lng").asDouble());
         String formatted = first.path("formatted_address").asString(null);
-        save(key, formatted, bounds);
-        return new City(bounds, formatted, false);
+        List<String> names = cityNames(first.path("address_components"));
+        save(key, formatted, names, bounds);
+        return new City(bounds, formatted, names, false);
+    }
+
+    private static List<String> cityNames(JsonNode components) {
+        for (Set<String> types : CITY_TYPES) {
+            Set<String> names = new LinkedHashSet<>();
+            for (JsonNode component : components) {
+                for (JsonNode type : component.path("types")) {
+                    if (types.contains(type.asString(""))) {
+                        names.add(component.path("long_name").asString(""));
+                    }
+                }
+            }
+            names.remove("");
+            if (!names.isEmpty()) {
+                return List.copyOf(names);
+            }
+        }
+        return List.of();
     }
 
     /** Retenção: coordenadas com mais de 30 dias saem (a retenção dos resultados chama junto). */
@@ -125,25 +157,27 @@ public class GeocodingClient {
 
     private Optional<City> cached(String key) {
         return jdbc.sql("""
-                        select formatted_address, south, west, north, east from geocode_cache
+                        select formatted_address, city_names, south, west, north, east from geocode_cache
                         where query_key = :key and expires_at > :now""")
                 .param("key", key)
                 .param("now", Timestamp.from(clock.instant()))
                 .query((rs, n) -> new City(new GridPlanner.Bounds(rs.getDouble("south"), rs.getDouble("west"),
-                        rs.getDouble("north"), rs.getDouble("east")), rs.getString("formatted_address"), true))
+                        rs.getDouble("north"), rs.getDouble("east")), rs.getString("formatted_address"),
+                        List.of(json.readValue(rs.getString("city_names"), String[].class)), true))
                 .optional();
     }
 
-    private void save(String key, String formatted, GridPlanner.Bounds b) {
+    private void save(String key, String formatted, List<String> names, GridPlanner.Bounds b) {
         Instant now = clock.instant();
         jdbc.sql("""
-                        insert into geocode_cache (query_key, formatted_address, south, west, north, east, fetched_at, expires_at)
-                        values (:key, :formatted, :south, :west, :north, :east, :now, :expires)
-                        on conflict (query_key) do update set formatted_address = excluded.formatted_address,
+                        insert into geocode_cache (query_key, formatted_address, city_names, south, west, north, east, fetched_at, expires_at)
+                        values (:key, :formatted, cast(:names as jsonb), :south, :west, :north, :east, :now, :expires)
+                        on conflict (query_key) do update set formatted_address = excluded.formatted_address, city_names = excluded.city_names,
                             south = excluded.south, west = excluded.west, north = excluded.north, east = excluded.east,
                             fetched_at = excluded.fetched_at, expires_at = excluded.expires_at""")
                 .param("key", key)
                 .param("formatted", formatted)
+                .param("names", json.writeValueAsString(names))
                 .param("south", b.south())
                 .param("west", b.west())
                 .param("north", b.north())

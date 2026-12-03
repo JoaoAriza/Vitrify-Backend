@@ -3,6 +3,7 @@ package com.joao.vitrify.search;
 import com.joao.vitrify.outreach.phone.PhoneInfo;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -51,6 +52,10 @@ public final class SearchDtos {
             int maxDepth) {
     }
 
+    /** Uma cidade de onde vieram resultados que ficaram de fora, e quantos. */
+    public record OutsideCity(String name, int count) {
+    }
+
     public record SearchView(
             UUID id,
             String countryCode,
@@ -74,14 +79,26 @@ public final class SearchDtos {
             int cellsPlanned,
             int cellsDone,
             int cellsSplit,
-            int outsideCity) {
+            int outsideCity,
+            /* as 5 mais comuns, para eu reconhecer a cidade com outro nome */
+            List<OutsideCity> outsideCities) {
+
+        private static final int OUTSIDE_SHOWN = 5;
 
         static SearchView of(Search s, String countryName, long imported) {
             return new SearchView(s.getId(), s.getCountryCode(), countryName, s.getRegion(), s.getCity(),
                     s.getDistrict(), s.getCategoryLabel(), s.getPlacesType(), s.getTextQuery(), s.getFilters(),
                     s.getStatus(), s.getRequestsUsed(), s.getResultsCount(), imported, s.getError(), s.getCreatedAt(),
                     s.getFinishedAt(), s.getMode(), s.getRequestBudget(), s.getCellsPlanned(), s.getCellsDone(),
-                    s.getCellsSplit(), s.getOutsideCity());
+                    s.getCellsSplit(), s.getOutsideCity(), outsideCities(s));
+        }
+
+        private static List<OutsideCity> outsideCities(Search s) {
+            return s.getOutsideCities().entrySet().stream()
+                    .map(e -> new OutsideCity(e.getKey(), e.getValue()))
+                    .sorted(Comparator.comparingInt(OutsideCity::count).reversed().thenComparing(OutsideCity::name))
+                    .limit(OUTSIDE_SHOWN)
+                    .toList();
         }
     }
 

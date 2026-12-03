@@ -8,6 +8,7 @@ import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,14 +63,19 @@ class SearchRunner {
             runGrid(search);
             return;
         }
+        String language = countries.defaultLocale(search.getCountryCode());
         PlacesClient.TextSearch request = new PlacesClient.TextSearch(search.getTextQuery(), search.getPlacesType(),
-                countries.defaultLocale(search.getCountryCode()), search.getCountryCode(), null);
+                language, search.getCountryCode(), null);
+        CityMatch city = CityMatch.of(search.getCity(), search.getRegion());
         int pages = 0;
         try {
             String token = null;
             do {
                 PlacesResponse response = places.searchText(request.withPageToken(token), searchId);
-                writer.savePage(searchId, response.places());
+                if (pages == 0 && noneMatches(city, response.places())) {
+                    city = withGoogleNames(city, search, language);
+                }
+                writer.savePage(searchId, response.places(), city);
                 pages++;
                 token = response.nextPageToken() == null || response.nextPageToken().isBlank()
                         ? null : response.nextPageToken();
@@ -83,6 +89,28 @@ class SearchRunner {
         }
     }
 
+    /** Há lugares com cidade no endereço, e nenhum com o nome que eu digitei. */
+    private static boolean noneMatches(CityMatch city, List<PlacesResponse.Place> places) {
+        List<List<String>> cities = places.stream().map(CityMatch::citiesOf).filter(c -> !c.isEmpty()).toList();
+        return !cities.isEmpty() && cities.stream().noneMatch(city::matches);
+    }
+
+    /**
+     * "Turim" não existe no endereço de ninguém: lá é "Torino". O Geocoding diz como o Google
+     * chama a cidade (1 consulta, com a trava dele e cache de 30 dias). Só neste caso: quando o
+     * nome bate, a busca não gasta nada a mais. Sem Geocoding (chave, cota), fica só o nome
+     * digitado, e a tela mostra de quais cidades eram os resultados.
+     */
+    private CityMatch withGoogleNames(CityMatch city, Search search, String language) {
+        try {
+            return city.withNames(geocoding.city(search.getCountryCode(), search.getRegion(), search.getCity(),
+                    language, search.getId()).names());
+        } catch (ApiException e) {
+            log.warn("Busca {}: não deu para confirmar o nome da cidade no Google ({})", search.getId(), e.getMessage());
+            return city;
+        }
+    }
+
     /**
      * Cobertura total (fase 8): a cidade em células; até 3 páginas por célula; a que voltar
      * cheia (60) vira 4 células menores (até 4 níveis). Tudo debaixo do teto confirmado na
@@ -91,13 +119,15 @@ class SearchRunner {
     private void runGrid(Search search) {
         UUID searchId = search.getId();
         String language = countries.defaultLocale(search.getCountryCode());
-        PlacesClient.TextSearch base = new PlacesClient.TextSearch(search.getCategoryLabel(), search.getPlacesType(),
-                language, search.getCountryCode(), null);
+        PlacesClient.TextSearch base = new PlacesClient.TextSearch(
+                PlaceTypes.queryLabel(search.getPlacesType(), search.getCategoryLabel(), language),
+                search.getPlacesType(), language, search.getCountryCode(), null);
         Deque<GridPlanner.Cell> queue = new ArrayDeque<>();
         boolean anyPage = false;
         try {
             GeocodingClient.City city = geocoding.city(search.getCountryCode(), search.getRegion(), search.getCity(),
                     language, searchId);
+            CityMatch match = CityMatch.of(search.getCity(), search.getRegion()).withNames(city.names());
             queue.addAll(GridPlanner.initialGrid(city.bounds()));
             while (!queue.isEmpty()) {
                 GridPlanner.Cell cell = queue.peek();
@@ -107,7 +137,7 @@ class SearchRunner {
                 do {
                     PlacesResponse response = places.searchText(base.within(cell.bounds()).withPageToken(token),
                             searchId, search.getRequestBudget());
-                    writer.savePage(searchId, response.places());
+                    writer.savePage(searchId, response.places(), match);
                     anyPage = true;
                     found += response.places().size();
                     pages++;

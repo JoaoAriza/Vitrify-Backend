@@ -193,6 +193,102 @@ class SearchIntegrationTests extends LoggedInIntegrationTest {
                 .isZero();
     }
 
+    // ── A cidade com o nome e o endereço de cada país ─────────────────────────
+
+    /** Um lugar com estes componentes de endereço: "postal_town=Birmingham". */
+    private static String placeIn(String id, String... components) {
+        List<String> parts = java.util.Arrays.stream(components).map(c -> c.split("="))
+                .map(c -> "{\"longText\":\"%s\",\"shortText\":\"%s\",\"types\":[\"%s\"]}".formatted(c[1], c[1], c[0]))
+                .toList();
+        return """
+                {"id":"%s","displayName":{"text":"%s"},"addressComponents":[%s],"businessStatus":"OPERATIONAL",
+                 "internationalPhoneNumber":"+44 7400 123456"}""".formatted(id, id, String.join(",", parts));
+    }
+
+    private void googleFinds(String... places) {
+        google.stubFor(searchText().willReturn(okJson("{\"places\":[" + String.join(",", places) + "]}")));
+    }
+
+    private void geocodingAnswers(String body) {
+        jdbc.update("delete from geocode_cache");
+        google.stubFor(get(urlPathEqualTo("/maps/api/geocode/json")).willReturn(okJson(body)));
+    }
+
+    private static final String TURIN = """
+            {"status":"OK","results":[{"formatted_address":"Torino TO, Italia",
+              "address_components":[
+                {"long_name":"Torino","short_name":"Torino","types":["locality","political"]},
+                {"long_name":"Città Metropolitana di Torino","short_name":"TO","types":["administrative_area_level_2"]}],
+              "geometry":{"viewport":{"southwest":{"lat":45.0,"lng":7.5},"northeast":{"lat":45.1,"lng":7.7}}}}]}""";
+
+    private static final String PADARIA_TURIM = """
+            {"countryCode":"IT","region":"piemonte","city":"Turim","categoryLabel":"padaria","placesType":"bakery"}""";
+
+    @Test
+    void noReinoUnidoACidadeVemNoPostalTownEABuscaVaiEmIngles() {
+        // O caso real: "eletricista, birmingham, Reino Unido" descartou tudo como "de outra cidade".
+        googleFinds(placeIn("bham-1", "postal_town=Birmingham", "administrative_area_level_2=West Midlands",
+                        "administrative_area_level_1=England"),
+                placeIn("solihull-1", "postal_town=Solihull", "administrative_area_level_2=West Midlands",
+                        "administrative_area_level_1=England"));
+
+        String id = runSearch("""
+                {"countryCode":"GB","region":"birmingham","city":"birmingham","categoryLabel":"eletricista",
+                 "placesType":"electrician"}""");
+
+        String search = search(id);
+        assertThat((Integer) JsonPath.read(search, "$.resultsCount")).isEqualTo(1);
+        assertThat((Integer) JsonPath.read(search, "$.outsideCity")).isEqualTo(1);
+        assertThat((List<Map<String, Object>>) JsonPath.read(search, "$.outsideCities"))
+                .containsExactly(Map.of("name", "Solihull", "count", 1));
+        // Tipo e país em inglês; o estado igual à cidade não se repete.
+        google.verify(postRequestedFor(urlEqualTo(SEARCH_TEXT)).withRequestBody(equalToJson("""
+                {"textQuery":"Electrician, birmingham, United Kingdom","includedType":"electrician",
+                 "strictTypeFiltering":true,"languageCode":"en","regionCode":"GB","pageSize":20}""")));
+        // O nome bateu: nenhuma consulta ao Geocoding.
+        google.verify(0, getRequestedFor(urlPathEqualTo("/maps/api/geocode/json")));
+
+        String imported = api.post("/api/searches/" + id + "/results/" + result(results(id, ""), "bham-1").get("id")
+                + "/import", "").body();
+        String client = api.get("/api/clients/" + JsonPath.read(imported, "$.clientId")).body();
+        assertThat((String) JsonPath.read(client, "$.city")).isEqualTo("Birmingham");
+        assertThat((String) JsonPath.read(client, "$.region")).isEqualTo("England");
+        assertThat((String) JsonPath.read(client, "$.category")).isEqualTo("Eletricista");
+    }
+
+    @Test
+    void cidadeEmPortuguesEReconhecidaPeloNomeQueOGoogleDa() {
+        geocodingAnswers(TURIN);
+        googleFinds(placeIn("torino-1", "locality=Torino", "administrative_area_level_1=Piemonte"),
+                placeIn("moncalieri-1", "locality=Moncalieri", "administrative_area_level_1=Piemonte"));
+
+        String id = runSearch(PADARIA_TURIM);
+
+        assertThat((List<String>) JsonPath.read(results(id, ""), "$[*].displayName")).containsExactly("torino-1");
+        assertThat((List<String>) JsonPath.read(search(id), "$.outsideCities[*].name")).containsExactly("Moncalieri");
+        google.verify(postRequestedFor(urlEqualTo(SEARCH_TEXT))
+                .withRequestBody(matchingJsonPath("$.textQuery", equalTo("Panetteria, Turim, piemonte, Italia"))));
+
+        // De novo: os nomes da cidade vêm do cache, sem outra consulta.
+        String again = runSearch(PADARIA_TURIM);
+        assertThat((Integer) JsonPath.read(search(again), "$.resultsCount")).isEqualTo(1);
+        google.verify(1, getRequestedFor(urlPathEqualTo("/maps/api/geocode/json")));
+    }
+
+    @Test
+    void semGeocodingABuscaTerminaEDizDeQuaisCidadesEram() {
+        geocodingAnswers("{\"status\":\"REQUEST_DENIED\",\"error_message\":\"This API is not activated.\",\"results\":[]}");
+        googleFinds(placeIn("torino-1", "locality=Torino"), placeIn("torino-2", "locality=Torino"),
+                placeIn("moncalieri-1", "locality=Moncalieri"));
+
+        String search = search(runSearch(PADARIA_TURIM));
+
+        assertThat((String) JsonPath.read(search, "$.status")).isEqualTo("DONE");
+        assertThat((Integer) JsonPath.read(search, "$.resultsCount")).isZero();
+        assertThat((List<Map<String, Object>>) JsonPath.read(search, "$.outsideCities")).containsExactly(
+                Map.of("name", "Torino", "count", 2), Map.of("name", "Moncalieri", "count", 1));
+    }
+
     @Test
     void requisicaoVaiComFieldMaskExatoChaveETiposDoHandoff() {
         threePages();

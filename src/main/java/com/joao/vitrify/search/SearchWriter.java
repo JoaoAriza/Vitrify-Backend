@@ -49,25 +49,24 @@ class SearchWriter {
     /**
      * Só negócios em funcionamento e da cidade pesquisada; o mesmo lugar em duas páginas entra
      * uma vez. Quem é de outra cidade não entra (nem fica marcado como visto) — a busca só
-     * guarda quantos foram, para a tela avisar.
+     * guarda quantos foram e de quais cidades, para a tela avisar.
      */
     @Transactional
-    public int savePage(UUID searchId, List<PlacesResponse.Place> places) {
+    public int savePage(UUID searchId, List<PlacesResponse.Place> places, CityMatch city) {
         Search search = searches.findById(searchId).orElseThrow();
         Instant now = clock.instant();
         int saved = 0;
-        int outside = 0;
+        List<String> outside = new ArrayList<>();
         for (PlacesResponse.Place place : places) {
             if (place.id() == null || place.name() == null
                     || (place.businessStatus() != null && !"OPERATIONAL".equals(place.businessStatus()))
                     || results.existsBySearchIdAndPlaceId(searchId, place.id())) {
                 continue;
             }
-            String locality = firstNonNull(place.component("locality", false),
-                    place.component("administrative_area_level_2", false));
-            String region = place.component("administrative_area_level_1", true);
-            if (CityMatch.outside(search.getCity(), search.getRegion(), locality, region)) {
-                outside++;
+            List<String> cities = CityMatch.citiesOf(place);
+            String region = CityMatch.regionOf(place, search.getCountryCode());
+            if (city.outside(cities, region)) {
+                outside.add(cut(cities.getFirst(), 120));
                 continue;
             }
             LeadScore.WebsiteKind kind = LeadScore.classify(place.websiteUri());
@@ -79,12 +78,12 @@ class SearchWriter {
                     cut(place.websiteUri(), 2048), kind, cut(place.primaryType(), 80), rating(place.rating()),
                     place.userRatingCount(), cut(place.businessStatus(), 40), cut(place.googleMapsUri(), 2048),
                     LeadScore.score(kind, whatsapp, place.userRatingCount()),
-                    cut(locality, 120), cut(region, 120),
+                    cut(city.cityOf(cities), 120), cut(region, 120),
                     openingHours(place.regularOpeningHours()), now, now.plus(RETENTION)));
             known.seen(place.id());
             saved++;
         }
-        search.addOutsideCity(outside);
+        search.addOutside(outside);
         results.flush();
         search.progress(requestsOf(searchId), (int) results.countBySearchId(searchId));
         return saved;
@@ -148,10 +147,6 @@ class SearchWriter {
 
     private static BigDecimal rating(Double rating) {
         return rating == null ? null : BigDecimal.valueOf(rating).setScale(1, RoundingMode.HALF_UP);
-    }
-
-    private static String firstNonNull(String a, String b) {
-        return a != null ? a : b;
     }
 
     static String cut(String value, int max) {

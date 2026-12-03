@@ -10,10 +10,12 @@ import com.joao.vitrify.search.quota.MapsQuota;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
 import com.joao.vitrify.shared.i18n.CountryInfo;
+import com.joao.vitrify.shared.i18n.PlainText;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -135,7 +137,10 @@ public class SearchService {
         if (form.mode() == Search.Mode.GRADE) {
             return createGrid(form, request.requestBudget());
         }
-        String textQuery = textQuery(form.label(), form.district(), form.city(), form.region(), form.country().name());
+        String language = countries.defaultLocale(form.country().code());
+        String textQuery = textQuery(PlaceTypes.queryLabel(form.type(), form.label(), language), form.district(),
+                form.city(), form.region(), Locale.of("", form.country().code())
+                        .getDisplayCountry(Locale.forLanguageTag(language)));
         Search search = searches.save(new Search(form.country().code(), form.region(), form.city(), form.district(),
                 form.label(), form.type(), textQuery, form.filters(), clock.instant()));
         events.publishEvent(new SearchRunner.SearchCreated(search.getId()));
@@ -193,14 +198,17 @@ public class SearchService {
         return Math.round(km * 10) / 10.0;
     }
 
-    /** "padaria Zona 7, Maringá, PR, Brasil" (HANDOFF §4.2). */
+    /**
+     * "padaria Zona 7, Maringá, PR, Brasil" (HANDOFF §4.2) — tipo e país no idioma do país:
+     * "Electrician, Birmingham, United Kingdom". Estado igual à cidade não se repete.
+     */
     static String textQuery(String label, String district, String city, String region, String countryName) {
         StringBuilder query = new StringBuilder(label);
         if (district != null) {
             query.append(' ').append(district);
         }
         query.append(", ").append(city);
-        if (region != null) {
+        if (region != null && !PlainText.same(region, city)) {
             query.append(", ").append(region);
         }
         return query.append(", ").append(countryName).toString();
