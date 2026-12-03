@@ -34,5 +34,6 @@ public record ClientFields(
         boolean heroMediaEnabled,
         boolean galleryPhotosEnabled,
         boolean galleryVideosEnabled,
-        List<Testimonial> testimonials) {
+        List<Testimonial> testimonials,
+        String legalInfo) {
 }

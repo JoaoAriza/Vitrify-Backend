@@ -229,6 +229,69 @@ class ClientIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Nested
+    class ComposicaoEInformacoesLegais {
+
+        @Test
+        void aComposicaoEGravadaNaOrdemSemLinhasVazias() {
+            Map<String, Object> body = padaria();
+            body.put("services", List.of(
+                    Map.of("name", "Gold", "price", "Small Car €120 | SUV €150",
+                            "includes", List.of("  Exterior cleaning ", "   ", "Vacuum cleaning")),
+                    Map.of("name", "Pão francês", "price", "R$ 18/kg")));
+
+            HttpResponse<String> response = api.get("/api/clients/" + read(create(body), "$.id"));
+
+            assertThat((List<String>) read(response, "$.services[0].includes"))
+                    .containsExactly("Exterior cleaning", "Vacuum cleaning");
+            assertThat((String) read(response, "$.services[0].price")).isEqualTo("Small Car €120 | SUV €150");
+            // Sem o campo (telas antigas): lista vazia, nunca nulo.
+            assertThat((List<?>) read(response, "$.services[1].includes")).isEmpty();
+        }
+
+        @Test
+        void cadastroAntigoNoBancoSemOCampoContinuaAbrindo() {
+            String id = read(create(padaria()), "$.id");
+            jdbc.update("update client set services = ?::jsonb where id = ?::uuid",
+                    "[{\"name\":\"Corte\",\"description\":null,\"price\":\"R$ 35\"}]", id);
+
+            HttpResponse<String> response = api.get("/api/clients/" + id);
+
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat((List<?>) read(response, "$.services[0].includes")).isEmpty();
+        }
+
+        @Test
+        void limitesDaComposicaoVoltamPorCampo() {
+            Map<String, Object> body = padaria();
+            body.put("services", List.of(
+                    Map.of("name", "A", "includes", List.of("ok", "x".repeat(121))),
+                    Map.of("name", "B", "includes", java.util.Collections.nCopies(31, "item")),
+                    Map.of("name", "C", "price", "9".repeat(81))));
+
+            HttpResponse<String> response = create(body);
+
+            assertThat(response.statusCode()).isEqualTo(400);
+            Map<String, String> errors = read(response, "$.errors");
+            assertThat(errors).containsOnlyKeys("services[0].includes[1]", "services[1].includes", "services[2].price");
+            assertThat(errors.get("services[1].includes")).isEqualTo("No máximo 30 linhas.");
+        }
+
+        @Test
+        void informacoesLegaisSaoOpcionais() {
+            Map<String, Object> body = padaria();
+            assertThat((Object) read(create(body), "$.legalInfo")).isNull();
+
+            body.put("legalInfo", "  Padaria Central Lda · NIF 501234567  ");
+            String id = read(create(body), "$.id");
+            assertThat((String) read(api.get("/api/clients/" + id), "$.legalInfo"))
+                    .isEqualTo("Padaria Central Lda · NIF 501234567");
+
+            body.put("legalInfo", "x".repeat(301));
+            assertThat((String) read(create(body), "$.errors.legalInfo")).isEqualTo("No máximo 300 caracteres.");
+        }
+    }
+
+    @Nested
     class Depoimentos {
 
         @Test

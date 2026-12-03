@@ -160,7 +160,8 @@ public class ClientService {
 
         boolean whatsapp = r.whatsappEnabled() != null ? r.whatsappEnabled() : phone.whatsappLikely();
         List<ServiceItem> services = r.services() == null ? List.of() : r.services().stream()
-                .map(s -> new ServiceItem(s.name().trim(), blankToNull(s.description()), blankToNull(s.price())))
+                .map(s -> new ServiceItem(s.name().trim(), blankToNull(s.description()), blankToNull(s.price()),
+                        s.includes().stream().map(ClientService::blankToNull).filter(Objects::nonNull).toList()))
                 .toList();
 
         return new ClientFields(
@@ -197,7 +198,8 @@ public class ClientService {
                 Boolean.TRUE.equals(r.galleryVideosEnabled()),
                 r.testimonials() == null ? List.of() : r.testimonials().stream()
                         .map(t -> new Testimonial(t.text().trim(), t.author().trim(), t.rating()))
-                        .toList());
+                        .toList(),
+                blankToNull(r.legalInfo()));
     }
 
     /**
@@ -311,7 +313,8 @@ public class ClientService {
                 c.isGalleryPhotosEnabled(),
                 c.isGalleryVideosEnabled(),
                 media.findForClient(c.getId()).stream().map(ClientDtos.MediaItem::of).toList(),
-                c.getTestimonials());
+                c.getTestimonials(),
+                c.getLegalInfo());
     }
 
     private ClientSummary toSummary(Client c) {

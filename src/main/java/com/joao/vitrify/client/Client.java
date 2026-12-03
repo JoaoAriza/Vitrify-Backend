@@ -96,6 +96,10 @@ public class Client {
 
     private String notes;
 
+    /** Razão social, CNPJ/NIF/VAT, registro: o que o rodapé da vitrine diz da empresa (V18). */
+    @Column(name = "legal_info", length = 300)
+    private String legalInfo;
+
     /** "O que dizem os clientes": digitados no cadastro, nunca vindos do Google. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
@@ -192,6 +196,7 @@ public class Client {
         this.galleryPhotosEnabled = f.galleryPhotosEnabled();
         this.galleryVideosEnabled = f.galleryVideosEnabled();
         this.testimonials = f.testimonials();
+        this.legalInfo = f.legalInfo();
     }
 
     /** O que veio do Google na importação (não muda pelo formulário). */
@@ -200,6 +205,10 @@ public class Client {
         this.googleRatingCount = facts.ratingCount();
         this.googleMapsUri = facts.mapsUri();
         this.showGoogleRating = show && facts.rating() != null;
+    }
+
+    public String getLegalInfo() {
+        return legalInfo;
     }
 
     public List<Testimonial> getTestimonials() {
