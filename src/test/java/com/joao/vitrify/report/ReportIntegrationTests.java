@@ -220,6 +220,16 @@ class ReportIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void comparaPrimeiroContatoSoTextoComOQueLevaImagem() {
+        jdbc.update("update contact_attempt set text_only = true where client_id = ?::uuid", a);
+
+        List<Map<String, Object>> rows = JsonPath.read(get("/api/reports/by-dimension?dim=message&" + NOVEMBER), "$");
+
+        assertThat(rows).extracting(m -> m.get("key") + ":" + m.get("sent") + ":" + m.get("responded") + ":" + m.get("closed"))
+                .containsExactly("IMAGEM:3:2:0", "TEXTO:1:1:1");
+    }
+
+    @Test
     void motivosDeRecusa() {
         List<Map<String, Object>> reasons = JsonPath.read(get("/api/reports/refusal-reasons?" + NOVEMBER), "$");
 

@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Relatórios (HANDOFF §4.7 e §6). Todos aceitam os filtros globais:
  * ?from=2026-11-01&to=2026-11-30&country=BR&city=Maringá&category=Padaria&template=moderno&searchId=…
  *
- * GET /api/reports/summary | /funnel | /by-dimension?dim=country|city|category|template | /refusal-reasons
+ * GET /api/reports/summary | /funnel | /by-dimension?dim=country|city|category|template|message | /refusal-reasons
  * GET /api/reports/timeseries?granularity=week|month | /send-timing | /maps-usage | /queue
  * GET /api/reports/export.csv?type=clientes|envios|resultados
  */
@@ -68,7 +68,7 @@ class ReportController {
     @GetMapping("/by-dimension")
     List<ReportDtos.DimensionRow> byDimension(@ModelAttribute Params params, @RequestParam String dim) {
         return reports.byDimension(params.filters(), enumOf(ReportService.Dimension.class, dim, "dim",
-                "Use country, city, category ou template."));
+                "Use country, city, category, template ou message."));
     }
 
     @GetMapping("/refusal-reasons")
