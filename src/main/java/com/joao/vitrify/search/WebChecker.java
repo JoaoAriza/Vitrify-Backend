@@ -4,13 +4,16 @@ import com.joao.vitrify.client.ClientDtos.ClientResponse;
 import com.joao.vitrify.outreach.phone.PhoneInfo;
 import com.joao.vitrify.outreach.phone.PhoneNumbers;
 import com.joao.vitrify.search.quota.MapsQuota;
+import com.joao.vitrify.search.web.SiteReader;
 import com.joao.vitrify.search.web.WebPresence;
 import com.joao.vitrify.search.web.WebPresence.Business;
 import com.joao.vitrify.search.web.WebPresence.Found;
+import com.joao.vitrify.search.web.WebPresence.Page;
 import com.joao.vitrify.search.web.WebSearchClient;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
 import com.joao.vitrify.shared.i18n.CountryInfo;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,8 +37,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * na web pelo nome, porque muito negócio tem site ou Instagram e não ligou ao Maps. Achou o site com
  * certeza → o resultado passa a contar como "tem site" (sai do "só sem site" e perde os pontos).
  *
- * <p>Uma consulta por negócio, com a trava de cota; o que já foi verificado há menos de 30 dias é
- * reaproveitado. Se algo falha (chave, créditos, rede), para e mostra o motivo: a busca não é afetada.
+ * <p>Uma consulta por negócio (duas se a primeira volta quase vazia), com a trava de cota; o que já foi
+ * verificado há menos de 30 dias é reaproveitado. Se algo falha (chave, créditos, rede), para e mostra o motivo: a busca não é afetada.
  */
 @Component
 class WebChecker {
@@ -44,6 +47,8 @@ class WebChecker {
     static final int AUTOMATIC_MAX = 60;
     static final int BUTTON_MAX = 200;
     private static final int MAX_QUERY = 400;
+    /** Uma busca normal traz de 10 a 20. */
+    private static final int FEW_RESULTS = 5;
 
     enum State {
         /** Falta a TAVILY_API_KEY no .env. */
@@ -72,6 +77,7 @@ class WebChecker {
     private final WebChecks checks;
     private final KnownPlaces known;
     private final WebSearchClient web;
+    private final SiteReader sites;
     private final MapsQuota quota;
     private final PhoneNumbers phones;
     private final CountryCatalog countries;
@@ -82,13 +88,15 @@ class WebChecker {
     private final Map<UUID, String> errors = new ConcurrentHashMap<>();
 
     WebChecker(SearchRepository searches, SearchResultRepository results, WebChecks checks, KnownPlaces known,
-               WebSearchClient web, MapsQuota quota, PhoneNumbers phones, CountryCatalog countries,
+               WebSearchClient web, SiteReader sites, MapsQuota quota, PhoneNumbers phones,
+               CountryCatalog countries,
                ApplicationEventPublisher events, PlatformTransactionManager transactions) {
         this.searches = searches;
         this.results = results;
         this.checks = checks;
         this.known = known;
         this.web = web;
+        this.sites = sites;
         this.quota = quota;
         this.phones = phones;
         this.countries = countries;
@@ -275,8 +283,35 @@ class WebChecker {
 
     // ── Apoio ─────────────────────────────────────────────────────────────────
 
+    /** Pergunta e, para ter prova, abre as páginas iniciais dos candidatos até um se confirmar. */
     private Found find(Business business, String query, UUID searchId) {
-        return WebPresence.find(business, web.search(query, countryHint(business.countryCode()), searchId));
+        List<Page> pages = ask(business, query, searchId);
+        Found found = WebPresence.find(business, pages);
+        for (String url : WebPresence.sitesToOpen(business, pages)) {
+            Page opened = sites.open(url);
+            if (opened == null) {
+                continue;
+            }
+            pages = WebPresence.withOpened(business, pages, opened);
+            found = WebPresence.find(business, pages);
+            if (WebChecks.Check.isSure(found.website())) {
+                break;
+            }
+        }
+        return found;
+    }
+
+    /** Às vezes, com o país como preferência, quase nada volta: aí pergunta de novo com ele no texto. */
+    private List<Page> ask(Business business, String query, UUID searchId) {
+        String country = countryHint(business.countryCode());
+        List<Page> pages = web.search(query, country, searchId);
+        if (country == null || pages.size() >= FEW_RESULTS) {
+            return pages;
+        }
+        List<Page> more = new ArrayList<>(pages);
+        more.addAll(web.search(SearchWriter.cut(query + " " + englishName(business.countryCode()), MAX_QUERY), null,
+                searchId));
+        return more;
     }
 
     /** A classificação e o score do lugar em todas as buscas em que ele apareceu (a fila usa o maior). */

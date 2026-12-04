@@ -34,12 +34,12 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class WebSearchClient {
 
-    static final int MAX_RESULTS = 10;
+    /** O máximo: custa o mesmo crédito que 5, e o site do negócio às vezes vem depois do décimo. */
+    static final int MAX_RESULTS = 20;
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
-    /** 10 páginas em texto: nunca chega perto disto; é só para uma resposta absurda não encher a memória. */
-    static final int MAX_BODY_BYTES = 8 * 1024 * 1024;
-    static final int MAX_PAGE_CHARS = 200_000;
+    /** 20 resumos: nunca chega perto disto; é só para uma resposta absurda não encher a memória. */
+    static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
 
     private static final Logger log = LoggerFactory.getLogger(WebSearchClient.class);
 
@@ -65,12 +65,10 @@ public class WebSearchClient {
     private record SearchResponse(List<Result> results) {
     }
 
-    private record Result(String title, String url, String content, String raw_content) {
+    private record Result(String title, String url, String content) {
 
         private Page toPage() {
-            String text = (content == null ? "" : content) + "\n" + (raw_content == null ? "" : raw_content);
-            return new Page(url, title == null ? "" : title,
-                    text.length() > MAX_PAGE_CHARS ? text.substring(0, MAX_PAGE_CHARS) : text);
+            return new Page(url, title == null ? "" : title, content == null ? "" : content);
         }
     }
 
@@ -132,8 +130,8 @@ public class WebSearchClient {
         body.put("topic", "general");
         body.put("search_depth", "basic");
         body.put("max_results", MAX_RESULTS);
-        // A página inteira, com os links: é lá que estão o telefone e o perfil do rodapé.
-        body.put("include_raw_content", "markdown");
+        // Sem include_raw_content: o texto das páginas quase nunca vem, e pedi-lo tira da lista os sites que
+        // a Tavily não conseguiu ler. Quem abre a página do candidato é o SiteReader.
         if (country != null) {
             body.put("country", country);
         }

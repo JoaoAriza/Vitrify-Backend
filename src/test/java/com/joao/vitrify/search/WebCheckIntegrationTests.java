@@ -16,10 +16,13 @@ import com.jayway.jsonpath.JsonPath;
 import com.joao.vitrify.LoggedInIntegrationTest;
 import com.joao.vitrify.PlacesMockConfiguration;
 import com.joao.vitrify.search.web.WebPresence.Link;
+import com.joao.vitrify.search.web.WebPresence.Page;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,27 +36,29 @@ class WebCheckIntegrationTests extends LoggedInIntegrationTest {
     private static final String LAVA_DUBLIN = """
             {"countryCode":"IE","city":"Dublin","categoryLabel":"Lava-rápido","placesType":"car_wash"}""";
 
-    /** Site com o telefone, Instagram com a cidade e um guia: o caso real do Save H2O. */
-    private static final String SAVE_H2O = """
-            {"query":"x","results":[
-              {"title":"Save H2O - Locally Irish","url":"https://www.locallyirish.ie/business/save-h2o",
-               "content":"Save H2O, Dublin, 087 123 4567","score":0.9,"raw_content":null},
-              {"title":"Waterless Car Cleaning | Save H2O","url":"https://www.save-h2o.com/services",
-               "content":"Mobile car cleaning","score":0.8,"raw_content":"Dublin. Call +353 87 123 4567"},
-              {"title":"Save H2O (@saveh2o.ie) • Instagram photos","url":"https://www.instagram.com/saveh2o.ie/",
-               "content":"Car cleaning in Dublin","score":0.7}]}""";
+    /** Site com a cidade, Instagram com a cidade e um guia: o caso real do Save H2O. */
+    private static final String SAVE_H2O = webResults("""
+            {"title":"Save H2O - Locally Irish","url":"https://www.locallyirish.ie/business/save-h2o",
+             "content":"Save H2O, Dublin, 087 123 4567","score":0.9,"raw_content":null},
+            {"title":"Waterless Car Cleaning | Save H2O","url":"https://www.save-h2o.com/services",
+             "content":"Mobile car cleaning in Dublin","score":0.8},
+            {"title":"Save H2O (@saveh2o.ie) • Instagram photos","url":"https://www.instagram.com/saveh2o.ie/",
+             "content":"Car cleaning in Dublin","score":0.7},""");
 
     /** Nome igual, sem telefone: pode ser de outro. */
-    private static final String SMYTHS = """
-            {"results":[{"title":"Smyths","url":"https://smyths.ie/","content":"Smyths. Dublin"}]}""";
+    private static final String SMYTHS = webResults(
+            "{\"title\":\"Smyths\",\"url\":\"https://smyths.ie/\",\"content\":\"Smyths. Dublin\"},");
 
-    private static final String NOTHING = "{\"results\":[]}";
+    private static final String NOTHING = webResults("");
 
     @Autowired
     private WireMockServer google;
 
     @Autowired
     private SearchRetention retention;
+
+    @Autowired
+    private PlacesMockConfiguration.FakeSites sites;
 
     @BeforeEach
     void turnOn() {
@@ -62,9 +67,18 @@ class WebCheckIntegrationTests extends LoggedInIntegrationTest {
         jdbc.update("delete from do_not_contact");
         jdbc.update("update app_settings set web_search_monthly_limit = 900");
         webFinds("", NOTHING, 9);
+        sites.pages.clear();
+        sites.opened.clear();
     }
 
     // ── Apoio ─────────────────────────────────────────────────────────────────
+
+    /** Uma busca de verdade traz de 10 a 20, quase tudo de outros; com menos de 5, o app pergunta de novo. */
+    private static String webResults(String own) {
+        return "{\"query\":\"x\",\"results\":[" + own + IntStream.rangeClosed(1, 5).mapToObj(i -> """
+                {"title":"Car wash guide %1$d","url":"https://guide%1$d.example/dublin","content":"Dublin"}"""
+                .formatted(i)).collect(Collectors.joining(",")) + "]}";
+    }
 
     private static String place(String id, String name, String phone, String website) {
         return """
@@ -187,7 +201,7 @@ class WebCheckIntegrationTests extends LoggedInIntegrationTest {
                 .withHeader("Authorization", equalTo("Bearer " + PlacesMockConfiguration.TEST_WEB_KEY))
                 .withRequestBody(equalToJson("""
                         {"query":"Save H2O Mobile Car Dry Cleaning Dublin","topic":"general","search_depth":"basic",
-                         "max_results":10,"include_raw_content":"markdown","country":"ireland"}""")));
+                         "max_results":20,"country":"ireland"}""")));
         assertThat(jdbc.queryForObject("select count(*) from api_usage_log where sku = 'WEB_SEARCH' and search_id = ?::uuid",
                 Integer.class, id)).isEqualTo(2);
         // As requisições da busca continuam sendo só as do Google.
@@ -208,6 +222,42 @@ class WebCheckIntegrationTests extends LoggedInIntegrationTest {
                 .withRequestBody(matchingJsonPath("$.query", equalTo("So Instagram Dublin"))));
         assertThat(result(id, "So Instagram")).containsEntry("websiteKind", "SOCIAL");
         assertThat(result(id, "Já Tem Site").get("web")).isNull();
+    }
+
+    /** O resumo da busca quase nunca tem o telefone; a página inicial do candidato quase sempre tem. */
+    @Test
+    void abreAPaginaInicialDoCandidatoParaTerProva() {
+        saveH2oAndSmyths();
+        sites.pages.put("https://smyths.ie", new Page("https://smyths.ie", "Smyths Valeting",
+                "Call us: tel:+353879998888 https://www.instagram.com/smyths_valet_dublin/ " + "Car valeting. ".repeat(50)));
+
+        String id = runSearch();
+
+        assertThat(sites.opened).containsExactlyInAnyOrder("https://www.save-h2o.com", "https://smyths.ie");
+        assertThat(result(id, "Smyths")).containsEntry("websiteKind", "SITE");
+        assertThat((Map<String, Object>) result(id, "Smyths").get("web"))
+                .containsEntry("website", link("https://smyths.ie", true))
+                .containsEntry("instagram", link("https://www.instagram.com/smyths_valet_dublin", true));
+        // Fora do ar: fica valendo o que a busca mostrou.
+        assertThat((Map<String, Object>) result(id, "Save H2O").get("web"))
+                .containsEntry("website", link("https://www.save-h2o.com", true));
+        verifyWebCalls(2); // abrir o site não é consulta
+    }
+
+    /** Com o país como preferência, a Tavily às vezes não devolve nada: pergunta de novo com ele no texto. */
+    @Test
+    void voltouQuaseNadaPerguntaDeNovoSemAPreferenciaDePais() {
+        googleFinds(place("save", "Save H2O", "+353 87 123 4567", null));
+        webFinds("Save H2O", "{\"results\":[]}", 2);
+        webFinds("Save H2O Dublin Ireland", SAVE_H2O, 1);
+
+        String id = runSearch();
+
+        verifyWebCalls(2);
+        google.verify(1, postRequestedFor(urlEqualTo("/search")).withRequestBody(equalToJson("""
+                {"query":"Save H2O Dublin Ireland","topic":"general","search_depth":"basic","max_results":20}""")));
+        assertThat(result(id, "Save H2O")).containsEntry("websiteKind", "SITE");
+        assertThat((Integer) JsonPath.read(api.get("/api/usage/maps").body(), "$.webUsed")).isEqualTo(2);
     }
 
     @Test
