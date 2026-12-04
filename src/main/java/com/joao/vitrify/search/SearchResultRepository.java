@@ -22,6 +22,9 @@ interface SearchResultRepository extends JpaRepository<SearchResult, UUID> {
 
     List<SearchResult> findBySearchIdAndIdIn(UUID searchId, Collection<UUID> ids);
 
+    /** O mesmo lugar em todas as buscas em que apareceu. */
+    List<SearchResult> findByPlaceId(String placeId);
+
     /** Retenção (termos do Google, §9): não importado com mais de 30 dias sai. */
     @Modifying
     @Query("delete from SearchResult r where r.importedClientId is null and r.expiresAt < :now")

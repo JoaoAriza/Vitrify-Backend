@@ -63,6 +63,22 @@ public class PhoneNumbers {
         return info.valid() ? info.international() : e164;
     }
 
+    /**
+     * O final do número, sem DDI nem zero de tronco: "+353 87 123 4567" → "71234567". É a parte que
+     * aparece igual em qualquer jeito de escrever o telefone numa página. null se for inválido.
+     */
+    public String lastDigits(String raw, String countryCode) {
+        if (!inspect(raw, countryCode).valid()) {
+            return null;
+        }
+        try {
+            String national = util.getNationalSignificantNumber(util.parse(raw, countryCode.toUpperCase(Locale.ROOT)));
+            return national.substring(Math.max(0, national.length() - 8));
+        } catch (NumberParseException e) {
+            return null;
+        }
+    }
+
     public static boolean isWhatsappLikely(String phoneType) {
         return phoneType != null && WHATSAPP_LIKELY.stream().anyMatch(t -> t.name().equals(phoneType));
     }

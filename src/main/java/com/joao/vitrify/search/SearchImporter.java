@@ -3,6 +3,7 @@ package com.joao.vitrify.search;
 import com.joao.vitrify.client.GoogleFacts;
 import com.joao.vitrify.search.places.PlaceDetails;
 import com.joao.vitrify.search.places.PlacesClient;
+import com.joao.vitrify.search.web.WebPresence;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import org.slf4j.Logger;
@@ -54,12 +55,14 @@ class SearchImporter {
     private final DoNotContactService doNotContact;
     private final PhoneNumbers phones;
     private final KnownPlaces known;
+    private final WebChecks webChecks;
     private final PlacesClient places;
     private final TransactionTemplate tx;
 
     SearchImporter(SearchRepository searches, SearchResultRepository results, ClientRepository clients,
                    ClientService clientService, DoNotContactService doNotContact, PhoneNumbers phones,
-                   KnownPlaces known, PlacesClient places, PlatformTransactionManager transactions) {
+                   KnownPlaces known, WebChecks webChecks, PlacesClient places,
+                   PlatformTransactionManager transactions) {
         this.searches = searches;
         this.results = results;
         this.clients = clients;
@@ -67,6 +70,7 @@ class SearchImporter {
         this.doNotContact = doNotContact;
         this.phones = phones;
         this.known = known;
+        this.webChecks = webChecks;
         this.places = places;
         this.tx = new TransactionTemplate(transactions);
     }
@@ -150,7 +154,8 @@ class SearchImporter {
             throw conflict("Este negócio está na lista \"não contatar\".");
         }
 
-        ClientRequest request = requestFrom(search, result, details);
+        ClientRequest request = requestFrom(search, result, details,
+                webChecks.find(List.of(result.getPlaceId())).get(result.getPlaceId()));
         UUID clientId;
         try {
             clientId = clientService.createFromMaps(request, result.getPlaceId(), searchId, facts(result, details)).id();
@@ -176,8 +181,12 @@ class SearchImporter {
         return new GoogleFacts(rating, count, SearchWriter.cut(mapsUri, 2048));
     }
 
-    /** O cadastro pré-preenchido: o que o Google deu + o que a busca sabe (país, categoria). */
-    static ClientRequest requestFrom(Search search, SearchResult result, PlaceDetails details) {
+    /**
+     * O cadastro pré-preenchido: o que o Google deu, o que a busca sabe (país, categoria) e, no que o
+     * Google não tem, o site e as redes que a verificação na web achou com certeza. O que ficou para
+     * conferir não entra: iria parar na vitrine o link de outro negócio.
+     */
+    static ClientRequest requestFrom(Search search, SearchResult result, PlaceDetails details, WebChecks.Check web) {
         String website = null;
         String instagram = null;
         String facebook = null;
@@ -192,6 +201,11 @@ class SearchImporter {
                 website = result.getWebsiteUri();
             }
         }
+        if (web != null) {
+            website = website != null ? website : sureUrl(web.website());
+            instagram = instagram != null ? instagram : sureUrl(web.instagram());
+            facebook = facebook != null ? facebook : sureUrl(web.facebook());
+        }
         return new ClientRequest(
                 SearchWriter.cut(result.getDisplayName(), 200),
                 capitalize(search.getCategoryLabel()),
@@ -203,6 +217,10 @@ class SearchImporter {
                 null, null, website, instagram, facebook, null, null, List.of(),
                 result.getOpeningHours(), null, null, DEFAULT_THEME, null, null,
                 details == null ? List.of() : details.amenities(), null, null, null, null, null, null);
+    }
+
+    private static String sureUrl(WebPresence.Link link) {
+        return WebChecks.Check.isSure(link) ? link.url() : null;
     }
 
     private static String capitalize(String label) {

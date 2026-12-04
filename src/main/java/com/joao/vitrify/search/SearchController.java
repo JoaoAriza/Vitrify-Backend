@@ -27,11 +27,13 @@ class SearchController {
     private final SearchService searches;
     private final MapsQuota quota;
     private final PlacesClient places;
+    private final WebChecker webChecker;
 
-    SearchController(SearchService searches, MapsQuota quota, PlacesClient places) {
+    SearchController(SearchService searches, MapsQuota quota, PlacesClient places, WebChecker webChecker) {
         this.searches = searches;
         this.quota = quota;
         this.places = places;
+        this.webChecker = webChecker;
     }
 
     @PostMapping("/api/searches")
@@ -97,10 +99,12 @@ class SearchController {
         MapsQuota.Usage usage = quota.usage();
         MapsQuota.Usage geocoding = quota.usage(MapsQuota.Sku.GEOCODING_ESSENTIALS);
         MapsQuota.Usage details = quota.usage(MapsQuota.Sku.PLACE_DETAILS_ATMOSPHERE);
+        MapsQuota.Usage web = quota.usage(MapsQuota.Sku.WEB_SEARCH);
         return new SearchDtos.UsageView(usage.month().toString(), usage.used(), MapsQuota.FREE_TIER, usage.limit(),
                 usage.hardLimit(), usage.remaining(), usage.estimatedCostUsd() + geocoding.estimatedCostUsd() + details.estimatedCostUsd(),
                 usage.blocked(), usage.resetsAt(), places.isConfigured(), geocoding.used(),
                 MapsQuota.Sku.GEOCODING_ESSENTIALS.freeTier(), geocoding.limit(), details.used(),
-                MapsQuota.Sku.PLACE_DETAILS_ATMOSPHERE.freeTier(), details.limit());
+                MapsQuota.Sku.PLACE_DETAILS_ATMOSPHERE.freeTier(), details.limit(), web.used(),
+                MapsQuota.Sku.WEB_SEARCH.freeTier(), web.limit(), webChecker.state());
     }
 }

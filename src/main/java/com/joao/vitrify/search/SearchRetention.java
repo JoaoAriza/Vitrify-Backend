@@ -20,11 +20,13 @@ class SearchRetention {
 
     private final SearchResultRepository results;
     private final GeocodingClient geocoding;
+    private final WebChecks webChecks;
     private final Clock clock;
 
-    SearchRetention(SearchResultRepository results, GeocodingClient geocoding, Clock clock) {
+    SearchRetention(SearchResultRepository results, GeocodingClient geocoding, WebChecks webChecks, Clock clock) {
         this.results = results;
         this.geocoding = geocoding;
+        this.webChecks = webChecks;
         this.clock = clock;
     }
 
@@ -34,6 +36,7 @@ class SearchRetention {
     public void purge() {
         int deleted = results.deleteExpired(clock.instant());
         geocoding.purgeExpired(); // coordenadas do Geocoding: também 30 dias
+        webChecks.purgeExpired(); // o que a verificação na web achou: 60 dias
         if (deleted > 0) {
             log.info("Retenção: {} resultado(s) do Google com mais de 30 dias apagado(s).", deleted);
         }

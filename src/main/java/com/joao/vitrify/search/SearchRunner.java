@@ -38,20 +38,28 @@ class SearchRunner {
     private final PlacesClient places;
     private final CountryCatalog countries;
     private final GeocodingClient geocoding;
+    private final WebChecker webChecker;
 
     SearchRunner(SearchRepository searches, SearchWriter writer, PlacesClient places, CountryCatalog countries,
-                 GeocodingClient geocoding) {
+                 GeocodingClient geocoding, WebChecker webChecker) {
         this.searches = searches;
         this.writer = writer;
         this.places = places;
         this.countries = countries;
         this.geocoding = geocoding;
+        this.webChecker = webChecker;
     }
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onCreated(SearchCreated event) {
-        run(event.searchId());
+        webChecker.expect(event.searchId());
+        try {
+            run(event.searchId());
+        } finally {
+            // A busca já está gravada e na tela: daqui em diante é só conferir na web quem parece não ter site.
+            webChecker.afterSearch(event.searchId());
+        }
     }
 
     void run(UUID searchId) {

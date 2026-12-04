@@ -1,6 +1,7 @@
 package com.joao.vitrify.search;
 
 import com.joao.vitrify.outreach.phone.PhoneInfo;
+import com.joao.vitrify.search.web.WebPresence;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Comparator;
@@ -81,16 +82,18 @@ public final class SearchDtos {
             int cellsSplit,
             int outsideCity,
             /* as 5 mais comuns, para eu reconhecer a cidade com outro nome */
-            List<OutsideCity> outsideCities) {
+            List<OutsideCity> outsideCities,
+            /* a verificação na web desta busca; null na lista de buscas */
+            WebChecker.Progress webCheck) {
 
         private static final int OUTSIDE_SHOWN = 5;
 
-        static SearchView of(Search s, String countryName, long imported) {
+        static SearchView of(Search s, String countryName, long imported, WebChecker.Progress webCheck) {
             return new SearchView(s.getId(), s.getCountryCode(), countryName, s.getRegion(), s.getCity(),
                     s.getDistrict(), s.getCategoryLabel(), s.getPlacesType(), s.getTextQuery(), s.getFilters(),
                     s.getStatus(), s.getRequestsUsed(), s.getResultsCount(), imported, s.getError(), s.getCreatedAt(),
                     s.getFinishedAt(), s.getMode(), s.getRequestBudget(), s.getCellsPlanned(), s.getCellsDone(),
-                    s.getCellsSplit(), s.getOutsideCity(), outsideCities(s));
+                    s.getCellsSplit(), s.getOutsideCity(), outsideCities(s), webCheck);
         }
 
         private static List<OutsideCity> outsideCities(Search s) {
@@ -107,6 +110,16 @@ public final class SearchDtos {
      * ou VISTO/DESCARTADO em outra busca.
      */
     public record KnownView(KnownPlaces.Status status, Instant since, UUID clientId) {
+    }
+
+    /** O que a verificação na web achou (null em cada um = nada). sure = dá para afirmar que é dele. */
+    public record WebView(WebPresence.Link website, WebPresence.Link instagram, WebPresence.Link facebook,
+                          Instant checkedAt) {
+
+        static WebView of(WebChecks.Check check) {
+            return check == null ? null
+                    : new WebView(check.website(), check.instagram(), check.facebook(), check.checkedAt());
+        }
     }
 
     public record ResultView(
@@ -127,15 +140,18 @@ public final class SearchDtos {
             boolean discarded,
             UUID importedClientId,
             boolean doNotContact,
-            KnownView known) {
+            KnownView known,
+            /* null = ainda não verificado na web */
+            WebView web) {
 
-        static ResultView of(SearchResult r, PhoneInfo phone, boolean doNotContact, KnownView known) {
+        static ResultView of(SearchResult r, PhoneInfo phone, boolean doNotContact, KnownView known,
+                             WebChecks.Check check) {
             boolean valid = phone != null && phone.valid();
             return new ResultView(r.getId(), r.getPlaceId(), r.getDisplayName(), r.getFormattedAddress(),
                     valid ? phone.international() : r.getPhoneInternational(), valid ? phone.type() : null,
                     valid && phone.whatsappLikely(), r.getWebsiteUri(), r.getWebsiteKind(), r.getRating(),
                     r.getRatingCount(), r.getPrimaryType(), r.getGoogleMapsUri(), r.getScore(), r.isDiscarded(),
-                    r.getImportedClientId(), doNotContact, known);
+                    r.getImportedClientId(), doNotContact, known, WebView.of(check));
         }
     }
 
@@ -192,6 +208,10 @@ public final class SearchDtos {
             int geocodingLimit,
             long detailsUsed,
             int detailsFreeTier,
-            int detailsLimit) {
+            int detailsLimit,
+            long webUsed,
+            int webFreeTier,
+            int webLimit,
+            WebChecker.State webState) {
     }
 }

@@ -41,12 +41,14 @@ public class SearchService {
     private final DoNotContactService doNotContact;
     private final ApplicationEventPublisher events;
     private final GeocodingClient geocoding;
+    private final WebChecker webChecker;
+    private final WebChecks webChecks;
     private final Clock clock;
 
     SearchService(SearchRepository searches, SearchResultRepository results, SearchImporter importer,
                   KnownPlaces known, PlacesClient places, MapsQuota quota, CountryCatalog countries,
                   PhoneNumbers phones, DoNotContactService doNotContact, ApplicationEventPublisher events,
-                  GeocodingClient geocoding, Clock clock) {
+                  GeocodingClient geocoding, WebChecker webChecker, WebChecks webChecks, Clock clock) {
         this.searches = searches;
         this.results = results;
         this.importer = importer;
@@ -58,6 +60,8 @@ public class SearchService {
         this.doNotContact = doNotContact;
         this.events = events;
         this.geocoding = geocoding;
+        this.webChecker = webChecker;
+        this.webChecks = webChecks;
         this.clock = clock;
     }
 
@@ -223,7 +227,7 @@ public class SearchService {
 
     @Transactional(readOnly = true)
     public SearchDtos.SearchView get(UUID id) {
-        return view(find(id));
+        return view(find(id), webChecker.progress(id));
     }
 
     /** Resultados com os filtros (os do formulário por padrão; trocar não gasta requisição). */
@@ -231,7 +235,9 @@ public class SearchService {
     public List<SearchDtos.ResultView> results(UUID searchId, SearchDtos.ResultFilters filters) {
         Search search = find(searchId);
         List<SearchResult> all = results.findBySearchIdOrderByScoreDescDisplayNameAsc(searchId);
-        Map<String, KnownPlaces.Known> knownByPlace = known.find(all.stream().map(SearchResult::getPlaceId).toList());
+        List<String> placeIds = all.stream().map(SearchResult::getPlaceId).toList();
+        Map<String, KnownPlaces.Known> knownByPlace = known.find(placeIds);
+        Map<String, WebChecks.Check> webByPlace = webChecks.find(placeIds);
         List<SearchDtos.ResultView> views = new ArrayList<>();
         for (SearchResult r : all) {
             if (!filters.matches(r)) {
@@ -240,7 +246,8 @@ public class SearchService {
             PhoneInfo phone = r.getPhoneInternational() == null ? null
                     : phones.inspect(r.getPhoneInternational(), search.getCountryCode());
             boolean dnc = doNotContact.isBlocked(phone != null && phone.valid() ? phone.e164() : null, r.getPlaceId());
-            views.add(SearchDtos.ResultView.of(r, phone, dnc, knownOf(knownByPlace.get(r.getPlaceId()), search)));
+            views.add(SearchDtos.ResultView.of(r, phone, dnc, knownOf(knownByPlace.get(r.getPlaceId()), search),
+                    webByPlace.get(r.getPlaceId())));
         }
         return views;
     }
@@ -285,10 +292,27 @@ public class SearchService {
         if (discarded) {
             known.mark(result.getPlaceId(), KnownPlaces.Status.DESCARTADO, null);
         }
+        return viewOf(result);
+    }
+
+    /** "É dele" / "Não é dele" num endereço que a verificação na web achou. */
+    @Transactional
+    public SearchDtos.ResultView decideWebLink(UUID resultId, WebChecks.Kind kind, Boolean mine) {
+        if (kind == null || mine == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Diga qual endereço e se é dele.");
+        }
+        SearchResult result = results.findById(resultId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Resultado não encontrado."));
+        webChecker.decide(result, kind, mine, find(result.getSearchId()).getCountryCode());
+        return viewOf(result);
+    }
+
+    private SearchDtos.ResultView viewOf(SearchResult result) {
         Search search = find(result.getSearchId());
         PhoneInfo phone = result.getPhoneInternational() == null ? null
                 : phones.inspect(result.getPhoneInternational(), search.getCountryCode());
-        return SearchDtos.ResultView.of(result, phone, false, null);
+        return SearchDtos.ResultView.of(result, phone, false, null,
+                webChecks.find(List.of(result.getPlaceId())).get(result.getPlaceId()));
     }
 
     // ── Apoio ───────────────────────────────────────────────────────────────
@@ -298,9 +322,13 @@ public class SearchService {
     }
 
     private SearchDtos.SearchView view(Search s) {
+        return view(s, null);
+    }
+
+    private SearchDtos.SearchView view(Search s, WebChecker.Progress webCheck) {
         long imported = s.getId() == null ? 0 : results.countBySearchIdAndImportedClientIdIsNotNull(s.getId());
         return SearchDtos.SearchView.of(s, countries.find(s.getCountryCode()).map(CountryInfo::name).orElse(null),
-                imported);
+                imported, webCheck);
     }
 
     private static String trim(String value) {

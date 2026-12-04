@@ -62,6 +62,16 @@ class PhoneNumbersTest {
         assertThat(phones.inspect("(44) 99999-8888", null).valid()).isFalse();
     }
 
+    /** A parte que aparece igual em qualquer jeito de escrever o número num site. */
+    @Test
+    void finalDoNumeroSemDdiNemZeroDeTronco() {
+        assertThat(phones.lastDigits("+353 87 123 4567", "IE")).isEqualTo("71234567");
+        assertThat(phones.lastDigits("087 123 4567", "IE")).isEqualTo("71234567");
+        assertThat(phones.lastDigits("(44) 99999-8888", "BR")).isEqualTo("99998888");
+        assertThat(phones.lastDigits("123", "BR")).isNull();
+        assertThat(phones.lastDigits(null, "BR")).isNull();
+    }
+
     @Test
     void formataE164GravadoParaExibir() {
         assertThat(phones.formatInternational("+5544999998888")).isEqualTo("+55 44 99999-8888");

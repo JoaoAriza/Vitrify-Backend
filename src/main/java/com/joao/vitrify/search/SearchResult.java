@@ -121,6 +121,12 @@ public class SearchResult {
         this.importedClientId = clientId;
     }
 
+    /** A verificação na web achou (ou eu desmenti) um site: muda a classificação e os pontos. */
+    void reclassify(LeadScore.WebsiteKind kind, int score) {
+        this.websiteKind = kind;
+        this.score = (short) score;
+    }
+
     void setDiscarded(boolean discarded) {
         this.discarded = discarded;
     }
