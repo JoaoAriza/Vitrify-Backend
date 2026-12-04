@@ -2,8 +2,15 @@ package com.joao.vitrify;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.joao.vitrify.search.web.SiteReader;
+import com.joao.vitrify.search.web.WebPresence.Page;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 
 /**
@@ -16,6 +23,29 @@ public class PlacesMockConfiguration {
 
     public static final String TEST_API_KEY = "chave-de-teste-nao-e-real";
     public static final String TEST_WEB_KEY = "chave-da-web-tambem-de-teste";
+
+    /** Os sites que a verificação na web abre: só os que o teste puser aqui; os outros estão fora do ar. */
+    public static class FakeSites extends SiteReader {
+
+        public final Map<String, Page> pages = new ConcurrentHashMap<>();
+        public final List<String> opened = new CopyOnWriteArrayList<>();
+
+        FakeSites() {
+            super(false);
+        }
+
+        @Override
+        public Page open(String url) {
+            opened.add(url);
+            return pages.get(url);
+        }
+    }
+
+    @Bean
+    @Primary
+    FakeSites fakeSites() {
+        return new FakeSites();
+    }
 
     @Bean(destroyMethod = "stop")
     WireMockServer placesMock() {
