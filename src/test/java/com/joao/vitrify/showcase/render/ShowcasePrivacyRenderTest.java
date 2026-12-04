@@ -152,6 +152,48 @@ class ShowcasePrivacyRenderTest {
         assertThat(ShowcaseRenderer.cityLine(city, region)).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+        "Av. Afonso III 71 B, 1900-042 Lisboa | Lisboa | true",
+        "57 New North Road, Eden Terrace, Auckland 1021 | Auckland | true",
+        "4 Lavitt's Quay, Centre, Cork, T12 DH7Y | Cork | true",
+        "Żwirki 1C, 90-448 Łódź | Lodz | true",
+        "R. Afonso Pena, 1809 D - Bela Vista, Chapecó - SC | Chapecó | true",
+        "Av. Brasil, 1234 — Zona 7 | Maringá | false",
+        "R. Maringá, 50 | Maringá | false",
+        "12 High Street, Corkscrew Lane | Cork | false",
+        "- | Cork | false"})
+    void oEnderecoJaDizACidade(String address, String city, boolean expected) {
+        assertThat(ShowcaseRenderer.hasCity(address, city)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(TemplateCode.class)
+    void aCidadeNaoSeRepeteEmbaixoDoEndereco(TemplateCode template) {
+        ShowcaseData d = in("PT", "pt-PT", null);
+        String cityBelow = "<span class=\"muted\">Maringá · PR</span>";
+
+        assertThat(render(template, d)).contains(cityBelow);
+        String full = render(template, ShowcaseRendererTest.withAddress(d, "Av. Brasil, 1234, 87013-000 Maringá"));
+        assertThat(full).doesNotContain(cityBelow)
+                .contains("<span>Av. Brasil, 1234, 87013-000 Maringá</span>",
+                        "Navalha · Av. Brasil, 1234, 87013-000 Maringá · +55 44");
+        // Sem endereço, a cidade fica no lugar dele.
+        assertThat(render(template, ShowcaseRendererTest.withAddress(d, null))).contains("<span>Maringá · PR</span>");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"en, GB, Toilets, Takeaway", "en, IE, Toilets, Takeaway", "en, AU, Toilets, Takeaway",
+                "en, NZ, Toilets, Takeaway", "en, US, Restroom, Takeout", "en, NL, Restroom, Takeout",
+                "pt-PT, GB, Casa de banho, Take-away"})
+    void inglesDoPaisDoCliente(String locale, String country, String restroom, String takeout) {
+        Map<String, String> labels = ShowcaseLabels.forClient(locale, country);
+
+        assertThat(labels).containsEntry("amenity.RESTROOM", restroom).containsEntry("amenity.TAKEOUT", takeout)
+                // Só algumas palavras mudam: o resto vem do arquivo do idioma.
+                .containsOnlyKeys(ShowcaseLabels.forLocale(locale).keySet());
+    }
+
     @Test
     void categoriaDaListaSaiNoIdiomaDoSite() {
         ShowcaseData wash = ShowcaseServicesRenderTest.withServices("Lava-rápido", "en", List.of());

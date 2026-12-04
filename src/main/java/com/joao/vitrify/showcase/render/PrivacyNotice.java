@@ -53,7 +53,7 @@ final class PrivacyNotice {
 
     /** Depois que {@code v} já tem contatos, cidade e links. */
     static ShowcaseView.Privacy of(ShowcaseData d, ShowcaseView v, Map<String, String> labels) {
-        String place = Stream.of(d.address(), v.cityLine).filter(Objects::nonNull).collect(Collectors.joining(", "));
+        String place = Stream.of(d.address(), v.addressCity).filter(Objects::nonNull).collect(Collectors.joining(", "));
         String controller = Stream.of(d.businessName(), d.legalInfo(), place, v.phoneDisplay, v.email)
                 .filter(Objects::nonNull).collect(Collectors.joining(" · "));
 

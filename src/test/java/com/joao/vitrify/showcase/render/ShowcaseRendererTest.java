@@ -54,6 +54,13 @@ class ShowcaseRendererTest {
                 photo, photo ? 1200 : 0, photo ? 800 : 0, 2026);
     }
 
+    static ShowcaseData withAddress(ShowcaseData d, String address) {
+        return new ShowcaseData(d.businessName(), d.category(), d.city(), d.region(), d.countryCode(), address,
+                d.phoneE164(), d.phoneDisplay(), d.whatsappEnabled(), d.email(), d.website(), d.instagram(),
+                d.facebook(), d.tagline(), d.about(), d.services(), d.openingHours(), d.locale(), d.theme(),
+                false, 0, 0, d.year());
+    }
+
     static byte[] photo() throws IOException {
         BufferedImage image = new BufferedImage(1200, 800, BufferedImage.TYPE_INT_RGB);
         var g = image.createGraphics();

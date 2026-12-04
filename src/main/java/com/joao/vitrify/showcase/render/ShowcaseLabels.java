@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.Set;
 
 /**
  * Rótulos da vitrine no idioma do cliente ("Serviços"/"Services"/"Servicios"…), de
@@ -19,7 +20,16 @@ public final class ShowcaseLabels {
     private static final ResourceBundle.Control NO_FALLBACK =
             ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);
 
+    /** Países de inglês britânico: "Restroom" e "Takeout" soam americanos para o cliente de lá. */
+    private static final Set<String> BRITISH = Set.of("GB", "IE", "AU", "NZ");
+
     private ShowcaseLabels() {
+    }
+
+    /** Os rótulos no idioma do site, com as palavras do país do cliente. */
+    static Map<String, String> forClient(String languageTag, String countryCode) {
+        boolean british = "en".equals(languageTag) && countryCode != null && BRITISH.contains(countryCode);
+        return forLocale(british ? "en-GB" : languageTag);
     }
 
     public static Map<String, String> forLocale(String languageTag) {

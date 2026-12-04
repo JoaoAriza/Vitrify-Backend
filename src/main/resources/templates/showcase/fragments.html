@@ -164,7 +164,7 @@
     <span>
       <span class="contact-label" th:text="${view.labels['address']}">Endereço</span>
       <span th:text="${view.address}">Rua</span><br>
-      <span class="muted" th:text="${view.cityLine}">Cidade</span><br>
+      <th:block th:if="${view.addressCity}"><span class="muted" th:text="${view.addressCity}">Cidade</span><br></th:block>
       <a th:href="${view.mapsUrl}" target="_blank" rel="noopener noreferrer" th:text="${view.labels['directions']}">Como chegar</a>
     </span>
   </li>

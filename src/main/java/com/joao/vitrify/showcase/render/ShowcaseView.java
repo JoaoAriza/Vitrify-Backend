@@ -303,6 +303,8 @@ public final class ShowcaseView {
     List<HourRow> hours;
     String address;
     String cityLine;
+    /** A linha da cidade embaixo do endereço; nula quando o endereço já a diz. */
+    String addressCity;
     String legalInfo;
     Privacy privacy;
     String mapsUrl;
@@ -443,6 +445,10 @@ public final class ShowcaseView {
 
     public String getCityLine() {
         return cityLine;
+    }
+
+    public String getAddressCity() {
+        return addressCity;
     }
 
     public String getMapsUrl() {

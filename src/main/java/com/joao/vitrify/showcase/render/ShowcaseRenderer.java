@@ -95,7 +95,7 @@ public class ShowcaseRenderer {
     ShowcaseView view(TemplateCode template, ShowcaseData d, RenderMode mode, RenderAssets assets) {
         byte[] photoJpeg = assets == null ? null : assets.photo();
         Locale locale = Locale.forLanguageTag(d.locale());
-        Map<String, String> labels = ShowcaseLabels.forLocale(d.locale());
+        Map<String, String> labels = ShowcaseLabels.forClient(d.locale(), d.countryCode());
         ShowcaseView v = new ShowcaseView();
 
         v.lang = d.locale();
@@ -115,6 +115,7 @@ public class ShowcaseRenderer {
 
         v.address = d.address();
         v.cityLine = cityLine(d.city(), d.region());
+        v.addressCity = hasCity(d.address(), d.city()) ? null : v.cityLine;
         v.mapsUrl = d.address() == null ? null : "https://www.google.com/maps/search/?api=1&query="
                 + encode(Stream.of(d.address(), d.city(), d.region(),
                                 Locale.of("", d.countryCode()).getDisplayCountry(locale))
@@ -405,6 +406,16 @@ public class ShowcaseRenderer {
     static String cityLine(String city, String region) {
         boolean useful = region != null && region.trim().length() > 1 && !PlainText.same(region, city);
         return useful ? city + " · " + region : city;
+    }
+
+    /**
+     * O endereço já diz a cidade? "Av. Afonso III 71 B, 1900-042 Lisboa" sim, e a linha de baixo a
+     * repetiria. Antes da primeira vírgula é a rua: "R. Maringá, 50" não diz que é em Maringá.
+     */
+    static boolean hasCity(String address, String city) {
+        int street = address == null ? -1 : address.indexOf(',');
+        return street >= 0 && ("-" + PlainText.slug(address.substring(street), 500) + "-")
+                .contains("-" + PlainText.slug(city, 200) + "-");
     }
 
     private static List<String> paragraphs(String about) {
