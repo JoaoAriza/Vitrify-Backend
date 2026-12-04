@@ -1,0 +1,49 @@
+# Sites que listam empresas (guias, avaliações, reservas, entrega, classificados, vagas, mapas e
+# registros): a página fala do negócio, mas não é dele. Vale para o endereço e os subdomínios.
+#
+# Não precisa estar completa: um site que não tem o nome do negócio no endereço só é aceito quando é a
+# página inicial e tem o nome dele no título (search/web/WebPresence). Esta lista é a segunda barreira.
+
+# ── Guias e avaliações ──
+yelp.com yelp.ie yelp.co.uk yell.com yellowpages.com yellowpages.ca goldenpages.ie paginasamarelas.com.br
+paginasamarillas.es pai.pt paginegialle.it pagesjaunes.fr gelbeseiten.de dasoertliche.de 11880.com pkt.pl
+panoramafirm.pl cylex.ie cylex-uk.co.uk cylex.de cylex.com.br hotfrog.ie hotfrog.co.uk hotfrog.com foursquare.com
+tripadvisor.com tripadvisor.ie tripadvisor.co.uk tripadvisor.com.br trustpilot.com infobel.com kompass.com
+europages.com brownbook.net tuugo.com infoisinfo.com thomsonlocal.com freeindex.co.uk scoot.co.uk 192.com
+locallyirish.ie whatswhat.ie telelistas.net guiamais.com.br apontador.com.br solutudo.com.br nextdoor.com
+justdial.com houzz.com wanderlog.com birdeye.com
+
+# ── Contratar serviço ──
+checkatrade.com trustatrader.com mybuilder.com ratedpeople.com bark.com tradesmen.ie onlinetradesmen.ie
+getninjas.com.br habitissimo.es habitissimo.pt habitissimo.it myhammer.de zaask.pt oferteo.pl
+
+# ── Comida e entrega ──
+restaurantguru.com restaurantji.com zomato.com thefork.com opentable.com opentable.ie opentable.co.uk
+ubereats.com deliveroo.ie deliveroo.co.uk deliveroo.fr deliveroo.it just-eat.ie just-eat.co.uk justeat.it
+just-eat.es ifood.com.br rappi.com.br glovoapp.com wolt.com lieferando.de pyszne.pl flipdish.com menulog.com.au
+
+# ── Hora marcada ──
+booksy.com treatwell.ie treatwell.co.uk treatwell.de treatwell.fr treatwell.it treatwell.es fresha.com planity.com
+vagaro.com setmore.com simplybook.me simplybook.it calendly.com doctolib.fr doctolib.de doctoralia.com.br
+doctoralia.es miodottore.it znanylekarz.pl whatclinic.com squareup.com booking.com airbnb.com
+
+# ── Classificados, imóveis e carros ──
+ebay.com ebay.co.uk ebay.ie amazon.com amazon.co.uk etsy.com olx.com.br olx.pl olx.pt adverts.ie donedeal.ie
+gumtree.com allegro.pl leboncoin.fr kleinanzeigen.de subito.it mercadolivre.com.br daft.ie myhome.ie rightmove.co.uk
+zoopla.co.uk idealista.com idealista.pt zapimoveis.com.br vivareal.com.br carzone.ie autotrader.co.uk mobile.de
+
+# ── Vagas ──
+indeed.com glassdoor.com glassdoor.ie jobs.ie irishjobs.ie catho.com.br infojobs.com.br stepstone.de
+
+# ── Registro de empresas ──
+opencorporates.com northdata.com dnb.com solocheck.ie vision-net.ie core.ie companieshouse.gov.uk endole.co.uk
+cnpj.biz cnpja.com econodata.com.br casadosdados.com.br societe.com pappers.fr infogreffe.fr einforma.com
+companycheck.co.uk firmenwissen.de ufficiocamerale.it aleo.com krs-pobierz.pl
+
+# ── Mapas, buscadores e enciclopédias ──
+google.com goo.gl bing.com apple.com waze.com mapquest.com openstreetmap.org wikipedia.org wikidata.org
+reddit.com quora.com medium.com pinterest.com pinterest.co.uk pinterest.ie threads.net threads.com snapchat.com
+t.me telegram.me spotify.com soundcloud.com vimeo.com issuu.com slideshare.net
+
+# ── Fora do ar desde 2024 (os sites do Perfil da Empresa no Google) ──
+business.site negocio.site

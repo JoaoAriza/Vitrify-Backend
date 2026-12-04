@@ -1,0 +1,88 @@
+# Palavras que não identificam um negócio: sozinhas, não provam que um endereço é dele ("car wash",
+# "barbearia", "ltda"). Sem acento, em minúsculas, nos idiomas do app. Quem lê é search/web/BusinessName.
+#
+# Linha com "- " na frente: palavras que o endereço do site costuma pular (artigos, preposições e
+# formas jurídicas). "The Car Wash Company Ltd" pode ser thecarwashcompany.ie ou carwashcompany.ie.
+
+# ── Artigos, preposições e conjunções ──
+- the a an of and at on by for to in
+- de da do das dos del della dello dei degli di du des la le les el los las il lo gli e y et i o os as um uma
+- com para pro por pour per fur fuer von vom zum zur der die das den dem im am und z na w u
+
+# ── Formas jurídicas ──
+- ltd limited llc inc plc dac clg gmbh ug ag kg ohg gbr ek ev sarl sas sasu eurl sa srl srls spa snc sl slu
+- lda unipessoal ltda mei eireli epp sp zoo cia corp co
+- company companhia compagnie group grupo gruppe groupe gruppo holding
+
+# ── Endereço de site ──
+online official oficial officiel ufficiale web site website shop store app info
+
+# ── Gerais ──
+service services servico servicos servicio servicios servizi servizio uslugi uslugowy serwis
+center centre centro centrum professional professionals profissional profesional professionnel professionale
+expert experts specialist specialists best top quality premium express local mobile
+solutions solucoes soluciones systems supplies products produtos group team
+shop shops store stores loja lojas tienda tiendas magasin boutique negozio laden geschaft sklep
+casa home house maison haus dom studio studios club clube klub firma company
+irish british english scottish welsh american brasileira brasileiro portuguesa portugues italiano italiana
+deutsche francaise espanola polska polski
+
+# ── Comida ──
+restaurant restaurants restaurante ristorante restauracja gaststatte trattoria osteria brasserie bistro
+food foods kitchen grill bar bars pub cafe cafes coffee cafeteria kawiarnia lanchonete lanches takeaway
+delivery pizza pizzas pizzaria pizzeria pizzerias burger burgers hamburgueria hamburgueseria kebab sushi
+bakery bakeries bakers padaria panificadora panaderia boulangerie backerei panificio panetteria piekarnia
+confeitaria pasteleria patisserie konditorei pasticceria cukiernia cake cakes bolos doces deli acai
+ice cream gelato gelateria sorveteria sorvetes heladeria glacier eisdiele eiscafe lodziarnia lody imbiss
+
+# ── Beleza ──
+salon salons saloon salone salao beauty beleza belleza beaute bellezza uroda urody spa skin
+hair hairdresser hairdressers hairdressing hairstylist cabelo cabelos cabeleireiro cabeleireira cabeleireiros
+peluqueria peluquero peluqueros coiffure coiffeur coiffeuse friseur friseure friseursalon parrucchiere
+parrucchieri parrucchiera fryzjer fryzjerski fryzjerskie barber barbers barbershop barbearia barbeiro barberia
+barbero barbier barbiere nail nails unhas unas ongles nagel nagelstudio unghie paznokcie manicure
+estetica estetico esteticista estetista kosmetik kosmetikstudio kosmetyczny kosmetyka institut lash lashes
+brow brows makeup cut cuts
+
+# ── Saúde e academia ──
+gym gyms fitness academia gimnasio salle sport palestra silownia fitnessstudio training yoga pilates
+dental dentist dentists dentistry dentista dentistas odontologia odonto odontologica odontologico dentaire
+dentiste zahnarzt zahnarzte zahnarztpraxis dentistico stomatologia stomatologiczny stomatologiczna dentysta
+clinic clinics clinica clinique praxis consultorio cabinet gabinet przychodnia ambulatorio medical medica
+medico health saude salud care doctor dr dra hospital pharmacy farmacia
+
+# ── Animais ──
+vet vets veterinary veterinaria veterinario veterinaire tierarzt tierarztpraxis tierklinik weterynaryjny
+weterynaryjna weterynarz lecznica pet pets dog dogs cat cats grooming groomer groomers animal animals banho tosa
+
+# ── Carros ──
+car cars auto autos automotive automotiva automotivo automobile automobiles coche coches carro carros voiture
+voitures samochodowy samochodowa kfz motor motors garage garages workshop wash washing lavagem lavado lavage
+lavaggio lava lavacar jato rapido autolavado autolavaggio lavadero autowasche waschanlage waschpark myjnia reczna
+valet valeting valeter valeters detail detailing detailer detailers autopflege aufbereitung fahrzeugaufbereitung
+polimento hand dry steam clean cleaning cleaners cleaner limpeza limpieza nettoyage reinigung pulizia sprzatanie
+repair repairs reparo reparos tyre tyres tire tires pneus body parts pecas mechanic mechanics mechanical mecanica
+mecanico mecanique meccanica mechanik mechanika oficina taller werkstatt autowerkstatt officina autofficina
+warsztat carrozzeria gommista
+
+# ── Lojas ──
+florist florists flower flowers floricultura flores floristeria fleuriste fleurs blumen blumenladen fiorista
+fiori fioraio kwiaciarnia kwiaty clothing clothes fashion wear roupas roupa moda modas ropa vetements mode
+bekleidung abbigliamento odziez shoes calcados jewellery jewellers mercado mercearia supermercado market
+
+# ── Escritórios ──
+real estate agency agencies agents agent property properties lettings imobiliaria imoveis inmobiliaria immobilier
+immobiliere agence immobilien immobiliare agenzia nieruchomosci biuro accounting accountant accountants
+accountancy tax contabilidade contabil contador contabilidad asesoria comptable comptabilite steuerberater
+steuerberatung buchhaltung commercialista contabile rachunkowe ksiegowe ksiegowosc law lawyer lawyers solicitor
+solicitors legal attorney advocacia advogado advogada advogados associados abogado abogados abogacia despacho
+avocat avocats rechtsanwalt rechtsanwalte kanzlei anwalt avvocato avvocati legale kancelaria adwokat adwokacka
+radca prawny prawna
+
+# ── Casa ──
+electrician electricians electric electrical electricista electricistas electricite electricien eletricista
+eletrica eletrico elektriker elektro elektrotechnik elettricista elektryk plumber plumbers plumbing heating gas
+boiler encanador hidraulica hidraulico fontanero fontaneria plombier plomberie chauffage installateur sanitar
+heizung klempner idraulico idraulica impianti hydraulik instalaciones instalacoes carpet carpets window windows
+garden gardens gardening landscaping painting painter painters builder builders building construction construcao
+roofing roofers carpentry kitchens doors materiais
