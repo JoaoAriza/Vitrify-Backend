@@ -240,6 +240,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-
   grid-template-columns: auto 1fr;
   gap: 0.15rem 0.9rem;
   align-items: center;
+  align-content: center; /* cartão esticado pelo vizinho: título e texto continuam juntos */
   padding: 1.2rem 1.35rem;
   background: var(--surface);
   border: 1px solid var(--border);
