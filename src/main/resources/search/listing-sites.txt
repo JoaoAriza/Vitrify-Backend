@@ -11,7 +11,7 @@ panoramafirm.pl cylex.ie cylex-uk.co.uk cylex.de cylex.com.br hotfrog.ie hotfrog
 tripadvisor.com tripadvisor.ie tripadvisor.co.uk tripadvisor.com.br trustpilot.com infobel.com kompass.com
 europages.com brownbook.net tuugo.com infoisinfo.com thomsonlocal.com freeindex.co.uk scoot.co.uk 192.com
 locallyirish.ie whatswhat.ie telelistas.net guiamais.com.br apontador.com.br solutudo.com.br nextdoor.com
-justdial.com houzz.com wanderlog.com birdeye.com
+justdial.com houzz.com wanderlog.com birdeye.com wheree.com nodex.ie trusora.co.uk tradehand.com mapy.com mapy.cz
 
 # ── Contratar serviço ──
 checkatrade.com trustatrader.com mybuilder.com ratedpeople.com bark.com tradesmen.ie onlinetradesmen.ie

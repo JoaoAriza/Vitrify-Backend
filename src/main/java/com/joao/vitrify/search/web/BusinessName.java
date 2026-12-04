@@ -39,6 +39,8 @@ final class BusinessName {
 
     /** "Elite Shine | Best valeting in Dublin": o nome é o que vem antes do separador. */
     private static final Pattern SEPARATOR = Pattern.compile("\\s+[-–—/·•:@]\\s+|\\s*[|(•·,–—]\\s*|:\\s+");
+    /** Como o "&" é escrito num endereço, quando é. */
+    private static final Set<String> AND = Set.of("and", "e", "y", "et", "und", "i", "n");
     private static final int MAX_WORDS = 30;
     private static final int MAX_ADDRESS = 80;
 
@@ -91,11 +93,12 @@ final class BusinessName {
         common.addAll(placeWords);
 
         String main = mainPart(name, common);
-        List<Word> words = split(main).stream().limit(MAX_WORDS)
+        List<Word> words = wordsOf(main).stream().limit(MAX_WORDS)
                 .map(forms -> {
                     boolean identifies = forms.stream().noneMatch(f -> f.length() < 2 || common.contains(f)
                             || f.chars().allMatch(Character::isDigit));
-                    boolean required = forms.stream().noneMatch(f -> DROPPABLE.contains(f) || placeWords.contains(f));
+                    boolean required = forms != AND
+                            && forms.stream().noneMatch(f -> DROPPABLE.contains(f) || placeWords.contains(f));
                     return new Word(forms, identifies, required);
                 })
                 .toList();
@@ -217,6 +220,31 @@ final class BusinessName {
     }
 
     // ── Palavras ──────────────────────────────────────────────────────────────
+
+    /**
+     * As palavras do nome como aparecem num endereço: "Sabor & Cia" é saborecia.com.br, e "Tantech
+     * Electricals" é tantechelectrical.co.uk.
+     */
+    private static List<Set<String>> wordsOf(String name) {
+        List<Set<String>> words = new ArrayList<>();
+        for (String part : name.split("[&+]")) {
+            if (!words.isEmpty()) {
+                words.add(AND);
+            }
+            for (Set<String> forms : split(part)) {
+                Set<String> all = new LinkedHashSet<>(forms);
+                for (String form : forms) {
+                    if (form.length() > 4 && form.endsWith("s")) {
+                        all.add(form.substring(0, form.length() - 1));
+                    } else if (form.length() >= 4) {
+                        all.add(form + "s");
+                    }
+                }
+                words.add(all);
+            }
+        }
+        return words;
+    }
 
     /** As palavras, cada uma com as formas em que aparece num endereço. */
     private static List<Set<String>> split(String text) {

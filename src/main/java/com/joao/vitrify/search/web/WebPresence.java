@@ -5,9 +5,11 @@ import com.joao.vitrify.shared.i18n.PlainText;
 import java.net.IDN;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,7 +47,7 @@ public final class WebPresence {
         }
     }
 
-    /** Um resultado da busca; text = o resumo e, se veio, a página inteira em texto. */
+    /** Um resultado da busca (text = o resumo) ou a página inicial aberta (text = ela inteira). */
     public record Page(String url, String title, String text) {
     }
 
@@ -88,6 +90,11 @@ public final class WebPresence {
 
         boolean isOn(Collection<String> sites) {
             return sites.stream().anyMatch(this::isOn);
+        }
+
+        /** Sites de graça do Google: o dono é a parte depois de /view. */
+        boolean isGoogleSites() {
+            return host.equals("sites.google.com");
         }
 
         String segment(int index) {
@@ -152,6 +159,8 @@ public final class WebPresence {
     private static final int ENOUGH_TEXT = 500;
     /** Limite do cadastro (o mesmo da coluna). */
     private static final int MAX_LINK = 300;
+    /** Quantos candidatos a site vale abrir por negócio. */
+    private static final int MAX_TO_OPEN = 3;
 
     private record Candidate(Kind kind, Link link, int weight, Page page) {
     }
@@ -179,6 +188,65 @@ public final class WebPresence {
 
     public static Found find(Business business, List<Page> pages) {
         return new WebPresence(business).find(pages);
+    }
+
+    /**
+     * As páginas iniciais que vale abrir, da mais parecida com o nome para a menos. O resumo da busca
+     * quase nunca tem o telefone, e sem ele quase tudo ficaria para conferir.
+     */
+    public static List<String> sitesToOpen(Business business, List<Page> pages) {
+        WebPresence presence = new WebPresence(business);
+        return pages.stream().map(presence::toOpen).filter(Objects::nonNull)
+                .sorted(Comparator.comparing(ToOpen::match)) // empatou: a ordem da busca
+                .map(ToOpen::url).distinct().limit(MAX_TO_OPEN).toList();
+    }
+
+    /**
+     * Troca o que a busca mostrou de um site pela página inicial dele, que diz mais. Fica só a página de
+     * dentro que já era prova sozinha. Se a inicial veio quase vazia (site montado por script), fica tudo.
+     */
+    public static List<Page> withOpened(Business business, List<Page> pages, Page opened) {
+        WebPresence presence = new WebPresence(business);
+        boolean readable = opened.text().length() >= ENOUGH_TEXT;
+        List<Page> merged = new ArrayList<>();
+        String title = opened.title();
+        int place = -1;
+        for (Page page : pages) {
+            Address address = Address.of(page.url());
+            if (address == null || !sameSite(home(address), opened.url())) {
+                merged.add(page);
+                continue;
+            }
+            if (place < 0) {
+                place = merged.size(); // guarda a vez dele na ordem da busca
+            }
+            if (address.isHome()) {
+                title += " | " + page.title();
+            }
+            Candidate candidate = presence.classify(page);
+            if (!readable || candidate != null && candidate.link().sure()) {
+                merged.add(page);
+            }
+        }
+        merged.add(Math.max(place, 0), new Page(opened.url(), title, opened.text()));
+        return merged;
+    }
+
+    private static boolean sameSite(String a, String b) {
+        return a.replaceFirst("^https?://(www\\.)?", "").equals(b.replaceFirst("^https?://(www\\.)?", ""));
+    }
+
+    private record ToOpen(Match match, String url) {
+    }
+
+    private ToOpen toOpen(Page page) {
+        Address address = Address.of(page.url());
+        if (address == null || !canBeSite(address) || PARKED.matcher(textOf(page)).find()) {
+            return null;
+        }
+        Match match = matchOf(address);
+        return match == Match.NONE && !isOwnHomeWithName(address, page) ? null
+                : new ToOpen(match, home(address));
     }
 
     private Found find(List<Page> pages) {
@@ -238,21 +306,30 @@ public final class WebPresence {
         if (address.isOn(FACEBOOK)) {
             return facebook(page, address);
         }
-        return address.isOn(OTHER_SOCIAL) ? null : website(page, address);
+        return canBeSite(address) ? website(page, address) : null;
+    }
+
+    private static String textOf(Page page) {
+        return PlainText.normalize(page.title() + " " + page.text());
     }
 
     // ── Site ──────────────────────────────────────────────────────────────────
 
+    private static boolean canBeSite(Address address) {
+        return !address.isOn(INSTAGRAM) && !address.isOn(FACEBOOK) && !address.isOn(OTHER_SOCIAL)
+                && (address.isGoogleSites() || !address.isOn(LISTING_SITES)) && !isGovernment(address.host());
+    }
+
+    private Match matchOf(Address address) {
+        return name.match(address.isGoogleSites() ? compact(address.segment(1)) : siteName(address));
+    }
+
     private Candidate website(Page page, Address address) {
-        boolean googleSites = address.host().equals("sites.google.com");
-        if (!googleSites && address.isOn(LISTING_SITES) || isGovernment(address.host())) {
-            return null;
-        }
-        String text = PlainText.normalize(page.title() + " " + page.text());
+        String text = textOf(page);
         if (PARKED.matcher(text).find()) {
             return null;
         }
-        Match match = name.match(googleSites ? compact(address.segment(1)) : siteName(address));
+        Match match = matchOf(address);
         boolean phone = hasPhone(page);
         boolean city = cities.stream().anyMatch(c -> c.matcher(text).find());
         boolean country = isFromCountry(address.host());
@@ -265,20 +342,27 @@ public final class WebPresence {
             case GENERIC -> phone ? Boolean.TRUE : city ? Boolean.FALSE : null;
             // Metade do nome pode ser coincidência com um guia, que também tem o telefone dele lá dentro.
             case PARTIAL -> phone && address.isHome() ? Boolean.TRUE : phone || city ? Boolean.FALSE : null;
-            // Sem o nome no endereço, só a página inicial com o nome no título; num guia ele está lá dentro.
-            case NONE -> !address.isHome() || !name.isIn(page.title()) ? null
+            case NONE -> !isOwnHomeWithName(address, page) ? null
                     : phone ? Boolean.TRUE : city ? Boolean.FALSE : null;
         };
         if (sure == null) {
             return null;
         }
-        return new Candidate(Kind.WEBSITE, new Link(home(address, googleSites), sure), weight(sure, phone, match), page);
+        return new Candidate(Kind.WEBSITE, new Link(home(address), sure), weight(sure, phone, match), page);
+    }
+
+    /**
+     * Sem o nome no domínio, só serve a página inicial de um domínio próprio com o nome no título. Num
+     * guia, o negócio está numa página de dentro ou num subdomínio (save-h2o.guia.com).
+     */
+    private boolean isOwnHomeWithName(Address address, Page page) {
+        return address.isHome() && ownerAt(address, labels(address)) == 0 && name.isIn(page.title());
     }
 
     /** O endereço do site, sem a página de dentro que a busca achou. */
-    private static String home(Address address, boolean googleSites) {
+    private static String home(Address address) {
         String site = address.scheme() + "://" + address.host();
-        if (googleSites) {
+        if (address.isGoogleSites()) {
             return site + "/" + address.segment(0) + "/" + address.segment(1);
         }
         return address.isOn("wixsite.com") && !address.path().isEmpty() ? site + "/" + address.segment(0) : site;
@@ -286,21 +370,24 @@ public final class WebPresence {
 
     /** "www.save-h2o.co.uk" → "saveh2o"; "saveh2o.wixsite.com" → "saveh2o"; "xn--…" volta a ter acento. */
     private static String siteName(Address address) {
-        List<String> labels = List.of(address.host().split("\\."));
-        if (labels.size() < 2) {
-            return "";
-        }
+        List<String> labels = labels(address);
+        int at = ownerAt(address, labels);
+        return at < 0 ? "" : compact(IDN.toUnicode(labels.get(at)));
+    }
+
+    private static List<String> labels(Address address) {
+        return List.of(address.host().replaceFirst("^www\\.", "").split("\\."));
+    }
+
+    /** Qual parte do endereço é o nome do dono; 0 = não há subdomínio antes dela; -1 = nenhuma. */
+    private static int ownerAt(Address address, List<String> labels) {
         for (String builder : SITE_BUILDERS) {
             if (address.isOn(builder)) {
-                int at = labels.size() - builder.split("\\.").length - 1;
-                return at < 0 ? "" : compact(labels.get(at));
+                return labels.size() - builder.split("\\.").length - 1;
             }
         }
         int at = labels.size() - 2;
-        if (at > 0 && labels.getLast().length() == 2 && SECOND_LEVEL.contains(labels.get(at))) {
-            at--;
-        }
-        return compact(IDN.toUnicode(labels.get(at)));
+        return at > 0 && labels.getLast().length() == 2 && SECOND_LEVEL.contains(labels.get(at)) ? at - 1 : at;
     }
 
     private static boolean isGovernment(String host) {
@@ -360,7 +447,7 @@ public final class WebPresence {
         if (!inner && match.compareTo(Match.PARTIAL) >= 0 && name.isIn(profileName(page.title()))) {
             match = name.isDistinctive() ? Match.STRONG : Match.SINGLE;
         }
-        String text = PlainText.normalize(page.title() + " " + page.text());
+        String text = textOf(page);
         boolean phone = hasPhone(page);
         boolean city = cities.stream().anyMatch(c -> c.matcher(text).find())
                 || compactCities.stream().anyMatch(compact::contains);

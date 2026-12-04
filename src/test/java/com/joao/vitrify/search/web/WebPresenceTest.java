@@ -65,6 +65,7 @@ class WebPresenceTest {
                 "https://www.guia-que-ninguem-conhece.com/empresas/save-h2o",
                 "https://carwash-finder.ie/dublin/save-h2o",
                 "https://www.dublincarwash.ie/save-h2o",
+                "https://saveh2o.guia-que-ninguem-conhece.com/",
                 "https://maps.google.com/?cid=1001",
                 "https://core.gov.ie/company/save-h2o",
                 "https://linktr.ee/saveh2o",
@@ -103,6 +104,9 @@ class WebPresenceTest {
                 Elite Shine | Best in Dublin ; https://eliteshine.ie                      ; https://eliteshine.ie
                 Elite Shine - by John Burke  ; https://elite-shine.com/x/y?z=1            ; https://elite-shine.com
                 J & B Cleaning               ; https://jbcleaning.ie/                     ; https://jbcleaning.ie
+                J & B Cleaning               ; https://jandbcleaning.ie/                  ; https://jandbcleaning.ie
+                Sabor & Cia (Shopping)       ; https://saborecia.com.br/sobre             ; https://saborecia.com.br
+                Tantech Electricals          ; https://tantechelectrical.co.uk/           ; https://tantechelectrical.co.uk
                 Car Wash Dublin              ; https://carwashdublin.ie/                  ; https://carwashdublin.ie
                 Save H2O                     ; https://saveh2o.wixsite.com/my-site/about  ; https://saveh2o.wixsite.com/my-site
                 Save H2O                     ; https://saveh2o.wordpress.com/2024/01/post ; https://saveh2o.wordpress.com
@@ -210,6 +214,67 @@ class WebPresenceTest {
                     List.of(page("https://sushi.ie/", "寿司", "Dublin"), page("sem endereço", "x", "y"),
                             page("https://", "", ""), page("https://exemplo.com/a b|c", "x", "y"))))
                     .isEqualTo(Found.NOTHING);
+        }
+    }
+
+    /** A busca mostra um resumo; a prova está na página inicial do candidato. */
+    @Nested
+    class PaginaInicial {
+
+        private static final Business SMYTHS = business("Smyths Valeting", "Dublin", "IE", "71234567");
+
+        private static final List<Page> FOUND = List.of(
+                page("https://www.yelp.ie/biz/smyths-valeting", "Smyths Valeting", "Dublin"),
+                page("https://smythscars.ie/about", "About", "Cars"),
+                page("https://www.instagram.com/smythsvaleting/", "Smyths Valeting", "Dublin"),
+                page("https://valetingdublin.ie/", "Valeting in Dublin", "Dublin"),
+                page("https://www.smythsvaleting.com/prices", "Prices", "From 20"),
+                page("https://www.smythsvaleting.com/", "Smyths Valeting", "Home"),
+                page("https://sv.ie/", "Smyths Valeting", "Welcome"),
+                page("https://blog.example/smyths", "Smyths Valeting", "Dublin"));
+
+        @Test
+        void abreSoOsQuePodemSerDeleDoMaisParecidoParaOMenos() {
+            assertThat(WebPresence.sitesToOpen(SMYTHS, FOUND))
+                    .containsExactly("https://www.smythsvaleting.com", "https://smythscars.ie", "https://sv.ie");
+        }
+
+        @Test
+        void oTelefoneDaPaginaInicialProva() {
+            List<Page> pages = WebPresence.withOpened(SMYTHS, FOUND,
+                    page("https://www.smythsvaleting.com", "Home", "tel:+353871234567 " + LONG));
+
+            assertThat(WebPresence.find(SMYTHS, pages).website())
+                    .isEqualTo(new Link("https://www.smythsvaleting.com", true));
+        }
+
+        /** O resumo deixava em dúvida; a página inteira não fala da cidade nem do telefone: é um xará. */
+        @Test
+        void aPaginaInicialTambemDesmente() {
+            List<Page> doubt = List.of(page("https://smythsvaleting.com/about", "About us", "Family business"));
+            Page opened = page("https://smythsvaleting.com", "Smyths Valeting", "Boston, MA. 617 555 0100 " + LONG);
+
+            assertThat(WebPresence.find(SMYTHS, doubt).website())
+                    .isEqualTo(new Link("https://smythsvaleting.com", false));
+            assertThat(WebPresence.find(SMYTHS, WebPresence.withOpened(SMYTHS, doubt, opened)).website()).isNull();
+        }
+
+        /** Site montado por script: o HTML vem vazio e não diz nada. */
+        @Test
+        void paginaInicialVaziaNaoApagaOQueABuscaMostrou() {
+            List<Page> sure = List.of(page("https://smythsvaleting.com/contact", "Contact", "Dublin"));
+
+            assertThat(WebPresence.find(SMYTHS, WebPresence.withOpened(SMYTHS, sure,
+                    page("https://smythsvaleting.com", "", ""))).website())
+                    .isEqualTo(new Link("https://smythsvaleting.com", true));
+        }
+
+        /** O título aberto é "Home"; o nome está no título que a busca mostrou. */
+        @Test
+        void oTituloDaBuscaContinuaValendo() {
+            List<Page> pages = WebPresence.withOpened(SMYTHS, FOUND, page("https://sv.ie", "Home", "087 123 4567 " + LONG));
+
+            assertThat(WebPresence.find(SMYTHS, pages).website()).isEqualTo(new Link("https://sv.ie", true));
         }
     }
 
