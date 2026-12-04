@@ -423,8 +423,12 @@ clico e envio (HANDOFF §4.9).
     (`search/listing-sites.txt`) para os guias com nome parecido;
   - **Instagram e Facebook**: só perfil (nada de post, reel ou grupo), com o nome do negócio;
   - **com certeza** quando a página tem o telefone dele ou, com nome bem próprio, a cidade; o resto
-    sai como "Confira". Só o que é certo muda o badge, o score e o filtro "sem site" e entra no
-    cadastro ao importar. "Não é" guarda o endereço, para não voltar.
+    sai como "Confira". Num perfil, a cidade só basta se o nome estiver no @: se ele aparece só no
+    título, pode ser um xará da mesma cidade. Só o que é certo muda o badge, o score e o filtro "sem
+    site" e entra no cadastro ao importar. "Não é" guarda o endereço, para não voltar;
+  - **palavras que não provam nada**: as do ramo (`search/generic-words.txt`, também escritas juntas:
+    `carwash`) e as de rua (`search/street-words.txt`). "Moss Lane Hand Car Wash" precisa do nome
+    inteiro no endereço ou do telefone, porque a rua tem outros negócios.
 
   O resumo da busca quase nunca tem o telefone, então o `SiteReader` abre a página inicial de até 3
   candidatos (grátis, fora da cota) e para no primeiro que se confirma; ela também diz qual é o perfil
@@ -437,6 +441,11 @@ clico e envio (HANDOFF §4.9).
   "certo" errado. As regras foram ajustadas com essa mesma amostra, então espere um pouco menos. O que a
   medição ensinou: pedir 20 resultados (custa o mesmo que 5), **não** pedir `include_raw_content` (o texto
   quase nunca vem e some com sites da lista) e, se voltam menos de 5, perguntar de novo com o país no texto.
+
+  Primeiro uso de verdade, no mesmo dia: 26 lava-rápidos de Liverpool e Dublin, 30 verificações. Um Instagram
+  saiu como certo sem prova (um xará da mesma cidade) e três endereços em "Confira" vinham de palavras como
+  "lane" e "carwash"; as regras acima são a correção e os casos viraram teste. Quem não tem telefone no Maps
+  não é verificado.
 
   O resultado fica em `web_check` por lugar e vale 30 dias (o mesmo lugar em duas buscas não gasta
   duas vezes; a retenção apaga com 60, menos os recusados). Para a Tavily só vão o nome e a cidade.

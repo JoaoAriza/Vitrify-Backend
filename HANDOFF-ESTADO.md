@@ -75,7 +75,7 @@ cd /d C:\Projetos\Vitrify\Frontend && npm run dev            → http://127.0.0.
 
 **Testes:**
 ```
-Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 731/731
+Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 737/737
 Frontend:    npm test ; npm run lint ; npm run build                              — último: 207/207
 vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 36/36
 ```
@@ -237,8 +237,10 @@ resultados, 2 requisições, a cota contou certo.
   o ok dele.
 - Mudança para o **notebook** em andamento (instruções no chat anterior: clonar os 3 lado a lado,
   `.env` novo, Chromium/FFmpeg/gitleaks, dump do banco se quiser levar os dados).
-- **Verificação na web**: ajustada com respostas reais da Tavily (04/12, README). Guia novo que passar
-  vai para `search/listing-sites.txt`.
+- **Verificação na web**: ajustada com respostas reais da Tavily e com o primeiro uso dele (04/12,
+  README). Guia novo que passar vai para `search/listing-sites.txt`, mas antes ver **por que** passou:
+  o `irishcarwash.ie` passou porque "carwash" junto não estava em `generic-words.txt`. O resumo da
+  busca não fica gravado, então para conferir um achado é preciso abrir o endereço.
 - Comparar no relatório o primeiro contato só texto com o que leva imagem, depois de umas dezenas
   de envios de cada.
 - Depois de mudar código do backend, o servidor de desenvolvimento dele precisa reiniciar
