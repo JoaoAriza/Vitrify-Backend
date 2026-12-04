@@ -145,8 +145,10 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | "**Colar lista**" no cadastro: uma linha por item, preço no fim; marcadores embaixo do item, "Inclui:"/"Highlights:"/"Ingredientes:" e "pão, carne, queijo" viram a composição; prévia antes de entrar e opção de trocar a lista inteira | `Frontend clients/form/menuList.ts`, `ServicesEditor` |
 | **Composição dos serviços e pratos**: o que a lavagem faz, o que vem no hambúrguer; lista com ✓ ou uma linha de cardápio, conforme o negócio; vários preços no mesmo item, separados por `\|` | `client/ServiceItem.includes`, `templates/showcase/fragments.html` (`serviceIncludes`) |
 | **Privacidade nas vitrines (RGPD/GDPR, UK GDPR, LGPD)**: aviso no rodapé, sem script, nos 8 idiomas, com a lei e a autoridade do país; dados legais opcionais no cadastro (Impressum, NIF/VAT). Sem banner de cookies: a vitrine não usa nenhum. Textos escritos por nós, **sem revisão de advogado** | `showcase/render/PrivacyNotice`, V18 `client.legal_info`, `ShowcasePrivacyRenderTest` |
+| **Ajustes depois do 1º lote de clientes** (04/12): PNG vai até o fim da página (era cortado em 7.000 px), cidade não se repete embaixo do endereço, inglês britânico fora dos EUA, título e texto juntos nos destaques. Valem para versões geradas depois | `showcase/ShowcaseScreenshotter`, `render/ShowcaseRenderer.hasCity`, `labels_en_GB.properties`, `showcase/css/base.css` |
+| **Freio de qualidade conta clientes, não cliques** (04/12): corrigir um resultado grava outra linha, e as 3 linhas de um cliente só ligaram o freio e cortaram o limite pela metade | `outreach/contact/QualityBrake` |
 | **Texto da vitrine não fica azul** ao clicar e arrastar; contato e rodapé continuam copiáveis | `showcase/css/base.css` |
-| **Busca fora do Brasil**: texto no idioma do país, cidade pelo `postal_town` (Reino Unido), "Turim" = "Torino" pelo Geocoding, e a tela diz de quais cidades eram os resultados que ficaram de fora | `client/CategoryNames`, `search/CityMatch`, `SearchRunner`, V17 |
+| **Busca fora do Brasil**: texto no idioma do país, cidade pelo `postal_town` (Reino Unido), "Turim" = "Torino" pelo Geocoding, "Dublin 8" = Dublin, bairro da Austrália pela distância, e a tela diz de quais cidades eram os resultados que ficaram de fora. Se a 1ª página não traz ninguém da cidade, para nela | `client/CategoryNames`, `search/CityMatch`, `SearchRunner`, V17 |
 | **Vídeo só da vitrine escolhida**: gerar as vitrines não gera mais vídeo; "Gerar vídeo" no cartão do modelo, um por versão, com troca (apaga o anterior). "Modelo preferido" virou só a sugestão do primeiro contato | `showcase/video/VideoJobs.request`, `ShowcaseService.defaultForContact`, `Frontend showcases/VideoPanel` |
 | **Pastas do storage com o nome do cliente** em `showcases/`, `videos/` e `uploads/` (`delicias-da-mari-279d27`); renomear o cliente renomeia a pasta; as antigas (id) são renomeadas ao subir | `client/ClientFolders`, V19 `client.folder`, `Storage.move` |
 | **Vídeo mais lento**: velocidade constante de 320 px/s (uma tela a cada 2,6 s) e 8–45 s; o easing cúbico passava ao triplo no meio da página. Vídeo antigo só muda com "Gerar de novo" | `showcase/video/ScrollPlan` |
@@ -207,7 +209,9 @@ resultados, 2 requisições, a cota contou certo.
 - `stream().findFirst()` sobre uma lista com elemento `null` lança NPE (foi o 500 dos relatórios).
 - Endereço do Google fora do Brasil: no Reino Unido a cidade é `postal_town` (sem `locality`), na
   Espanha `admin_area_level_2` é a província, e a sigla do estado só faz sentido em BR/US/CA/AU (na
-  Irlanda o Google devolve "D" para Dublin).
+  Irlanda o Google devolve "D" para Dublin). Na Austrália `locality` é o bairro e a cidade não aparece
+  em campo nenhum: a 1ª busca de Brisbane descartou os 60 resultados. País novo na prospecção: olhar
+  o aviso "de outra cidade" da 1ª busca antes de fazer as outras.
 - O conversor de `Path` do Spring rejeita `../algo` num app web (Tomcat): receber `String` e usar
   `Path.of`.
 - `env\up` num **comentário Java** vira escape unicode (`\u`) e não compila.
@@ -241,6 +245,18 @@ resultados, 2 requisições, a cota contou certo.
   README). Guia novo que passar vai para `search/listing-sites.txt`, mas antes ver **por que** passou:
   o `irishcarwash.ie` passou porque "carwash" junto não estava em `generic-words.txt`. O resumo da
   busca não fica gravado, então para conferir um achado é preciso abrir o endereço.
+- **Geocoding API desligada no projeto dele** (visto no log em 04/12: "This API is not activated on your
+  API project"). Sem ela não funcionam a cobertura total nem cidade em português ("Turim"). É ativar no
+  Google Cloud e incluir na restrição da chave; 10.000 consultas grátis por mês. Só ele pode fazer.
+- **Imagem do primeiro contato no WhatsApp**: vai o PNG da página inteira no celular (780 px de largura
+  por até 14.000 de altura). O WhatsApp costuma reduzir imagem grande, e ela pode chegar ilegível. Falta
+  ele abrir uma conversa já enviada e conferir; se estiver ruim, a ideia é mandar só as primeiras telas.
+- **Botão "Não tem WhatsApp" na fila** (ideia de 04/12): 2 dos 7 primeiros envios do dia eram números sem
+  WhatsApp. Passados os 10 s do "Desfazer", ele só pôde registrar como recusa "Outro", que conta como
+  resposta nos relatórios. O botão marcaria o telefone, tiraria da fila e o envio deixaria de contar.
+  Falta ele decidir se a vaga do dia volta (mexe na trava de envios).
+- **Apagar um resultado registrado errado**: hoje só dá para registrar outro por cima. Um "amostra aceita"
+  clicado sem querer continua contando como aceite nos relatórios.
 - Comparar no relatório o primeiro contato só texto com o que leva imagem, depois de umas dezenas
   de envios de cada.
 - Depois de mudar código do backend, o servidor de desenvolvimento dele precisa reiniciar

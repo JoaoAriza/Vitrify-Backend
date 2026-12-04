@@ -135,13 +135,19 @@ fica sem essa parte.
 | `GET /api/clients/{id}/showcases` | todas as versões, da mais nova para a mais antiga |
 | `GET /preview/{slug}` | HTML autocontido (CSS, fontes e fotos em data URI), CSP sem scripts |
 | `GET /preview/{slug}/media/{arquivo}` | os vídeos da versão para a prévia (só nomes do snapshot; `Range`) |
-| `GET /api/showcases/{id}/png?device=desktop\|mobile` | PNG 1440 px ou 390 px (2x) — o que vai no WhatsApp |
+| `GET /api/showcases/{id}/png?device=desktop\|mobile` | PNG 1440 px ou 390 px (2x; página muito comprida, escala menor) — o que vai no WhatsApp |
 | `GET /api/showcases/{id}/zip` | site estático publicável: `index.html` + `assets/` |
 
 - **Render**: Thymeleaf standalone (`templates/showcase/`), só `th:text`/`th:href` com dado do
   cliente; o HTML não tem script e a CSP proíbe todos.
 - **Idioma**: rótulos em `showcase/i18n/labels_{locale}.properties` (8 idiomas: pt-BR, pt-PT,
-  es, en, fr, de, it e pl); dias da semana pelo Java no idioma do cliente.
+  es, en, fr, de, it e pl); dias da semana pelo Java no idioma do cliente. No Reino Unido, Irlanda,
+  Austrália e Nova Zelândia o inglês é o de lá ("Toilets", "Takeaway"): `labels_en_GB.properties`
+  tem só as palavras que mudam.
+- **Imagem inteira**: o PNG vai até o fim da página. Com muitos serviços, ele sai em escala menor
+  para caber em 14.000 px de altura; antes a página era cortada em 7.000 px e perdia o endereço.
+- **Cidade uma vez só**: se o endereço já diz a cidade ("…, 1900-042 Lisboa"), ela não aparece de
+  novo na linha de baixo nem no aviso de privacidade.
 - **Fontes**: woff2 dos pacotes Fontsource 5.3.0 (OFL), em `showcase/fonts/` com a licença de
   cada família — nada de Google Fonts remoto. Dois subsets por fonte, com o `unicode-range`
   oficial: `latin` (pt, es, fr, de, it) e `latin-ext` (polonês: ą ć ę ł ń ś ź ż, e nomes do
@@ -342,7 +348,8 @@ clico e envio (HANDOFF §4.9).
   prioridade; no 3º adiamento sai da seleção automática e vai para "revisar" (só volta se fixar).
 - **Freio de qualidade** (`QualityBrake`): em 7 dias, ≥ 30% das respostas "sem interesse" (com
   pelo menos 5 respostas; "sem resposta" não conta) ou 2+ "bloqueou/denunciou" → o limite cai
-  pela metade por 7 dias. Calculado dos resultados registrados (sem estado guardado).
+  pela metade por 7 dias. Calculado dos resultados registrados (sem estado guardado); cada cliente
+  conta uma vez, pelo último resultado, então corrigir um clique errado desfaz o freio.
 - **Agendador** (`app.queue.scheduler-enabled`, a cada 15 s): gera no horário, vira o dia e
   libera o próximo mesmo sem a tela aberta. Com o PC dormindo nada se perde — a próxima chamada
   faz o mesmo, liberando um por vez (nunca vários de uma vez).
@@ -382,12 +389,18 @@ clico e envio (HANDOFF §4.9).
   Mandaguaçu/PR). Resultado cuja cidade no endereço do Google não é a pesquisada (sem acento,
   maiúsculas nem espaços; UF quando os dois lados são sigla) não entra nem fica como visto; a
   busca guarda quantos foram (`outsideCity`) e de quais cidades (`outsideCities`, V17), e a tela
-  avisa. Sem cidade no endereço, entra.
+  avisa. Sem cidade no endereço, entra. O distrito postal não conta: "Dublin 8" é Dublin.
   A cidade vem de `locality` e de `postal_town` (no Reino Unido é só essa; antes valia o condado e
   "Birmingham" saía como "West Midlands"); só sem as duas vale o município (`admin_area_level_2`).
   Cidade escrita em português ("Turim"): se a 1ª página não trouxer nenhum lugar dela, 1 consulta
   ao Geocoding (cache de 30 dias, trava própria) diz o nome do Google ("Torino") e os dois valem.
-  Sem a Geocoding API na chave, vale só o nome digitado.
+  Sem a Geocoding API na chave, vale só o nome digitado, e a busca diz o motivo.
+  Na **Austrália** o endereço só tem o bairro ("West End QLD"), nunca a cidade, então vale a
+  distância: até 30 km do centro dos resultados da 1ª página que trazem o nome da cidade (ou de
+  todos, se nenhum traz); na cobertura total, o retângulo da cidade. O cliente entra com a cidade
+  pesquisada. É para isso que o field mask pede `places.location` (SKU Pro; a chamada já é Enterprise
+  e não muda de preço).
+  Se nada da 1ª página é da cidade, a busca **para nela** em vez de gastar mais 2 consultas, e avisa.
 - **Resultados**: só `OPERATIONAL`; o mesmo lugar em duas páginas entra uma vez. Site
   classificado em `NONE`/`SOCIAL`/`SITE` (Instagram, Facebook, Linktree, wa.me… contam como rede
   social). Score: sem site +40, só rede social +30, celular +20, 20+ avaliações +10.
