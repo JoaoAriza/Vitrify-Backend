@@ -425,8 +425,21 @@ clico e envio (HANDOFF §4.9).
   - **com certeza** quando a página tem o telefone dele ou, com nome bem próprio, a cidade; o resto
     sai como "Confira". Só o que é certo muda o badge, o score e o filtro "sem site" e entra no
     cadastro ao importar. "Não é" guarda o endereço, para não voltar.
+
+  O resumo da busca quase nunca tem o telefone, então o `SiteReader` abre a página inicial de até 3
+  candidatos (grátis, fora da cota) e para no primeiro que se confirma; ela também diz qual é o perfil
+  dele. O endereço vem da internet: só abre http(s) na porta padrão, com todos os IPs públicos, e
+  confere de novo a cada redirecionamento; sem isso, um resultado poderia apontar para a rede de casa.
+  São 10 s e 2 MB no máximo, sem executar nada. `app.web-search.open-sites=false` desliga (vitrify-qa).
+
+  Medido com a Tavily de verdade em 04/12/2026, com 21 negócios de site conhecido: 16 saíram certos, 2
+  corretos para conferir, 1 errado para conferir, 1 não foi achado e 1 só tem página de agendamento; nenhum
+  "certo" errado. As regras foram ajustadas com essa mesma amostra, então espere um pouco menos. O que a
+  medição ensinou: pedir 20 resultados (custa o mesmo que 5), **não** pedir `include_raw_content` (o texto
+  quase nunca vem e some com sites da lista) e, se voltam menos de 5, perguntar de novo com o país no texto.
+
   O resultado fica em `web_check` por lugar e vale 30 dias (o mesmo lugar em duas buscas não gasta
-  duas vezes; a retenção apaga com 60, menos os recusados). Só o nome e a cidade saem daqui.
+  duas vezes; a retenção apaga com 60, menos os recusados). Para a Tavily só vão o nome e a cidade.
   Trava própria (`sku = WEB_SEARCH`, limite em Configurações, teto `WEB_SEARCH_MONTHLY_LIMIT`,
   padrão 900; 0 = desligada), antes de cada tentativa. Sem chave ou com erro, a busca segue igual e
   a tela diz o motivo. A Custom Search do Google não serve (fechada para clientes novos) e ler a
@@ -520,7 +533,7 @@ mvn test    # sobe um Postgres descartável via Testcontainers (Docker precisa e
 ```
 
 O Google (Places e Geocoding) e a Tavily são simulados com WireMock (respostas em
-`src/test/resources/wiremock/`).
+`src/test/resources/wiremock/`), e nenhum site de exemplo é aberto (`PlacesMockConfiguration.FakeSites`).
 
 De fora para dentro (fase 9): o `..\vitrify-qa` testa o app rodando — REST Assured nos endpoints e
 Playwright na jornada completa pela tela — num ambiente próprio (`env\up.cmd`: Postgres na 5436,

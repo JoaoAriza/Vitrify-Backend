@@ -1,4 +1,4 @@
-# HANDOFF — estado atual do Vitrify (3 de dezembro de 2026)
+# HANDOFF — estado atual do Vitrify (4 de dezembro de 2026)
 
 Para a próxima sessão (outro chat/assistente) que vai continuar o projeto. Leia isto primeiro;
 depois, se precisar de detalhe, o `HANDOFF.md` (a especificação original: funcionalidades, modelo
@@ -75,7 +75,7 @@ cd /d C:\Projetos\Vitrify\Frontend && npm run dev            → http://127.0.0.
 
 **Testes:**
 ```
-Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 661/661
+Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 731/731
 Frontend:    npm test ; npm run lint ; npm run build                              — último: 207/207
 vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 36/36
 ```
@@ -151,7 +151,7 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Pastas do storage com o nome do cliente** em `showcases/`, `videos/` e `uploads/` (`delicias-da-mari-279d27`); renomear o cliente renomeia a pasta; as antigas (id) são renomeadas ao subir | `client/ClientFolders`, V19 `client.folder`, `Storage.move` |
 | **Vídeo mais lento**: velocidade constante de 320 px/s (uma tela a cada 2,6 s) e 8–45 s; o easing cúbico passava ao triplo no meio da página. Vídeo antigo só muda com "Gerar de novo" | `showcase/video/ScrollPlan` |
 | **Limite dos detalhes do lugar em Configurações** (antes só no `.env`) e botão **"Buscar no Google"** nas comodidades do cadastro, para quem ficou sem (1 consulta de detalhes) | V20, `search/ClientGoogleDetails`, `Frontend clients/form/AmenitiesEditor` |
-| **Verificação na web**: depois de cada busca, quem está sem site no Maps é pesquisado pelo nome (Tavily), e um classificador só de regras separa o site e os perfis dele dos guias que só citam o nome; sem prova, fica "Confira". Botão nos resultados e no cadastro. Trava e limite próprios (900) | `search/web/*`, `search/WebChecker`, `WebChecks`, V21 `web_check`, `Frontend search/WebLinks`, `WebCheckStatus`, `clients/form/WebFinder` |
+| **Verificação na web**: depois de cada busca, quem está sem site no Maps é pesquisado pelo nome (Tavily), e um classificador só de regras separa o site e os perfis dele dos guias que só citam o nome, abrindo a página inicial do candidato para ver o telefone ou a cidade; sem prova, fica "Confira". Botão nos resultados e no cadastro. Trava e limite próprios (900) | `search/web/*`, `search/WebChecker`, `WebChecks`, V21 `web_check`, `Frontend search/WebLinks`, `WebCheckStatus`, `clients/form/WebFinder` |
 | **Primeiro contato só com texto** (opção em Configurações; o padrão continua texto + imagem): uma mensagem que pede para mandar o vídeo, nos 8 idiomas; relatório compara a resposta dos dois jeitos | V22 `first_contact_text_only`, `contact_attempt.text_only`, `TemplatePurpose.CONVITE`, `ReportService` (`dim=message`) |
 | Correções: 502 em todas as telas (a JVM caía: ver §9, threads virtuais), 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
 
@@ -213,6 +213,11 @@ resultados, 2 requisições, a cota contou certo.
 - `env\up` num **comentário Java** vira escape unicode (`\u`) e não compila.
 - Todo cliente HTTP novo (Google, Tavily) precisa ter o base-url apontado para o WireMock nos testes
   (`PlacesMockConfiguration`; no `vitrify-qa`, o `up.ps1`), senão o teste chama o serviço de verdade.
+  O `SiteReader` abre qualquer site: nos testes é o `FakeSites`; no `up.ps1`, `open-sites=false`.
+- A Tavily simulada precisa devolver 5 resultados ou mais: com menos, o app pergunta de novo.
+- Serviço novo de fora só se conhece chamando: a Tavily passou em todos os testes simulados e, na
+  primeira pergunta de verdade, não trouxe o site do exemplo. O gabarito para medir já está no banco
+  dele: os resultados em que o Maps informa o site.
 - Login com rate limit: o `vitrify-qa` usa uma sessão de admin por JVM e roda o teste do 429 por
   último, esperando o Retry-After.
 - Vite 8 recusa um 2º dev server do mesmo projeto: o `vitrify-qa` sobe o dele com `--bypass-lock`.
@@ -232,9 +237,8 @@ resultados, 2 requisições, a cota contou certo.
   o ok dele.
 - Mudança para o **notebook** em andamento (instruções no chat anterior: clonar os 3 lado a lado,
   `.env` novo, Chromium/FFmpeg/gitleaks, dump do banco se quiser levar os dados).
-- **A verificação na web ainda não rodou contra a Tavily de verdade**: falta a chave dele. Na
-  primeira busca com ela, conferir os "Confira" e os guias que passarem (vão para
-  `search/listing-sites.txt`).
+- **Verificação na web**: ajustada com respostas reais da Tavily (04/12, README). Guia novo que passar
+  vai para `search/listing-sites.txt`.
 - Comparar no relatório o primeiro contato só texto com o que leva imagem, depois de umas dezenas
   de envios de cada.
 - Depois de mudar código do backend, o servidor de desenvolvimento dele precisa reiniciar
