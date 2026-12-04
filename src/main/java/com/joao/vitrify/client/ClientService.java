@@ -84,6 +84,14 @@ public class ClientService {
         return toResponse(clients.saveAndFlush(client));
     }
 
+    /** Nota e link do Maps consultados de novo. Se a nota aparece na vitrine continua comigo. */
+    @Transactional
+    public ClientResponse refreshGoogle(UUID id, GoogleFacts facts) {
+        Client client = find(id);
+        client.refreshGoogle(facts);
+        return toResponse(clients.saveAndFlush(client));
+    }
+
     @Transactional
     public ClientResponse update(UUID id, ClientRequest request) {
         Client client = find(id);

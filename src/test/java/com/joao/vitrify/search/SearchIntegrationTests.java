@@ -375,6 +375,42 @@ class SearchIntegrationTests extends LoggedInIntegrationTest {
         assertThat((String) JsonPath.read(blocked.body(), "$.detail")).contains("Limite local de 2");
     }
 
+    @Test
+    void limiteDeDetalhesTemCampoProprioENuncaPassaDoTetoDoEnv() {
+        HttpResponse<String> before = api.get("/api/settings");
+        HttpResponse<String> tooHigh = api.put("/api/settings/maps",
+                "{\"mapsMonthlyLimitEnterprise\":900,\"mapsMonthlyLimitDetails\":901}");
+        HttpResponse<String> lowered = api.put("/api/settings/maps",
+                "{\"mapsMonthlyLimitEnterprise\":900,\"mapsMonthlyLimitDetails\":50}");
+        // Quem não manda o campo (tela antiga aberta) não mexe nele.
+        HttpResponse<String> untouched = api.put("/api/settings/maps", "{\"mapsMonthlyLimitEnterprise\":800}");
+
+        assertThat((Integer) JsonPath.read(before.body(), "$.mapsMonthlyLimitDetails")).isEqualTo(900);
+        assertThat((Integer) JsonPath.read(before.body(), "$.detailsHardLimit")).isEqualTo(900);
+        assertThat(tooHigh.statusCode()).isEqualTo(400);
+        assertThat((String) JsonPath.read(tooHigh.body(), "$.errors.mapsMonthlyLimitDetails"))
+                .contains("Entre 0 e 900").contains("MAPS_MONTHLY_LIMIT_DETAILS");
+        assertThat((Integer) JsonPath.read(lowered.body(), "$.mapsMonthlyLimitDetails")).isEqualTo(50);
+        assertThat((Integer) JsonPath.read(untouched.body(), "$.mapsMonthlyLimitDetails")).isEqualTo(50);
+        assertThat((Integer) JsonPath.read(api.get("/api/usage/maps").body(), "$.detailsLimit")).isEqualTo(50);
+    }
+
+    @Test
+    void noLimiteDeDetalhesImportaDoMesmoJeitoSemConsultarOGoogle() {
+        threePages();
+        assertThat(api.put("/api/settings/maps",
+                "{\"mapsMonthlyLimitEnterprise\":900,\"mapsMonthlyLimitDetails\":0}").statusCode()).isEqualTo(200);
+        String id = runSearch(PADARIA_MARINGA);
+        String resultId = (String) result(results(id, ""), "Padaria Pão Quente").get("id");
+
+        HttpResponse<String> imported = api.post("/api/searches/" + id + "/results/" + resultId + "/import", "");
+
+        assertThat(imported.statusCode()).as(imported.body()).isEqualTo(200);
+        String client = api.get("/api/clients/" + JsonPath.read(imported.body(), "$.clientId")).body();
+        assertThat((List<String>) JsonPath.read(client, "$.amenities")).isEmpty();
+        google.verify(0, getRequestedFor(urlPathEqualTo("/v1/places/ChIJ-teste-pao-quente")));
+    }
+
     // ── Retry ─────────────────────────────────────────────────────────────────
 
     @Test
@@ -563,6 +599,66 @@ class SearchIntegrationTests extends LoggedInIntegrationTest {
         // A nota vem do resultado da busca (o fixture tem 4.6 e 120 avaliações).
         assertThat((Double) JsonPath.read(client, "$.googleRating")).isEqualTo(4.6);
         google.verify(2, getRequestedFor(urlPathEqualTo("/v1/places/ChIJ-teste-pao-quente"))); // 1 nova tentativa
+    }
+
+    @Test
+    void buscarNoGoogleDoCadastroTrazComodidadesParaConferirEGravaANota() {
+        threePages();
+        String path = "/v1/places/ChIJ-teste-pao-quente";
+        google.stubFor(get(urlPathEqualTo(path)).willReturn(aResponse().withStatus(503)));
+        String id = runSearch(PADARIA_MARINGA);
+        String clientId = JsonPath.read(api.post("/api/searches/" + id + "/results/"
+                + result(results(id, ""), "Padaria Pão Quente").get("id") + "/import", "").body(), "$.clientId");
+        google.resetRequests();
+        google.stubFor(get(urlPathEqualTo(path)).willReturn(okJson("""
+                {"id":"ChIJ-teste-pao-quente","rating":4.8,"userRatingCount":500,"takeout":true,"servesCoffee":true,
+                 "paymentOptions":{"acceptsNfc":true}}""")));
+
+        HttpResponse<String> refreshed = api.post("/api/clients/" + clientId + "/google-details", "");
+
+        assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+        assertThat((List<String>) JsonPath.read(refreshed.body(), "$.amenities")).containsExactly("TAKEOUT", "COFFEE", "NFC");
+        assertThat((Double) JsonPath.read(refreshed.body(), "$.client.googleRating")).isEqualTo(4.8);
+        String client = api.get("/api/clients/" + clientId).body();
+        assertThat((Integer) JsonPath.read(client, "$.googleRatingCount")).isEqualTo(500);
+        // O link que o Google não mandou desta vez continua o da importação.
+        assertThat((String) JsonPath.read(client, "$.googleMapsUri")).isNotBlank();
+        // As comodidades só entram no cadastro quando eu salvar.
+        assertThat((List<String>) JsonPath.read(client, "$.amenities")).isEmpty();
+        google.verify(1, getRequestedFor(urlPathEqualTo(path)));
+    }
+
+    @Test
+    void buscarNoGoogleDoCadastroRespeitaATravaEExplicaQuandoNaoDa() {
+        threePages();
+        String path = "/v1/places/ChIJ-teste-pao-quente";
+        String id = runSearch(PADARIA_MARINGA);
+        String clientId = JsonPath.read(api.post("/api/searches/" + id + "/results/"
+                + result(results(id, ""), "Padaria Pão Quente").get("id") + "/import", "").body(), "$.clientId");
+        String manual = JsonPath.read(api.post("/api/clients", """
+                {"businessName":"Feito à mão","category":"Padaria","countryCode":"BR","city":"Maringá",
+                 "phone":"(44) 99999-8888","theme":{"primary":"#0f766e","mode":"light","fontPair":"moderna"}}""")
+                .body(), "$.id");
+
+        google.stubFor(get(urlPathEqualTo(path)).willReturn(aResponse().withStatus(404)));
+        HttpResponse<String> gone = api.post("/api/clients/" + clientId + "/google-details", "");
+        google.stubFor(get(urlPathEqualTo(path)).willReturn(aResponse().withStatus(500)));
+        HttpResponse<String> down = api.post("/api/clients/" + clientId + "/google-details", "");
+        HttpResponse<String> byHand = api.post("/api/clients/" + manual + "/google-details", "");
+        HttpResponse<String> unknown = api.post("/api/clients/00000000-0000-0000-0000-000000000001/google-details", "");
+        api.put("/api/settings/maps", "{\"mapsMonthlyLimitEnterprise\":900,\"mapsMonthlyLimitDetails\":0}");
+        google.resetRequests();
+        HttpResponse<String> blocked = api.post("/api/clients/" + clientId + "/google-details", "");
+
+        assertThat(gone.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(gone.body(), "$.detail")).contains("não acha mais");
+        assertThat(down.statusCode()).isEqualTo(502);
+        assertThat(byHand.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(byHand.body(), "$.detail")).contains("cadastrado à mão");
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        assertThat(blocked.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(blocked.body(), "$.detail")).contains("Limite local de 0 consultas de detalhes");
+        google.verify(0, getRequestedFor(urlPathEqualTo(path)));
     }
 
     @Test

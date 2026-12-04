@@ -218,6 +218,17 @@ public class Client {
         this.showGoogleRating = show && facts.rating() != null;
     }
 
+    /** Consulta de novo ao Google: o que ele não informou desta vez fica como estava. */
+    public void refreshGoogle(GoogleFacts facts) {
+        if (facts.rating() != null) {
+            this.googleRating = facts.rating();
+            this.googleRatingCount = facts.ratingCount();
+        }
+        if (facts.mapsUri() != null) {
+            this.googleMapsUri = facts.mapsUri();
+        }
+    }
+
     public String getLegalInfo() {
         return legalInfo;
     }
