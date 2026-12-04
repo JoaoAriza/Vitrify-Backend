@@ -210,7 +210,7 @@ resultados, 2 requisições, a cota contou certo.
 - Endereço do Google fora do Brasil: no Reino Unido a cidade é `postal_town` (sem `locality`), na
   Espanha `admin_area_level_2` é a província, e a sigla do estado só faz sentido em BR/US/CA/AU (na
   Irlanda o Google devolve "D" para Dublin). Na Austrália `locality` é o bairro e a cidade não aparece
-  em campo nenhum: a 1ª busca de Brisbane descartou os 60 resultados. País novo na prospecção: olhar
+  em campo nenhum: a 1ª busca de Brisbane descartou os 60 resultados (refeita com a correção, em 04/12: entraram os 60). País novo na prospecção: olhar
   o aviso "de outra cidade" da 1ª busca antes de fazer as outras.
 - O conversor de `Path` do Spring rejeita `../algo` num app web (Tomcat): receber `String` e usar
   `Path.of`.
