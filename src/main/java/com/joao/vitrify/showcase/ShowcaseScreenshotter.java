@@ -82,8 +82,12 @@ public class ShowcaseScreenshotter implements DisposableBean {
     public static final String INSTALL_COMMAND =
             "mvn exec:java -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args=\"install --only-shell chromium\"";
 
-    /** Página muito comprida (30 serviços…) vira um PNG enorme que o WhatsApp destrói: corta. */
-    private static final int MAX_PAGE_HEIGHT = 7000;
+    /**
+     * Altura máxima do PNG, em pixels (o Chromium não passa de 16.384). Página mais comprida sai em
+     * escala menor, para caber inteira: com o corte de antes, a vitrine de 18 serviços perdia o
+     * endereço. Só corta se nem em 1x couber.
+     */
+    static final int MAX_PIXEL_HEIGHT = 14_000;
 
     private static final Logger log = LoggerFactory.getLogger(ShowcaseScreenshotter.class);
 
@@ -114,32 +118,65 @@ public class ShowcaseScreenshotter implements DisposableBean {
 
     private byte[] doCapture(String html, Device device) {
         ensureBrowser();
-        Browser.NewContextOptions options = new Browser.NewContextOptions()
+        double scale = device.scale;
+        try (BrowserContext context = newContext(device, scale)) {
+            Page page = load(context, html);
+            int height = heightOf(page);
+            scale = fittingScale(height, scale);
+            if (scale == device.scale) {
+                return screenshot(page, device, height);
+            }
+        }
+        // A escala é do contexto: para mudar, abre outro.
+        try (BrowserContext context = newContext(device, scale)) {
+            Page page = load(context, html);
+            return screenshot(page, device, heightOf(page));
+        }
+    }
+
+    /** A maior escala, até a do dispositivo, em que a página cabe inteira no PNG. */
+    static double fittingScale(int pageHeight, double scale) {
+        if (pageHeight * scale <= MAX_PIXEL_HEIGHT) {
+            return scale;
+        }
+        return Math.max(1, Math.floor(100.0 * MAX_PIXEL_HEIGHT / pageHeight) / 100);
+    }
+
+    private BrowserContext newContext(Device device, double scale) {
+        BrowserContext context = browser.newContext(new Browser.NewContextOptions()
                 .setViewportSize(device.width, device.height)
-                .setDeviceScaleFactor(device.scale)
+                .setDeviceScaleFactor(scale)
                 .setIsMobile(device.mobile)
                 .setHasTouch(device.mobile)
                 // A página sai inteira sem ninguém rolar: sem isto, o que aparece ao rolar dependeria
                 // de o Playwright adiantar as animações.
                 .setReducedMotion(ReducedMotion.REDUCE)
-                .setLocale("pt-BR");
-        try (BrowserContext context = browser.newContext(options)) {
-            context.route("**/*", Route::abort);
-            Page page = context.newPage();
-            page.setContent(html);
-            // Fontes em data URI carregam rápido, mas o PNG não pode sair com a fonte de fallback.
-            page.evaluate("() => document.fonts.ready.then(() => true)");
-            int height = ((Number) page.evaluate("() => document.documentElement.scrollHeight")).intValue();
+                .setLocale("pt-BR"));
+        context.route("**/*", Route::abort);
+        return context;
+    }
 
-            Page.ScreenshotOptions screenshot = new Page.ScreenshotOptions()
-                    .setType(ScreenshotType.PNG)
-                    .setFullPage(true)
-                    .setAnimations(ScreenshotAnimations.DISABLED);
-            if (height > MAX_PAGE_HEIGHT) {
-                screenshot.setClip(0, 0, device.width, MAX_PAGE_HEIGHT);
-            }
-            return page.screenshot(screenshot);
+    private static Page load(BrowserContext context, String html) {
+        Page page = context.newPage();
+        page.setContent(html);
+        // Fontes em data URI carregam rápido, mas o PNG não pode sair com a fonte de fallback.
+        page.evaluate("() => document.fonts.ready.then(() => true)");
+        return page;
+    }
+
+    private static int heightOf(Page page) {
+        return ((Number) page.evaluate("() => document.documentElement.scrollHeight")).intValue();
+    }
+
+    private static byte[] screenshot(Page page, Device device, int height) {
+        Page.ScreenshotOptions options = new Page.ScreenshotOptions()
+                .setType(ScreenshotType.PNG)
+                .setFullPage(true)
+                .setAnimations(ScreenshotAnimations.DISABLED);
+        if (height > MAX_PIXEL_HEIGHT) {
+            options.setClip(0, 0, device.width, MAX_PIXEL_HEIGHT);
         }
+        return page.screenshot(options);
     }
 
     private void ensureBrowser() {
