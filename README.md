@@ -45,6 +45,10 @@ no `.env`, e um alerta de orçamento (ex.: US$ 1). Sem a chave, o resto do app f
 tela de busca avisa o que falta. Para a busca na cidade inteira (fase 8), habilite também a
 **Geocoding API** na mesma chave (e inclua-a na restrição por API).
 
+Verificação na web (opcional): uma chave grátis da [Tavily](https://app.tavily.com) em
+`TAVILY_API_KEY` (1.000 consultas por mês, sem cartão). Sem ela, a busca funciona igual e só não
+procura o site e as redes de quem não os ligou ao Maps.
+
 ## Rodando
 
 ```powershell
@@ -206,8 +210,10 @@ fica sem essa parte.
   voltam para a fila — só da versão mais recente de cada cliente.
 - **Captura** quadro a quadro (não o `recordVideo` do Playwright): tela 390×844 em 3x, fontes
   prontas, imagens decodificadas, nada que ande com o relógio (só o que segue a rolagem, como os
-  cartões do moderno); 1 s parado → rolagem cúbica a ~700 px/s → 1,5 s parado; 8–20 s. Os PNGs
-  vão direto no stdin do FFmpeg (nada de quadros em disco).
+  cartões do moderno); 1 s parado → rolagem em velocidade constante, 320 px/s (uma tela a cada
+  2,6 s, com 0,8 s para acelerar e 0,8 s para frear) → 1,5 s parado; 8–45 s. O easing cúbico de
+  antes passava ao triplo da velocidade média no meio da página, que é onde estão os serviços. Os
+  PNGs vão direto no stdin do FFmpeg (nada de quadros em disco).
 - **Saídas** em `../storage/videos/{pasta do cliente}/v{n}/`:
   - `master.mp4` — 1080 px, 60 fps, libx264 slow CRF 14, sem áudio;
   - `envio.mp4` — o que vai para o cliente: 30 fps, 2 passadas, perfil Main **sem B-frames**
@@ -218,8 +224,8 @@ fica sem essa parte.
 - **Validação** com `ffprobe` (codec h264, perfil Main, 0 B-frames, sem áudio, 1080 px, ≤ 15 MB);
   falhou → `ERRO` com o motivo na tela.
 - **Gerar não é enviar**: o vídeo só vai para o cliente depois de `AMOSTRA_ACEITA` (regra 10).
-- Uma vitrine típica leva ~1 min. Os testes de vídeo (Chromium + FFmpeg de verdade) levam
-  ~3 min e são pulados se o FFmpeg não estiver instalado.
+- Uma vitrine típica dá um vídeo de 15 a 20 s e leva ~3 min. Os testes de vídeo (Chromium + FFmpeg
+  de verdade) são pulados se o FFmpeg não estiver instalado.
 
 ## Contato pelo WhatsApp (resumo)
 
@@ -234,14 +240,20 @@ colada à mão).
 | `POST /api/contacts/{id}/undo` | desfaz um envio em até 10 s |
 | `GET /api/clients/{id}/contacts` | histórico de envios do cliente |
 | `GET /api/clients/{id}/whatsapp-link` | link da conversa sem texto (409 antes do primeiro contato) |
-| `GET` · `PUT /api/settings` | remetente (nome, empresa, assinatura), limite diário e intervalo mínimo |
+| `GET` · `PUT /api/settings` | remetente (nome, empresa, assinatura), limite diário, intervalo mínimo e como é o primeiro contato (`firstContactTextOnly`) |
 | `PUT /api/settings/queue` | Fila do dia: janela do cliente, minha disponibilidade, horário de geração, diversificação e freio |
-| `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (amostra / vídeo / benefícios após a imagem / benefícios após o vídeo / proposta) |
+| `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (primeiro contato com imagem / só texto / vídeo / benefícios após a imagem / benefícios após o vídeo / proposta) |
 | `POST /api/message-templates/preview` | `{body, purpose?}` → prévia com dados de exemplo e variáveis desconhecidas |
 | `GET` · `POST /api/do-not-contact`, `DELETE /api/do-not-contact/{id}` | lista de não contatar (telefone e/ou `place_id`) |
 | `POST /api/clients/{id}/do-not-contact` | põe o cliente na lista (pedido de parada / LGPD) |
 
-- **Tipos**: `AMOSTRA` (primeiro contato, com a imagem da vitrine), `TEXTO` (conversa depois
+- **Dois jeitos de primeiro contato** (V22, em Configurações): **texto + imagem** (o padrão: o
+  texto, o PNG colado e a frase de benefícios) ou **só texto**, uma mensagem que pede para mandar
+  o vídeo e diz como parar de receber (template `CONVITE`). No só texto não há PNG nem frase. Quem
+  diz que sim vira "amostra aceita" e recebe o vídeo, pela mesma regra 10. A vitrine continua
+  obrigatória: a mensagem fala de um exemplo pronto. Cada envio guarda de que jeito saiu
+  (`contact_attempt.text_only`), e os relatórios comparam (`dim=message`).
+- **Tipos**: `AMOSTRA` (primeiro contato, com ou sem a imagem da vitrine), `TEXTO` (conversa depois
   dele, não conta no limite), `VIDEO` — só com o cliente em `AMOSTRA_ACEITA` (regra 10; ver
   "Histórico e resultado") — e `PROPOSTA` (ver "Níveis, preços e proposta").
 - **Trava do primeiro contato** (`FirstContactGuard`), checada com a linha da fila do dia
@@ -252,8 +264,8 @@ colada à mão).
   dentro da minha disponibilidade. "Hoje" é o dia no fuso do dono (`America/Sao_Paulo`).
 - **Templates**: variáveis `{{estabelecimento}}`, `{{cidade}}`, `{{meuNome}}`,
   `{{minhaEmpresa}}`, `{{link}}`; variável desconhecida é recusada ao salvar. Seeds em pt-BR,
-  pt-PT, es, en, fr, de, it (V3), pl (V10) e as frases de benefícios (V11). Cada idioma +
-  finalidade tem exatamente um padrão.
+  pt-PT, es, en, fr, de, it (V3), pl (V10), as frases de benefícios (V11) e o primeiro contato só
+  texto (V22). Cada idioma + finalidade tem exatamente um padrão.
 - **Frase de benefícios** (V11): os motivos para ter o site, numa mensagem à parte depois da
   mídia — `BENEFICIOS_AMOSTRA` (curta, depois da imagem do primeiro contato) e
   `BENEFICIOS_VIDEO` (completa, em tópicos, depois do vídeo). Sai pronta no `followUp` da
@@ -345,8 +357,11 @@ clico e envio (HANDOFF §4.9).
 | `GET /api/searches/{id}/results?semSite=&comTelefone=&notaMin=&minAvaliacoes=&descartados=` | resultados com badge do site, tipo do telefone, score e o que já se sabia do negócio |
 | `POST /api/searches/{id}/results/{resultId}/import` · `POST /api/searches/{id}/results/import` | importar um (vira cliente `MAPS` pré-preenchido) · em lote `{resultIds}` (cada um na sua transação; os recusados voltam com o motivo) |
 | `POST /api/search-results/{id}/discard` | descartar (`{"discarded": false}` restaura) |
-| `GET /api/place-types` · `GET /api/usage/maps` | lista curada de tipos · uso do mês × cota grátis × limite local, custo estimado (+ o uso do Geocoding) |
-| `PUT /api/settings/maps` | limites locais por mês: `mapsMonthlyLimitEnterprise` (busca) e `mapsMonthlyLimitEssentials` (Geocoding), de 0 até o teto do `.env` |
+| `POST /api/searches/{id}/web-check` | verifica na web quem ainda não foi (202; no máximo 200 por vez) — depois de cada busca roda sozinho |
+| `POST /api/search-results/{id}/web-link` | `{kind: "WEBSITE"\|"INSTAGRAM"\|"FACEBOOK", mine}` → "é dele" ou "não é dele" (não volta mais) |
+| `POST /api/clients/{id}/web-check` · `POST /api/clients/{id}/google-details` | no cadastro: site e redes pela web · comodidades e nota pelo Google (1 consulta de detalhes) |
+| `GET /api/place-types` · `GET /api/usage/maps` | lista curada de tipos · uso do mês × cota grátis × limite local, custo estimado (+ o uso do Geocoding, dos detalhes e da web) |
+| `PUT /api/settings/maps` | limites locais por mês: `mapsMonthlyLimitEnterprise` (busca), `mapsMonthlyLimitEssentials` (Geocoding), `mapsMonthlyLimitDetails` (detalhes do lugar) e `webSearchMonthlyLimit` (verificação na web), de 0 até o teto de cada um no `.env` |
 
 - **Chamada**: Text Search (New), `POST /v1/places:searchText` com o field mask fixo do HANDOFF
   (SKU Text Search Enterprise; nada de `reviews` nem `photos`), `includedType` +
@@ -387,6 +402,8 @@ clico e envio (HANDOFF §4.9).
   e a **nota** com o número de avaliações e o link do lugar (só leitura; a vitrine mostra se
   "mostrar a nota na vitrine" — marcado sozinho quando a nota é 4,0 ou mais). Feita fora da
   transação; sem chave, sem cota ou com erro do Google, importa do mesmo jeito sem comodidades.
+  Quem ficou sem tem **"Buscar no Google"** no cadastro: 1 consulta na mesma cota, atualiza a nota
+  e marca o que achar sem desmarcar o que já estava; as comodidades só valem ao salvar.
   **Por tipo de negócio** (pela categoria, o mesmo classificador do ícone da vitrine: comida, loja,
   beleza, saúde, academia, pet, automotivo, escritório, serviços em casa, outros): cada um vê as
   suas comodidades (loja: provador, troca facilitada, retirada na loja; beleza: hora marcada…) e
@@ -396,6 +413,24 @@ clico e envio (HANDOFF §4.9).
   hora marcada…) são marcadas no cadastro.
   O texto das avaliações não é trazido (termos do Google e dado de terceiros) nem o cardápio
   (a API não tem); o cardápio entra pelo "colar lista" do cadastro.
+- **Verificação na web** (`search/web/`, V21): muito negócio tem site ou Instagram e não os ligou à
+  ficha do Maps. O bloco "Resultados da web" do Maps mostra; a Places API não entrega. Depois de
+  cada busca (até 60 por vez), o nome e a cidade de quem está sem site vão para a busca da
+  **Tavily**, e `WebPresence` decide, só com regras, o que é dele:
+  - **site**: o endereço tem que ser o nome do negócio (`save-h2o.com`), sozinho ou com palavras do
+    ramo e da cidade. É isso que separa o site dele do guia que só cita o nome
+    (`locallyirish.ie/business/save-h2o`), sem depender de uma lista de guias — que existe
+    (`search/listing-sites.txt`) para os guias com nome parecido;
+  - **Instagram e Facebook**: só perfil (nada de post, reel ou grupo), com o nome do negócio;
+  - **com certeza** quando a página tem o telefone dele ou, com nome bem próprio, a cidade; o resto
+    sai como "Confira". Só o que é certo muda o badge, o score e o filtro "sem site" e entra no
+    cadastro ao importar. "Não é" guarda o endereço, para não voltar.
+  O resultado fica em `web_check` por lugar e vale 30 dias (o mesmo lugar em duas buscas não gasta
+  duas vezes; a retenção apaga com 60, menos os recusados). Só o nome e a cidade saem daqui.
+  Trava própria (`sku = WEB_SEARCH`, limite em Configurações, teto `WEB_SEARCH_MONTHLY_LIMIT`,
+  padrão 900; 0 = desligada), antes de cada tentativa. Sem chave ou com erro, a busca segue igual e
+  a tela diz o motivo. A Custom Search do Google não serve (fechada para clientes novos) e ler a
+  página do Maps por robô é contra os termos.
 - **`known_place`** (só `place_id` + status, para sempre): VISTO → DESCARTADO → IMPORTADO →
   CONTATADO (o primeiro contato da fila marca; o "desfazer" volta para IMPORTADO). A tela de
   resultados mostra "Já contatado em 12/11", "Já importado", "Visto em…".
@@ -457,7 +492,7 @@ Todos aceitam os filtros globais: `?from=2026-11-01&to=2026-11-30&country=BR&cit
 |---|---|
 | `GET /api/reports/summary` | KPIs: buscas, leads encontrados, cadastrados, vitrines, primeiros contatos, taxas de resposta / aceite / fechamento, recusas, valor fechado e mensalidades por moeda, tempo médio até a resposta (h) e até fechar (dias) |
 | `GET /api/reports/funnel` | encontrados → cadastrados → com vitrine → primeiro contato → responderam → aceitaram → fecharam |
-| `GET /api/reports/by-dimension?dim=country|city|category|template` | enviados, respostas, aceites, fechamentos e recusas por país, cidade, categoria ou modelo |
+| `GET /api/reports/by-dimension?dim=country|city|category|template|message` | enviados, respostas, aceites, fechamentos e recusas por país, cidade, categoria, modelo ou jeito do primeiro contato (`TEXTO` / `IMAGEM`: compare a resposta, não o aceite — só com texto, aceitar é pedir para ver) |
 | `GET /api/reports/refusal-reasons` | motivos de recusa |
 | `GET /api/reports/timeseries?granularity=week|month` | primeiros contatos (pela data do envio) × aceites (pela data do aceite), sem buracos |
 | `GET /api/reports/send-timing` | taxa de resposta por dia da semana e hora do envio — quando abordar |
@@ -484,7 +519,8 @@ Todos aceitam os filtros globais: `?from=2026-11-01&to=2026-11-30&country=BR&cit
 mvn test    # sobe um Postgres descartável via Testcontainers (Docker precisa estar ligado)
 ```
 
-O Google (Places e Geocoding) é simulado com WireMock (respostas em `src/test/resources/wiremock/`).
+O Google (Places e Geocoding) e a Tavily são simulados com WireMock (respostas em
+`src/test/resources/wiremock/`).
 
 De fora para dentro (fase 9): o `..\vitrify-qa` testa o app rodando — REST Assured nos endpoints e
 Playwright na jornada completa pela tela — num ambiente próprio (`env\up.cmd`: Postgres na 5436,
@@ -515,7 +551,9 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   V14 preços por nível e país, V15 proposta (templates + o que foi
                                   proposto em contact_attempt), V16 nível e mensalidade no resultado,
                                   V17 nomes das cidades na busca, V18 dados legais no cadastro,
-                                  V19 pasta do cliente com o nome dele
+                                  V19 pasta do cliente com o nome dele, V20 limite dos detalhes do
+                                  lugar, V21 verificação na web (web_check + limite), V22 primeiro
+                                  contato só com texto
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
