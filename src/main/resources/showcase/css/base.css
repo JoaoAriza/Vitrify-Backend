@@ -183,7 +183,10 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-
   font-weight: 600;
   text-decoration: none;
 }
-.social-list svg { width: 1.15rem; height: 1.15rem; color: var(--heading); }
+/* @ comprido quebra no celular estreito em vez de estourar o cartão e esmagar o ícone. */
+.social-list li { max-width: 100%; }
+.social-list span { min-width: 0; overflow-wrap: anywhere; }
+.social-list svg { flex: none; width: 1.15rem; height: 1.15rem; color: var(--heading); }
 
 /* ── Botão flutuante do WhatsApp ── */
 .wa-float {
