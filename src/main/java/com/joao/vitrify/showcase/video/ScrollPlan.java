@@ -1,9 +1,13 @@
 package com.joao.vitrify.showcase.video;
 
 /**
- * Roteiro do vídeo (HANDOFF §4.4.1): 1,0 s parado no topo → rolagem com easing cúbico
- * in-out a ~700 px CSS/s → 1,5 s parado no rodapé. Duração total limitada a 8–20 s:
- * página curta rola mais devagar, página comprida rola mais rápido.
+ * Roteiro do vídeo (HANDOFF §4.4.1): 1,0 s parado no topo → rolagem em velocidade constante
+ * ({@link #SPEED_PX_S}, uma tela a cada 2,6 s, para dar tempo de ler) → 1,5 s parado no rodapé.
+ * A rolagem só acelera no começo e freia no fim ({@link #RAMP_S}). O easing cúbico de antes
+ * passava ao triplo da velocidade média no meio da página, que é onde estão os serviços.
+ *
+ * <p>Duração total de 8 a 45 s: página curta rola mais devagar; só a que não cabe em 45 s rola mais
+ * rápido. Com mais que isso, o envio.mp4 borraria para caber em 15 MB (Ffmpeg.MIN_SEND_KBPS).
  *
  * <p>Puro (sem navegador): dado o tamanho da página, diz a posição de rolagem de cada quadro.
  * Mesmo tamanho de página = mesmas posições = mesmo vídeo.
@@ -13,9 +17,10 @@ public final class ScrollPlan {
     public static final int FPS = 60;
     static final double HOLD_TOP_S = 1.0;
     static final double HOLD_BOTTOM_S = 1.5;
-    static final double SPEED_PX_S = 700;
+    static final double SPEED_PX_S = 320;
+    static final double RAMP_S = 0.8;
     static final double MIN_TOTAL_S = 8;
-    static final double MAX_TOTAL_S = 20;
+    static final double MAX_TOTAL_S = 45;
 
     private final int distance;
     private final double scrollSeconds;
@@ -34,7 +39,8 @@ public final class ScrollPlan {
     public static ScrollPlan of(int pageHeight, int viewportHeight) {
         int distance = Math.max(0, pageHeight - viewportHeight);
         double holds = HOLD_TOP_S + HOLD_BOTTOM_S;
-        double total = Math.clamp(holds + distance / SPEED_PX_S, MIN_TOTAL_S, MAX_TOTAL_S);
+        // Cada rampa anda metade do que andaria na velocidade cheia: as duas custam um RAMP_S a mais.
+        double total = Math.clamp(holds + RAMP_S + distance / SPEED_PX_S, MIN_TOTAL_S, MAX_TOTAL_S);
         return new ScrollPlan(distance, total - holds, (int) Math.round(total * FPS));
     }
 
@@ -62,12 +68,21 @@ public final class ScrollPlan {
         } else if (t >= HOLD_TOP_S + scrollSeconds) {
             y = distance;
         } else {
-            y = distance * easeInOutCubic((t - HOLD_TOP_S) / scrollSeconds);
+            y = distance * progress(t - HOLD_TOP_S);
         }
         return Math.round(y * 3) / 3.0;
     }
 
-    static double easeInOutCubic(double p) {
-        return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    /** Quanto da página já passou (0 a 1) depois de s segundos rolando: acelera, anda reto e freia. */
+    private double progress(double s) {
+        double cruise = 1 / (scrollSeconds - RAMP_S);
+        if (s < RAMP_S) {
+            return cruise * s * s / (2 * RAMP_S);
+        }
+        double left = scrollSeconds - s;
+        if (left < RAMP_S) {
+            return 1 - cruise * left * left / (2 * RAMP_S);
+        }
+        return cruise * (s - RAMP_S / 2);
     }
 }

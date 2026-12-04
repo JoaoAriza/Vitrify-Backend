@@ -113,7 +113,7 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
         assertThat(row.get("video_error")).as("erro do vídeo").isNull();
         assertThat(row.get("video_status")).isEqualTo("PRONTO");
         assertThat(row.get("video_attempts")).isEqualTo(1);
-        assertThat((Integer) row.get("video_duration_ms")).isBetween(8000, 20_000);
+        assertThat((Integer) row.get("video_duration_ms")).isBetween(8000, 45_000);
 
         Path master = storage.resolve((String) row.get("video_master_path"));
         Path send = storage.resolve((String) row.get("video_send_path"));
@@ -132,7 +132,7 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
         assertThat(video.width()).isEqualTo(1080);
         assertThat(sendProbe.hasAudio()).isFalse();
         assertThat(Files.size(send)).isLessThanOrEqualTo(Ffmpeg.MAX_SEND_BYTES);
-        assertThat(sendProbe.durationSeconds()).isBetween(7.5, 20.5);
+        assertThat(sendProbe.durationSeconds()).isBetween(7.5, 45.5);
 
         Ffmpeg.Probe masterProbe = ffmpeg.probe(master);
         assertThat(masterProbe.video().getFirst().width()).isEqualTo(1080);
