@@ -20,7 +20,8 @@ public record PlacesResponse(List<Place> places, String nextPageToken) {
             Double rating,
             Integer userRatingCount,
             OpeningHours regularOpeningHours,
-            String googleMapsUri) {
+            String googleMapsUri,
+            Location location) {
 
         public String name() {
             return displayName == null ? null : displayName.text();
@@ -37,6 +38,10 @@ public record PlacesResponse(List<Place> places, String nextPageToken) {
                     .findFirst()
                     .orElse(null);
         }
+    }
+
+    /** Só para saber se o lugar é da cidade pesquisada: não fica gravada. */
+    public record Location(double latitude, double longitude) {
     }
 
     public record LocalizedText(String text, String languageCode) {

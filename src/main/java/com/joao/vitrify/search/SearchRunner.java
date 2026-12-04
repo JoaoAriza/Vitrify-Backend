@@ -7,6 +7,7 @@ import com.joao.vitrify.search.places.PlacesResponse;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
@@ -20,7 +21,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 /**
  * Executa a busca depois do commit (HANDOFF §4.2, passo 3): até 3 páginas de 20 (o máximo do
  * Text Search), cada uma passando pela trava de cota. Primeira página falhou → FAILED com o
- * motivo; uma página do meio falhou → DONE com o que veio e o aviso.
+ * motivo; uma página do meio falhou → DONE com o que veio e o aviso. Se nada da primeira é da
+ * cidade, para nela: as outras só gastariam a cota.
  */
 @Component
 class SearchRunner {
@@ -76,19 +78,28 @@ class SearchRunner {
                 language, search.getCountryCode(), null);
         CityMatch city = CityMatch.of(search.getCity(), search.getRegion());
         int pages = 0;
+        String warning = null;
         try {
             String token = null;
             do {
                 PlacesResponse response = places.searchText(request.withPageToken(token), searchId);
-                if (pages == 0 && noneMatches(city, response.places())) {
-                    city = withGoogleNames(city, search, language);
+                token = response.nextPageToken() == null || response.nextPageToken().isBlank()
+                        ? null : response.nextPageToken();
+                if (pages == 0) {
+                    city = city.withSuburbs(search.getCountryCode(), response.places());
+                    if (noneMatches(city, response.places())) {
+                        GoogleNames google = googleNames(search, language);
+                        city = city.withNames(google.names());
+                        if (noneMatches(city, response.places())) {
+                            warning = wrongCity(search, google, token != null);
+                            token = null;
+                        }
+                    }
                 }
                 writer.savePage(searchId, response.places(), city);
                 pages++;
-                token = response.nextPageToken() == null || response.nextPageToken().isBlank()
-                        ? null : response.nextPageToken();
             } while (token != null && pages < MAX_PAGES);
-            writer.finish(searchId, Search.Status.DONE, null);
+            writer.finish(searchId, Search.Status.DONE, warning);
         } catch (ApiException | PlacesClient.PlacesException e) {
             fail(searchId, pages, e.getMessage());
         } catch (RuntimeException e) {
@@ -99,8 +110,8 @@ class SearchRunner {
 
     /** Há lugares com cidade no endereço, e nenhum com o nome que eu digitei. */
     private static boolean noneMatches(CityMatch city, List<PlacesResponse.Place> places) {
-        List<List<String>> cities = places.stream().map(CityMatch::citiesOf).filter(c -> !c.isEmpty()).toList();
-        return !cities.isEmpty() && cities.stream().noneMatch(city::matches);
+        List<PlacesResponse.Place> withCity = places.stream().filter(p -> !CityMatch.citiesOf(p).isEmpty()).toList();
+        return !withCity.isEmpty() && withCity.stream().noneMatch(city::matches);
     }
 
     /**
@@ -109,14 +120,31 @@ class SearchRunner {
      * nome bate, a busca não gasta nada a mais. Sem Geocoding (chave, cota), fica só o nome
      * digitado, e a tela mostra de quais cidades eram os resultados.
      */
-    private CityMatch withGoogleNames(CityMatch city, Search search, String language) {
+    private GoogleNames googleNames(Search search, String language) {
         try {
-            return city.withNames(geocoding.city(search.getCountryCode(), search.getRegion(), search.getCity(),
-                    language, search.getId()).names());
+            return new GoogleNames(geocoding.city(search.getCountryCode(), search.getRegion(), search.getCity(),
+                    language, search.getId()).names(), null);
         } catch (ApiException e) {
             log.warn("Busca {}: não deu para confirmar o nome da cidade no Google ({})", search.getId(), e.getMessage());
-            return city;
+            return new GoogleNames(List.of(), e.getMessage());
         }
+    }
+
+    /** @param problem por que o Geocoding não respondeu; null se respondeu */
+    private record GoogleNames(List<String> names, String problem) {
+    }
+
+    /** Nada da 1ª página é da cidade: as outras seriam iguais, e cada uma gasta uma consulta da cota. */
+    private static String wrongCity(Search search, GoogleNames google, boolean morePages) {
+        List<String> parts = new ArrayList<>();
+        if (morePages) {
+            parts.add("Nenhum resultado da primeira página é de “" + search.getCity()
+                    + "”: a busca parou nela para não gastar mais consultas.");
+        }
+        if (google.problem() != null) {
+            parts.add("Não deu para confirmar como o Google chama a cidade. " + google.problem());
+        }
+        return parts.isEmpty() ? null : String.join(" ", parts);
     }
 
     /**
@@ -135,7 +163,8 @@ class SearchRunner {
         try {
             GeocodingClient.City city = geocoding.city(search.getCountryCode(), search.getRegion(), search.getCity(),
                     language, searchId);
-            CityMatch match = CityMatch.of(search.getCity(), search.getRegion()).withNames(city.names());
+            CityMatch match = CityMatch.of(search.getCity(), search.getRegion()).withNames(city.names())
+                    .within(search.getCountryCode(), city.bounds());
             queue.addAll(GridPlanner.initialGrid(city.bounds()));
             while (!queue.isEmpty()) {
                 GridPlanner.Cell cell = queue.peek();

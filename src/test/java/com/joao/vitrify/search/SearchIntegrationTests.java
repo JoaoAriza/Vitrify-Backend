@@ -38,7 +38,7 @@ class SearchIntegrationTests extends LoggedInIntegrationTest {
     static final String HANDOFF_FIELD_MASK = "places.id,places.displayName,places.formattedAddress,"
             + "places.addressComponents,places.primaryType,places.businessStatus,"
             + "places.internationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,"
-            + "places.regularOpeningHours,places.googleMapsUri,nextPageToken";
+            + "places.regularOpeningHours,places.googleMapsUri,places.location,nextPageToken";
 
     static final String SEARCH_TEXT = "/v1/places:searchText";
 
@@ -287,6 +287,53 @@ class SearchIntegrationTests extends LoggedInIntegrationTest {
         assertThat((Integer) JsonPath.read(search, "$.resultsCount")).isZero();
         assertThat((List<Map<String, Object>>) JsonPath.read(search, "$.outsideCities")).containsExactly(
                 Map.of("name", "Torino", "count", 2), Map.of("name", "Moncalieri", "count", 1));
+        // O motivo aparece na tela: sem ele, só o log dizia que falta ativar a Geocoding API.
+        assertThat((String) JsonPath.read(search, "$.error")).contains("habilite a Geocoding API")
+                .doesNotContain("parou");
+    }
+
+    @Test
+    void seNadaDaPrimeiraPaginaEDaCidadeNaoGastaAsOutras() {
+        geocodingAnswers("{\"status\":\"ZERO_RESULTS\",\"results\":[]}");
+        google.stubFor(searchText().willReturn(okJson("{\"places\":[%s],\"nextPageToken\":\"token-pagina-2\"}"
+                .formatted(placeIn("torino-1", "locality=Torino")))));
+
+        String search = search(runSearch(PADARIA_TURIM));
+
+        assertThat((String) JsonPath.read(search, "$.status")).isEqualTo("DONE");
+        assertThat((Integer) JsonPath.read(search, "$.requestsUsed")).isEqualTo(1);
+        assertThat((Integer) JsonPath.read(search, "$.outsideCity")).isEqualTo(1);
+        assertThat((String) JsonPath.read(search, "$.error")).contains("a busca parou nela", "Turim");
+        google.verify(1, postRequestedFor(urlEqualTo(SEARCH_TEXT)));
+    }
+
+    /** O mesmo lugar, com a localização que o Google manda. */
+    private static String at(double latitude, double longitude, String place) {
+        return place.substring(0, place.lastIndexOf('}'))
+                + ",\"location\":{\"latitude\":%s,\"longitude\":%s}}".formatted(latitude, longitude);
+    }
+
+    @Test
+    void naAustraliaOsBairrosDaCidadeEntramEViramACidadeNoCadastro() {
+        googleFinds(at(-27.4698, 153.0251, placeIn("centro-1", "locality=Brisbane City", "administrative_area_level_1=QLD")),
+                at(-27.4818, 153.0120, placeIn("westend-1", "locality=West End", "administrative_area_level_1=QLD")),
+                at(-28.0023, 153.4145, placeIn("goldcoast-1", "locality=Surfers Paradise", "administrative_area_level_1=QLD")));
+
+        String id = runSearch("""
+                {"countryCode":"AU","city":"Brisbane","categoryLabel":"barbearia","placesType":"barber_shop"}""");
+
+        String results = results(id, "");
+        assertThat((List<String>) JsonPath.read(results, "$[*].displayName"))
+                .containsExactlyInAnyOrder("centro-1", "westend-1");
+        assertThat((List<Map<String, Object>>) JsonPath.read(search(id), "$.outsideCities"))
+                .containsExactly(Map.of("name", "Surfers Paradise", "count", 1));
+        // A localização basta: nenhuma consulta ao Geocoding.
+        google.verify(0, getRequestedFor(urlPathEqualTo("/maps/api/geocode/json")));
+
+        String imported = api.post("/api/searches/" + id + "/results/" + result(results, "westend-1").get("id")
+                + "/import", "").body();
+        String client = api.get("/api/clients/" + JsonPath.read(imported, "$.clientId")).body();
+        assertThat((String) JsonPath.read(client, "$.city")).isEqualTo("Brisbane");
     }
 
     @Test

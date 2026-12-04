@@ -195,7 +195,7 @@ só com telefone, nota mínima, mínimo de avaliações.
   places.id,places.displayName,places.formattedAddress,places.addressComponents,
   places.primaryType,places.businessStatus,places.internationalPhoneNumber,
   places.websiteUri,places.rating,places.userRatingCount,
-  places.regularOpeningHours,places.googleMapsUri,nextPageToken
+  places.regularOpeningHours,places.googleMapsUri,places.location,nextPageToken
   ```
   **Proibido** adicionar `places.reviews` (sobe para Enterprise + Atmosphere, US$ 40) ou baixar
   mídia de `photos` (SKU Photos, US$ 7/1.000 e não usamos foto do Google).

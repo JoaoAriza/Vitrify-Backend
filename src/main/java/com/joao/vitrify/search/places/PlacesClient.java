@@ -39,7 +39,7 @@ public class PlacesClient {
     public static final String FIELD_MASK = "places.id,places.displayName,places.formattedAddress,"
             + "places.addressComponents,places.primaryType,places.businessStatus,"
             + "places.internationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,"
-            + "places.regularOpeningHours,places.googleMapsUri,nextPageToken";
+            + "places.regularOpeningHours,places.googleMapsUri,places.location,nextPageToken";
 
     public static final int PAGE_SIZE = 20;
     static final int MAX_RETRIES = 3;

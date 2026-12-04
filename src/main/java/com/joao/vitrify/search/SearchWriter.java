@@ -63,10 +63,9 @@ class SearchWriter {
                     || results.existsBySearchIdAndPlaceId(searchId, place.id())) {
                 continue;
             }
-            List<String> cities = CityMatch.citiesOf(place);
             String region = CityMatch.regionOf(place, search.getCountryCode());
-            if (city.outside(cities, region)) {
-                outside.add(cut(cities.getFirst(), 120));
+            if (city.outside(place, region)) {
+                outside.add(cut(CityMatch.citiesOf(place).getFirst(), 120));
                 continue;
             }
             LeadScore.WebsiteKind kind = LeadScore.classify(place.websiteUri());
@@ -78,7 +77,7 @@ class SearchWriter {
                     cut(place.websiteUri(), 2048), kind, cut(place.primaryType(), 80), rating(place.rating()),
                     place.userRatingCount(), cut(place.businessStatus(), 40), cut(place.googleMapsUri(), 2048),
                     LeadScore.score(kind, whatsapp, place.userRatingCount()),
-                    cut(city.cityOf(cities), 120), cut(region, 120),
+                    cut(city.cityOf(place), 120), cut(region, 120),
                     openingHours(place.regularOpeningHours()), now, now.plus(RETENTION)));
             known.seen(place.id());
             saved++;
