@@ -12,6 +12,7 @@ import com.joao.vitrify.outreach.phone.PhoneNumbers;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
 import com.joao.vitrify.shared.i18n.CountryInfo;
+import com.joao.vitrify.shared.i18n.RegionTimeZones;
 import com.joao.vitrify.shared.i18n.SupportedLocales;
 import com.joao.vitrify.shared.web.Urls;
 import java.time.DateTimeException;
@@ -139,7 +140,7 @@ public class ClientService {
 
         String timeZone = blankToNull(r.timeZone());
         if (timeZone == null) {
-            timeZone = autoTimeZone(country.orElse(null), phone);
+            timeZone = autoTimeZone(country.orElse(null), r.region(), phone);
         } else if (!isValidZone(timeZone)) {
             errors.put("timeZone", "Fuso horário inválido (use o nome IANA, ex.: America/Sao_Paulo).");
         }
@@ -202,12 +203,17 @@ public class ClientService {
     }
 
     /**
-     * País com um fuso só → o do país. Senão, o fuso pelo prefixo do telefone (DDD no Brasil).
-     * Sem nada disso, o fuso principal do país; país fora da tabela e sem DDD → nulo.
+     * País com um fuso só → o do país. Senão, o do estado (Austrália) ou o do prefixo do telefone (DDD
+     * no Brasil). Sem nada disso, o fuso principal do país; país fora da tabela e sem DDD → nulo.
      */
-    private static String autoTimeZone(CountryInfo country, PhoneInfo phone) {
+    private static String autoTimeZone(CountryInfo country, String region, PhoneInfo phone) {
         if (country != null && country.singleTimeZone()) {
             return country.defaultTimeZone();
+        }
+        Optional<String> byRegion = country == null ? Optional.empty()
+                : RegionTimeZones.find(country.code(), region);
+        if (byRegion.isPresent()) {
+            return byRegion.get();
         }
         if (phone.valid() && phone.timeZone() != null) {
             return phone.timeZone();
@@ -265,7 +271,7 @@ public class ClientService {
     ClientResponse toResponse(Client c) {
         PhoneInfo phone = phones.inspect(c.getPhoneE164(), c.getCountryCode());
         String autoLocale = countries.defaultLocale(c.getCountryCode());
-        String autoZone = autoTimeZone(countries.find(c.getCountryCode()).orElse(null), phone);
+        String autoZone = autoTimeZone(countries.find(c.getCountryCode()).orElse(null), c.getRegion(), phone);
 
         return new ClientResponse(
                 c.getId(),

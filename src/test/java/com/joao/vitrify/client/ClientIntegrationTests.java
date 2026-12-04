@@ -163,6 +163,27 @@ class ClientIntegrationTests extends LoggedInIntegrationTest {
         }
 
         @Test
+        void naAustraliaOFusoEODoEstadoPorqueOCelularNaoDiz() {
+            // O caso real: Brisbane e Perth ficaram com o fuso de Sydney (1 e 3 horas adiantado).
+            Map<String, Object> body = padaria();
+            body.put("countryCode", "AU");
+            body.put("region", "WA");
+            body.put("city", "Perth");
+            body.put("phone", "0412 345 678");
+
+            HttpResponse<String> perth = create(body);
+
+            assertThat(perth.statusCode()).isEqualTo(201);
+            assertThat((String) read(perth, "$.timeZone")).isEqualTo("Australia/Perth");
+            assertThat((Boolean) read(perth, "$.timeZoneAuto")).isTrue();
+
+            body.put("region", null);
+            body.put("phone", "0412 345 679");
+
+            assertThat((String) read(create(body), "$.timeZone")).isEqualTo("Australia/Sydney");
+        }
+
+        @Test
         void idiomaEFusoPodemSerSobrescritos() {
             Map<String, Object> body = padaria();
             body.put("locale", "es");
