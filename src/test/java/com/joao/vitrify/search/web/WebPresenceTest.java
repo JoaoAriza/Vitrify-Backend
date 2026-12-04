@@ -89,6 +89,14 @@ class WebPresenceTest {
             assertThat(site(business("Tom's Barbers Dublin", "Dublin", "IE", "71234567"),
                     "https://dublinbarbers.ie/", "Barbers in Dublin", "Dublin 087 123 4567")).isNull();
         }
+
+        /** Caso real: "carwash" junto é tão comum quanto "car wash". O 2º é um guia fora da lista. */
+        @ParameterizedTest
+        @ValueSource(strings = {"https://irishcarwash.ie/", "https://dublincarwash.ie/"})
+        void oRamoEscritoJuntoTambemEPalavraComum(String url) {
+            assertThat(site(business("Bedros V.I.P. Carwash", "Dublin", "IE", "52328555"), url,
+                    "Find a Local Car Wash Near You", "Dublin 82, Cork 44. " + LONG)).isNull();
+        }
     }
 
     @Nested
@@ -149,6 +157,21 @@ class WebPresenceTest {
             assertThat(site(smyths, "https://smyths.ie/", "Smyths", "Dublin, 087 1234567"))
                     .isEqualTo(new Link("https://smyths.ie", true));
             assertThat(site(smyths, "https://smyths.com/", "Smyths", "Toys in New York. " + LONG)).isNull();
+        }
+
+        /** O nome é o da rua: outro negócio da mesma rua também pode ter. Inteiro no endereço, é ele. */
+        @Test
+        void nomeDeRuaPrecisaDoNomeInteiroOuDoTelefone() {
+            Business moss = business("Moss Lane Hand Car Wash", "Liverpool", "GB", "74598283");
+
+            assertThat(site(moss, "https://mosslanegarage.co.uk/", "Moss Lane Garage", "Liverpool " + LONG))
+                    .isEqualTo(new Link("https://mosslanegarage.co.uk", false));
+            assertThat(site(moss, "https://mosslanehandcarwash.co.uk/", "Car wash", "Liverpool " + LONG))
+                    .isEqualTo(new Link("https://mosslanehandcarwash.co.uk", true));
+            assertThat(site(moss, "https://mosslane.co.uk/", "Car wash", "07474 598283 " + LONG))
+                    .isEqualTo(new Link("https://mosslane.co.uk", true));
+            // Sem a rua, nem o domínio do país vale: moss.co.uk é uma loja de ternos.
+            assertThat(site(moss, "https://moss.co.uk/", "Moss", "Suits in London. " + LONG)).isNull();
         }
 
         /** "AB Motors" e "AB Garage" são dois negócios da mesma cidade. */
@@ -298,12 +321,35 @@ class WebPresenceTest {
                     .isEqualTo(new Link("https://www.instagram.com/saveh2o_dublin", true));
         }
 
-        /** O @ não tem o nome, mas o perfil se chama como o negócio. */
+        /** O @ não tem o nome, mas o perfil se chama como o negócio: só o telefone tira a dúvida. */
         @Test
-        void oNomeDoPerfilTambemVale() {
+        void oNomeDoPerfilValeMasACidadeSozinhaNaoProva() {
+            for (String text : List.of("Car cleaning in Dublin", "230 Followers")) {
+                assertThat(instagram(SAVE_H2O, "https://instagram.com/shn.2020/",
+                        "Save H2O (@shn.2020) • Instagram photos", text))
+                        .isEqualTo(new Link("https://www.instagram.com/shn.2020", false));
+            }
             assertThat(instagram(SAVE_H2O, "https://instagram.com/shn.2020/",
-                    "Save H2O (@shn.2020) • Instagram photos", "Car cleaning in Dublin"))
+                    "Save H2O (@shn.2020) • Instagram photos", "Car cleaning in Dublin. 087 123 4567"))
                     .isEqualTo(new Link("https://www.instagram.com/shn.2020", true));
+        }
+
+        /** Caso real de Liverpool (12/2026): há outro SuperShine na cidade, e este saiu como certo. */
+        @Test
+        void perfilDeUmXaraDaMesmaCidadeFicaParaConferir() {
+            assertThat(instagram(business("Uk Super Shine Hand Car Wash", "Liverpool", "GB", "42957591"),
+                    "https://www.instagram.com/supershinehq/",
+                    "Super Shine (@supershinehq) • Instagram photos and videos", "1,993 Followers. Liverpool"))
+                    .isEqualTo(new Link("https://www.instagram.com/supershinehq", false));
+        }
+
+        /** Caso real: "lane" é de qualquer rua, e o perfil era de outro lava-rápido, o da Rice Lane. */
+        @ParameterizedTest
+        @ValueSource(strings = {"Long Lane Hand Car Wash Liverpool", "Moss Lane Hand Car Wash"})
+        void soAPalavraDaRuaNaoLigaOPerfilAoNegocio(String name) {
+            assertThat(instagram(business(name, "Liverpool", "GB", "88008815"),
+                    "https://www.instagram.com/thecarwashlane/",
+                    "The Car Wash - Rice Lane (@thecarwashlane) • Instagram photos and videos", "Liverpool")).isNull();
         }
 
         @Test

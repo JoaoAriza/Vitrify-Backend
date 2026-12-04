@@ -444,7 +444,8 @@ public final class WebPresence {
             Match withoutNumber = name.match(compact.replaceAll("\\d+$", ""));
             match = withoutNumber.compareTo(match) < 0 ? withoutNumber : match;
         }
-        if (!inner && match.compareTo(Match.PARTIAL) >= 0 && name.isIn(profileName(page.title()))) {
+        boolean onlyTitle = !inner && match.compareTo(Match.PARTIAL) >= 0 && name.isIn(profileName(page.title()));
+        if (onlyTitle) {
             match = name.isDistinctive() ? Match.STRONG : Match.SINGLE;
         }
         String text = textOf(page);
@@ -452,7 +453,8 @@ public final class WebPresence {
         boolean city = cities.stream().anyMatch(c -> c.matcher(text).find())
                 || compactCities.stream().anyMatch(compact::contains);
         Boolean sure = switch (match) {
-            case STRONG -> phone || city;
+            // O perfil se chama assim, mas o @ não: pode ser um xará da mesma cidade, então só o telefone prova.
+            case STRONG -> phone || city && !onlyTitle;
             case SINGLE, GENERIC, PARTIAL -> phone ? Boolean.TRUE : city ? Boolean.FALSE : null;
             case NONE -> null;
         };
