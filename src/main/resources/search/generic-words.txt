@@ -53,9 +53,10 @@ medico health saude salud care doctor dr dra hospital pharmacy farmacia
 
 # ── Animais ──
 vet vets veterinary veterinaria veterinario veterinaire tierarzt tierarztpraxis tierklinik weterynaryjny
-weterynaryjna weterynarz lecznica pet pets dog dogs cat cats grooming groomer groomers animal animals banho tosa
+weterynaryjna weterynarz lecznica petshop petshops pet pets dog dogs cat cats grooming groomer groomers animal animals banho tosa
 
 # ── Carros ──
+carwash carwashes handwash jetwash lavajato lavarapido
 car cars auto autos automotive automotiva automotivo automobile automobiles coche coches carro carros voiture
 voitures samochodowy samochodowa kfz motor motors garage garages workshop wash washing lavagem lavado lavage
 lavaggio lava lavacar jato rapido autolavado autolavaggio lavadero autowasche waschanlage waschpark myjnia reczna
