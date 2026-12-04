@@ -45,7 +45,11 @@ public abstract class LoggedInIntegrationTest {
                        client_window = default, owner_availability = default, queue_generation_time = default,
                        diversity_max_pct = default, brake_refusal_pct = default, brake_block_count = default,
                        maps_monthly_limit_enterprise = default, maps_monthly_limit_essentials = default,
-                       no_response_days = default""");
+                       maps_monthly_limit_details = default, no_response_days = default,
+                       first_contact_text_only = default,
+                       web_search_monthly_limit = 0""");
+        // Verificação na web desligada (limite 0): só os testes dela ligam, para os de busca não dispararem outra.
+        jdbc.update("delete from web_check");
         // O contexto é compartilhado com os testes de auth, que trocam a senha e gastam o rate limit.
         jdbc.update("update app_user set password_hash = ?, password_changed_at = null",
                 passwordEncoder.encode(IntegrationTest.ADMIN_SEED_PASSWORD));

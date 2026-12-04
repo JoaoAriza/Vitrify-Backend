@@ -13,7 +13,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
  * a contagem e a reserva acontecem sob um lock do Postgres. Toda chamada feita conta, mesmo
  * as que deram erro ou foram repetidas pelo retry. A busca em grade (fase 8) ainda tem o seu
  * próprio teto, o que eu confirmei na estimativa.
+ *
+ * <p>A verificação na web (Tavily) usa a mesma trava: outro serviço, a mesma regra.
  */
 @Service
 public class MapsQuota {
@@ -39,7 +40,9 @@ public class MapsQuota {
         TEXT_SEARCH_ENTERPRISE("places.searchText", 1_000, 0.035),
         GEOCODING_ESSENTIALS("geocoding", 10_000, 0.005),
         /** Detalhes do lugar na importação (comodidades da aba "Sobre" e nota): 1 por cliente importado. */
-        PLACE_DETAILS_ATMOSPHERE("places.details", 1_000, 0.025);
+        PLACE_DETAILS_ATMOSPHERE("places.details", 1_000, 0.025),
+        /** Tavily: 1 crédito por negócio verificado. Grátis sem cartão: acabou, a Tavily recusa, não cobra. */
+        WEB_SEARCH("web.search", 1_000, 0.008);
 
         private final String api;
         private final int freeTier;
@@ -96,20 +99,11 @@ public class MapsQuota {
     private final JdbcClient jdbc;
     private final SettingsService settings;
     private final Clock clock;
-    private final int hardLimitEnterprise;
-    private final int hardLimitEssentials;
-    private final int hardLimitDetails;
 
-    MapsQuota(JdbcClient jdbc, SettingsService settings, Clock clock,
-              @Value("${app.places.monthly-limit-enterprise:900}") int hardLimitEnterprise,
-              @Value("${app.places.monthly-limit-essentials:9000}") int hardLimitEssentials,
-              @Value("${app.places.monthly-limit-details:900}") int hardLimitDetails) {
+    MapsQuota(JdbcClient jdbc, SettingsService settings, Clock clock) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.clock = clock;
-        this.hardLimitEnterprise = hardLimitEnterprise;
-        this.hardLimitEssentials = hardLimitEssentials;
-        this.hardLimitDetails = hardLimitDetails;
     }
 
     @Transactional(readOnly = true)
@@ -199,8 +193,8 @@ public class MapsQuota {
         ToIntFunction<AppSettings> configured = switch (sku) {
             case TEXT_SEARCH_ENTERPRISE -> AppSettings::getMapsMonthlyLimitEnterprise;
             case GEOCODING_ESSENTIALS -> AppSettings::getMapsMonthlyLimitEssentials;
-            // Detalhes: só o teto do .env (é 1 por importação; não tem campo em Configurações).
-            case PLACE_DETAILS_ATMOSPHERE -> s -> hardLimitDetails;
+            case PLACE_DETAILS_ATMOSPHERE -> AppSettings::getMapsMonthlyLimitDetails;
+            case WEB_SEARCH -> AppSettings::getWebSearchMonthlyLimit;
         };
         return Math.min(configured.applyAsInt(settings.get()), hardLimit(sku));
     }
@@ -210,10 +204,12 @@ public class MapsQuota {
     }
 
     public int hardLimit(Sku sku) {
+        SettingsService.HardLimits hard = settings.hardLimits();
         return switch (sku) {
-            case TEXT_SEARCH_ENTERPRISE -> hardLimitEnterprise;
-            case GEOCODING_ESSENTIALS -> hardLimitEssentials;
-            case PLACE_DETAILS_ATMOSPHERE -> hardLimitDetails;
+            case TEXT_SEARCH_ENTERPRISE -> hard.search();
+            case GEOCODING_ESSENTIALS -> hard.geocoding();
+            case PLACE_DETAILS_ATMOSPHERE -> hard.details();
+            case WEB_SEARCH -> hard.webSearch();
         };
     }
 
@@ -232,17 +228,19 @@ public class MapsQuota {
 
     private static ApiException exceeded(Usage usage) {
         String what = switch (usage.sku()) {
-            case TEXT_SEARCH_ENTERPRISE -> "requisições de busca";
-            case GEOCODING_ESSENTIALS -> "consultas de Geocoding";
-            case PLACE_DETAILS_ATMOSPHERE -> "consultas de detalhes (importação)";
+            case TEXT_SEARCH_ENTERPRISE -> "requisições de busca do Google";
+            case GEOCODING_ESSENTIALS -> "consultas de Geocoding do Google";
+            case PLACE_DETAILS_ATMOSPHERE -> "consultas de detalhes do Google";
+            case WEB_SEARCH -> "verificações na web";
         };
         String env = switch (usage.sku()) {
             case TEXT_SEARCH_ENTERPRISE -> "MAPS_MONTHLY_LIMIT_ENTERPRISE";
             case GEOCODING_ESSENTIALS -> "MAPS_MONTHLY_LIMIT_ESSENTIALS";
             case PLACE_DETAILS_ATMOSPHERE -> "MAPS_MONTHLY_LIMIT_DETAILS";
+            case WEB_SEARCH -> "WEB_SEARCH_MONTHLY_LIMIT";
         };
         return new ApiException(HttpStatus.CONFLICT, "Limite local de " + usage.limit() + " " + what
-                + " do Google em " + MONTH.format(usage.month()) + " atingido (" + usage.used()
+                + " em " + MONTH.format(usage.month()) + " atingido (" + usage.used()
                 + " usadas). Libera no próximo mês — ou suba o limite em Configurações (teto do .env, "
                 + env + ": " + usage.hardLimit() + ").");
     }

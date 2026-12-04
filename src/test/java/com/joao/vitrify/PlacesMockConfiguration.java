@@ -15,6 +15,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
 public class PlacesMockConfiguration {
 
     public static final String TEST_API_KEY = "chave-de-teste-nao-e-real";
+    public static final String TEST_WEB_KEY = "chave-da-web-tambem-de-teste";
 
     @Bean(destroyMethod = "stop")
     WireMockServer placesMock() {
@@ -34,6 +35,10 @@ public class PlacesMockConfiguration {
             registry.add("app.places.api-key", () -> TEST_API_KEY);
             registry.add("app.places.retry-base-delay", () -> "10ms");
             registry.add("app.places.page-token-retry-delay", () -> "10ms");
+            // A busca na web (Tavily) é o mesmo servidor de mentira: POST /search.
+            registry.add("app.web-search.base-url", placesMock::baseUrl);
+            registry.add("app.web-search.api-key", () -> TEST_WEB_KEY);
+            registry.add("app.web-search.retry-delay", () -> "10ms");
         };
     }
 }

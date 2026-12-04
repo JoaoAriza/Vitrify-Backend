@@ -20,16 +20,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SettingsService {
 
+    /** Os tetos do .env: em Configurações dá para baixar deles, nunca passar. */
+    public record HardLimits(int search, int geocoding, int details, int webSearch) {
+    }
+
     private final AppSettingsRepository settings;
-    private final int mapsHardLimit;
-    private final int geocodingHardLimit;
+    private final HardLimits hardLimits;
 
     SettingsService(AppSettingsRepository settings,
-                    @Value("${app.places.monthly-limit-enterprise:900}") int mapsHardLimit,
-                    @Value("${app.places.monthly-limit-essentials:9000}") int geocodingHardLimit) {
+                    @Value("${app.places.monthly-limit-enterprise:900}") int search,
+                    @Value("${app.places.monthly-limit-essentials:9000}") int geocoding,
+                    @Value("${app.places.monthly-limit-details:900}") int details,
+                    @Value("${app.web-search.monthly-limit:900}") int webSearch) {
         this.settings = settings;
-        this.mapsHardLimit = mapsHardLimit;
-        this.geocodingHardLimit = geocodingHardLimit;
+        this.hardLimits = new HardLimits(search, geocoding, details, webSearch);
     }
 
     @Transactional(readOnly = true)
@@ -45,6 +49,9 @@ public class SettingsService {
         current.updateSendLimits(request.dailySendCap(), request.minSendIntervalMinutes() * 60);
         if (request.noResponseDays() != null) {
             current.updateNoResponseDays(request.noResponseDays());
+        }
+        if (request.firstContactTextOnly() != null) {
+            current.updateFirstContact(request.firstContactTextOnly());
         }
         return current;
     }
@@ -154,37 +161,48 @@ public class SettingsService {
     }
 
     /**
-     * Limites locais do Google por mês: buscas (Text Search) e, opcional, Geocoding — de 0 até o
-     * teto de cada um no .env.
+     * Limites locais por mês, de 0 até o teto de cada um no .env: buscas no Google (Text Search) e,
+     * opcionais (null = não muda), Geocoding, detalhes do lugar e verificação na web.
      */
     @Transactional
-    public AppSettings updateMapsLimit(Integer limit, Integer geocodingLimit) {
+    public AppSettings updateMapsLimits(SettingsController.MapsLimitRequest request) {
         Map<String, String> errors = new LinkedHashMap<>();
-        if (limit == null || limit < 0 || limit > mapsHardLimit) {
-            errors.put("mapsMonthlyLimitEnterprise",
-                    "Entre 0 e " + mapsHardLimit + " (o teto vem de MAPS_MONTHLY_LIMIT_ENTERPRISE no .env).");
+        if (request.mapsMonthlyLimitEnterprise() == null) {
+            errors.put("mapsMonthlyLimitEnterprise", "Informe o limite.");
         }
-        if (geocodingLimit != null && (geocodingLimit < 0 || geocodingLimit > geocodingHardLimit)) {
-            errors.put("mapsMonthlyLimitEssentials",
-                    "Entre 0 e " + geocodingHardLimit + " (o teto vem de MAPS_MONTHLY_LIMIT_ESSENTIALS no .env).");
-        }
+        upTo(request.mapsMonthlyLimitEnterprise(), hardLimits.search(), "mapsMonthlyLimitEnterprise",
+                "MAPS_MONTHLY_LIMIT_ENTERPRISE", errors);
+        upTo(request.mapsMonthlyLimitEssentials(), hardLimits.geocoding(), "mapsMonthlyLimitEssentials",
+                "MAPS_MONTHLY_LIMIT_ESSENTIALS", errors);
+        upTo(request.mapsMonthlyLimitDetails(), hardLimits.details(), "mapsMonthlyLimitDetails",
+                "MAPS_MONTHLY_LIMIT_DETAILS", errors);
+        upTo(request.webSearchMonthlyLimit(), hardLimits.webSearch(), "webSearchMonthlyLimit",
+                "WEB_SEARCH_MONTHLY_LIMIT", errors);
         if (!errors.isEmpty()) {
             throw ApiException.invalidFields(errors);
         }
         AppSettings current = load();
-        current.updateMapsLimit(limit);
-        if (geocodingLimit != null) {
-            current.updateGeocodingLimit(geocodingLimit);
+        current.updateMapsLimit(request.mapsMonthlyLimitEnterprise());
+        if (request.mapsMonthlyLimitEssentials() != null) {
+            current.updateGeocodingLimit(request.mapsMonthlyLimitEssentials());
+        }
+        if (request.mapsMonthlyLimitDetails() != null) {
+            current.updateDetailsLimit(request.mapsMonthlyLimitDetails());
+        }
+        if (request.webSearchMonthlyLimit() != null) {
+            current.updateWebSearchLimit(request.webSearchMonthlyLimit());
         }
         return current;
     }
 
-    public int mapsHardLimit() {
-        return mapsHardLimit;
+    private static void upTo(Integer value, int hardLimit, String field, String env, Map<String, String> errors) {
+        if (value != null && (value < 0 || value > hardLimit)) {
+            errors.put(field, "Entre 0 e " + hardLimit + " (o teto vem de " + env + " no .env).");
+        }
     }
 
-    public int geocodingHardLimit() {
-        return geocodingHardLimit;
+    public HardLimits hardLimits() {
+        return hardLimits;
     }
 
     private AppSettings load() {

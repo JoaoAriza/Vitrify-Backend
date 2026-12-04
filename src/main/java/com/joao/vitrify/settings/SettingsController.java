@@ -14,9 +14,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Configurações (HANDOFF §4.8):
  * GET /api/settings — tudo
- * PUT /api/settings — remetente ({{meuNome}}, {{minhaEmpresa}}) e a trava de envio
+ * PUT /api/settings — remetente ({{meuNome}}, {{minhaEmpresa}}), a trava de envio e como é o primeiro contato
  * PUT /api/settings/queue — Fila do dia: janelas, geração, diversificação e freio
- * PUT /api/settings/maps — limite local de requisições de busca no Google por mês
+ * PUT /api/settings/maps — limites locais por mês (buscas, Geocoding e detalhes do Google; verificação na web)
  */
 @RestController
 @RequestMapping("/api/settings")
@@ -35,7 +35,9 @@ class SettingsController {
             int minSendIntervalMinutes,
             /* null = mantém (telas antigas não mandam) */
             @Min(value = 1, message = "No mínimo 1 dia.") @Max(value = 90, message = "No máximo 90 dias.")
-            Integer noResponseDays) {
+            Integer noResponseDays,
+            /* true = só texto pedindo para mandar o vídeo; false = texto + imagem; null = mantém */
+            Boolean firstContactTextOnly) {
     }
 
     /**
@@ -60,16 +62,23 @@ class SettingsController {
             int mapsHardLimit,
             int mapsMonthlyLimitEssentials,
             int geocodingHardLimit,
-            int noResponseDays) {
+            int mapsMonthlyLimitDetails,
+            int detailsHardLimit,
+            int webSearchMonthlyLimit,
+            int webSearchHardLimit,
+            int noResponseDays,
+            boolean firstContactTextOnly) {
 
-        static SettingsResponse of(AppSettings s, int mapsHardLimit, int geocodingHardLimit) {
+        static SettingsResponse of(AppSettings s, SettingsService.HardLimits hard) {
             return new SettingsResponse(s.getSenderName(), s.getSenderCompany(), s.getSignature(),
                     s.effectiveDailyCap(), s.getMinSendIntervalS() / 60, AppSettings.HARD_DAILY_CAP,
                     s.ownerZone().getId(), s.getClientWindow(), s.getOwnerAvailability(),
                     HH_MM.format(s.getQueueGenerationTime()), s.getDiversityMaxPct(), s.getBrakeRefusalPct(),
-                    s.getBrakeBlockCount(), Math.min(s.getMapsMonthlyLimitEnterprise(), mapsHardLimit), mapsHardLimit,
-                    Math.min(s.getMapsMonthlyLimitEssentials(), geocodingHardLimit), geocodingHardLimit,
-                    s.getNoResponseDays());
+                    s.getBrakeBlockCount(), Math.min(s.getMapsMonthlyLimitEnterprise(), hard.search()), hard.search(),
+                    Math.min(s.getMapsMonthlyLimitEssentials(), hard.geocoding()), hard.geocoding(),
+                    Math.min(s.getMapsMonthlyLimitDetails(), hard.details()), hard.details(),
+                    Math.min(s.getWebSearchMonthlyLimit(), hard.webSearch()), hard.webSearch(),
+                    s.getNoResponseDays(), s.isFirstContactTextOnly());
         }
     }
 
@@ -81,24 +90,29 @@ class SettingsController {
 
     @GetMapping
     SettingsResponse get() {
-        return SettingsResponse.of(settings.get(), settings.mapsHardLimit(), settings.geocodingHardLimit());
+        return response(settings.get());
     }
 
     @PutMapping
     SettingsResponse update(@Valid @RequestBody SettingsRequest request) {
-        return SettingsResponse.of(settings.update(request), settings.mapsHardLimit(), settings.geocodingHardLimit());
+        return response(settings.update(request));
     }
 
-    record MapsLimitRequest(Integer mapsMonthlyLimitEnterprise, Integer mapsMonthlyLimitEssentials) {
+    record MapsLimitRequest(Integer mapsMonthlyLimitEnterprise, Integer mapsMonthlyLimitEssentials,
+                            Integer mapsMonthlyLimitDetails, Integer webSearchMonthlyLimit) {
     }
 
     @PutMapping("/maps")
     SettingsResponse updateMaps(@RequestBody MapsLimitRequest request) {
-        return SettingsResponse.of(settings.updateMapsLimit(request.mapsMonthlyLimitEnterprise(), request.mapsMonthlyLimitEssentials()), settings.mapsHardLimit(), settings.geocodingHardLimit());
+        return response(settings.updateMapsLimits(request));
     }
 
     @PutMapping("/queue")
     SettingsResponse updateQueue(@RequestBody QueueSettingsRequest request) {
-        return SettingsResponse.of(settings.updateQueue(request), settings.mapsHardLimit(), settings.geocodingHardLimit());
+        return response(settings.updateQueue(request));
+    }
+
+    private SettingsResponse response(AppSettings current) {
+        return SettingsResponse.of(current, settings.hardLimits());
     }
 }

@@ -80,7 +80,8 @@ class VitrifyApplicationTests {
                 "select distinct default_locale from country_locale", String.class);
         assertThat(SUPPORTED_LOCALES).containsAll(localesDosPaises);
 
-        for (String purpose : List.of("AMOSTRA", "VIDEO", "BENEFICIOS_AMOSTRA", "BENEFICIOS_VIDEO", "PROPOSTA")) {
+        for (String purpose : List.of("AMOSTRA", "CONVITE", "VIDEO", "BENEFICIOS_AMOSTRA", "BENEFICIOS_VIDEO",
+                "PROPOSTA")) {
             List<String> comTemplate = jdbc.queryForList(
                     "select locale from message_template where is_default and purpose = ?", String.class, purpose);
             assertThat(comTemplate).as("templates padrão de %s", purpose)

@@ -65,6 +65,12 @@ public class AppSettings {
     @Column(name = "maps_monthly_limit_essentials", nullable = false)
     private int mapsMonthlyLimitEssentials;
 
+    @Column(name = "maps_monthly_limit_details", nullable = false)
+    private int mapsMonthlyLimitDetails;
+
+    @Column(name = "web_search_monthly_limit", nullable = false)
+    private int webSearchMonthlyLimit;
+
     @Column(name = "daily_send_cap", nullable = false)
     private int dailySendCap;
 
@@ -97,6 +103,9 @@ public class AppSettings {
     @Column(name = "brake_block_count", nullable = false)
     private int brakeBlockCount;
 
+    @Column(name = "first_contact_text_only", nullable = false)
+    private boolean firstContactTextOnly;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -118,6 +127,11 @@ public class AppSettings {
     public void updateSendLimits(int dailySendCap, int minSendIntervalS) {
         this.dailySendCap = Math.clamp(dailySendCap, 1, HARD_DAILY_CAP);
         this.minSendIntervalS = Math.max(0, minSendIntervalS);
+    }
+
+    /** Primeiro contato: só texto pedindo para mandar o vídeo, ou (padrão) texto + imagem. */
+    public void updateFirstContact(boolean textOnly) {
+        this.firstContactTextOnly = textOnly;
     }
 
     /** Fila do dia (§4.8): já validado pelo SettingsService. */
@@ -176,6 +190,28 @@ public class AppSettings {
 
     public void updateGeocodingLimit(int limit) {
         this.mapsMonthlyLimitEssentials = Math.max(0, limit);
+    }
+
+    /** Limite local de consultas de detalhes por mês (o teto é MAPS_MONTHLY_LIMIT_DETAILS do .env). */
+    public int getMapsMonthlyLimitDetails() {
+        return mapsMonthlyLimitDetails;
+    }
+
+    public void updateDetailsLimit(int limit) {
+        this.mapsMonthlyLimitDetails = Math.max(0, limit);
+    }
+
+    /** Limite local de verificações na web por mês (0 = não verificar; o teto é WEB_SEARCH_MONTHLY_LIMIT do .env). */
+    public int getWebSearchMonthlyLimit() {
+        return webSearchMonthlyLimit;
+    }
+
+    public void updateWebSearchLimit(int limit) {
+        this.webSearchMonthlyLimit = Math.max(0, limit);
+    }
+
+    public boolean isFirstContactTextOnly() {
+        return firstContactTextOnly;
     }
 
     public int getNoResponseDays() {
