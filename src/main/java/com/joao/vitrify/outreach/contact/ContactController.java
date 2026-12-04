@@ -41,7 +41,7 @@ class ContactController {
                            List<String> blockers, UUID templateId, String templateName, ShowcaseRef showcase,
                            String phoneType, boolean whatsappEnabled, long sentToday, int dailyCap,
                            Instant nextAllowedAt, Instant windowOpensAt, Instant windowClosesAt,
-                           String brakeReason, String followUp) {
+                           String brakeReason, String followUp, boolean textOnly) {
     }
 
     record WhatsappLinkResponse(String url, String message, String locale, String phoneType) {
@@ -55,12 +55,13 @@ class ContactController {
     }
 
     record ContactResponse(UUID id, ContactKind kind, String locale, String message, UUID showcaseId,
-                           UUID templateId, Instant sentAt, boolean undone, Instant undoUntil, String followUp) {
+                           UUID templateId, Instant sentAt, boolean undone, Instant undoUntil, String followUp,
+                           boolean textOnly) {
 
         static ContactResponse of(ContactAttempt a) {
             return new ContactResponse(a.getId(), a.getKind(), a.getLocale(), a.getMessageRendered(),
                     a.getShowcaseId(), a.getTemplateId(), a.getSentAt(), a.isUndone(), ContactService.undoUntil(a),
-                    a.getFollowUpMessage());
+                    a.getFollowUpMessage(), a.isTextOnly());
         }
     }
 
@@ -82,7 +83,7 @@ class ContactController {
         return new PreviewResponse(p.kind(), p.locale(), p.message(), p.url(), p.canSend(), p.blockers(),
                 p.templateId(), p.templateName(), ShowcaseRef.of(p.showcase()), client.getPhoneType(),
                 client.isWhatsappEnabled(), p.sentToday(), p.dailyCap(), p.nextAllowedAt(), p.windowOpensAt(),
-                p.windowClosesAt(), p.brakeReason(), p.followUp());
+                p.windowClosesAt(), p.brakeReason(), p.followUp(), p.textOnly());
     }
 
     /** Spec §6: link da conversa, só para quem já recebeu o primeiro contato (senão 409). */

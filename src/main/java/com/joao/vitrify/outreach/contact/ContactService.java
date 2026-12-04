@@ -40,6 +40,7 @@ public class ContactService {
      *
      * @param followUp a frase de benefícios para depois da mídia (imagem ou vídeo), no idioma do
      *                 cliente; nula se não há template padrão dela — nunca bloqueia o envio
+     * @param textOnly o primeiro contato vai sem a imagem (Configurações)
      */
     public record Preview(
             ContactKind kind,
@@ -57,7 +58,8 @@ public class ContactService {
             Instant windowOpensAt,
             Instant windowClosesAt,
             String brakeReason,
-            String followUp) {
+            String followUp,
+            boolean textOnly) {
 
         public boolean canSend() {
             return blockers.isEmpty();
@@ -70,6 +72,10 @@ public class ContactService {
 
     static final String FIRST_CONTACT_VIA_QUEUE = "O primeiro contato sai pela Fila do dia: use \"Enviar agora\", "
             + "que põe o cliente na fila de hoje e passa pela trava de limite.";
+
+    /** Vale para os dois jeitos: a imagem vai junto, ou a mensagem diz que o exemplo está pronto. */
+    public static final String SHOWCASE_FIRST = "Gere as vitrines antes do primeiro contato: "
+            + "a mensagem fala de um exemplo que já está pronto.";
 
     static final String PROPOSAL_HAS_ITS_OWN = "A proposta precisa do nível e dos valores: use o painel Proposta.";
 
@@ -178,7 +184,7 @@ public class ContactService {
         }
         ContactAttempt attempt = attempts.saveAndFlush(new ContactAttempt(client.getId(), preview.showcase().getId(),
                 queueItemId, ContactKind.AMOSTRA, client.getPhoneE164(), client.getLocale(), preview.templateId(),
-                preview.message(), clock.instant()).withFollowUp(preview.followUp()));
+                preview.message(), clock.instant()).withFollowUp(preview.followUp()).textOnly(preview.textOnly()));
         client.markFirstContactSent();
         events.publishEvent(new FirstContactRecorded(attempt.getId(), client.getId()));
         return attempt;
@@ -186,7 +192,12 @@ public class ContactService {
 
     /** A mensagem, a frase de benefícios e a amostra do primeiro contato, sem a trava (para listar a fila). */
     public record Draft(String message, MessageTemplate template, Showcase showcase, List<String> problems,
-                        String followUp) {
+                        String followUp, boolean textOnly) {
+    }
+
+    /** Só texto (pede para mandar o vídeo) ou texto + imagem: o que está em Configurações. */
+    public static TemplatePurpose firstContactPurpose(AppSettings current) {
+        return current.isFirstContactTextOnly() ? TemplatePurpose.CONVITE : TemplatePurpose.AMOSTRA;
     }
 
     /** Só monta a mensagem: problemas de conteúdo (sem vitrine, sem template, sem "Meu nome"). */
@@ -198,13 +209,14 @@ public class ContactService {
         List<String> problems = new ArrayList<>();
         Showcase showcase = chooseShowcase(client, showcaseId).orElse(null);
         if (showcase == null) {
-            problems.add("Gere as vitrines antes do primeiro contato: o PNG da amostra vai junto.");
+            problems.add(SHOWCASE_FIRST);
         }
-        Optional<MessageTemplate> template = chooseTemplate(client.getLocale(), TemplatePurpose.AMOSTRA, templateId);
+        boolean textOnly = current.isFirstContactTextOnly();
+        Optional<MessageTemplate> template = chooseTemplate(client.getLocale(), firstContactPurpose(current), templateId);
         String message = null;
         if (template.isEmpty()) {
-            problems.add("Não há template de primeiro contato padrão em " + client.getLocale()
-                    + ". Crie um em Configurações.");
+            problems.add("Não há template de primeiro contato " + (textOnly ? "só texto " : "") + "padrão em "
+                    + client.getLocale() + ". Crie um em Configurações.");
         } else {
             try {
                 message = composer.compose(template.get().getBody(), client, current, link(showcase));
@@ -212,8 +224,9 @@ public class ContactService {
                 problems.add(e.getMessage());
             }
         }
+        // Só texto é uma mensagem só: a frase de benefícios fica para depois do vídeo.
         return new Draft(message, template.orElse(null), showcase, List.copyOf(problems),
-                followUp(client, current, TemplatePurpose.BENEFICIOS_AMOSTRA, showcase));
+                textOnly ? null : followUp(client, current, TemplatePurpose.BENEFICIOS_AMOSTRA, showcase), textOnly);
     }
 
     private Preview firstContactPreview(Client client, AppSettings current, UUID showcaseId, UUID templateId) {
@@ -225,7 +238,8 @@ public class ContactService {
         return new Preview(ContactKind.AMOSTRA, client.getLocale(), draft.message(), null, List.copyOf(blockers),
                 template == null ? null : template.getId(), template == null ? null : template.getName(),
                 draft.showcase(), checks.sentToday(), checks.dailyCap(), checks.nextAllowedAt(),
-                checks.windowOpensAt(), checks.windowClosesAt(), checks.brake().reason(), draft.followUp());
+                checks.windowOpensAt(), checks.windowClosesAt(), checks.brake().reason(), draft.followUp(),
+                draft.textOnly());
     }
 
     // ── Conversa (depois do primeiro contato) ────────────────────────────────
@@ -259,7 +273,7 @@ public class ContactService {
         String url = blockers.isEmpty() ? WhatsAppLinks.chat(client.getPhoneE164(), message) : null;
         return new Preview(ContactKind.TEXTO, client.getLocale(), message, url, List.copyOf(blockers),
                 template == null ? null : template.getId(), template == null ? null : template.getName(), null,
-                0, current.effectiveDailyCap(), null, null, null, null, null);
+                0, current.effectiveDailyCap(), null, null, null, null, null, false);
     }
 
     private Sent sendConversation(UUID clientId, UUID templateId) {
@@ -325,7 +339,7 @@ public class ContactService {
         return new Preview(ContactKind.VIDEO, client.getLocale(), message, null, List.copyOf(blockers),
                 template.map(MessageTemplate::getId).orElse(null), template.map(MessageTemplate::getName).orElse(null),
                 video, 0, current.effectiveDailyCap(), null, null, null, null,
-                followUp(client, current, TemplatePurpose.BENEFICIOS_VIDEO, video));
+                followUp(client, current, TemplatePurpose.BENEFICIOS_VIDEO, video), false);
     }
 
     /** Registra o envio do vídeo (não conta no limite diário) e anda o funil para VIDEO_ENVIADO. */

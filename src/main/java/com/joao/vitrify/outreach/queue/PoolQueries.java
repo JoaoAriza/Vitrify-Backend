@@ -1,5 +1,6 @@
 package com.joao.vitrify.outreach.queue;
 
+import com.joao.vitrify.outreach.template.TemplatePurpose;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -34,8 +35,10 @@ class PoolQueries {
      * place_id), nunca recebeu primeiro contato (nem o mesmo telefone ou place_id em outro
      * cadastro), com template padrão no idioma dele e que ainda não está na fila de hoje.
      * O PNG sai da vitrine na hora do envio (é gerado quando pedido).
+     *
+     * @param purpose o template do primeiro contato em uso (com a imagem ou só texto)
      */
-    List<PoolClient> eligible(UUID queueId) {
+    List<PoolClient> eligible(UUID queueId, TemplatePurpose purpose) {
         return jdbc.sql("""
                         select c.id, c.category, c.city, c.created_at,
                                coalesce((select max(r.score) from search_result r where r.place_id = c.place_id), 0)
@@ -53,10 +56,11 @@ class PoolQueries {
                                           select 1 from contact_attempt a join client o on o.id = a.client_id
                                           where a.kind = 'AMOSTRA' and not a.undone and o.place_id = c.place_id))
                           and exists (select 1 from message_template t
-                                      where t.locale = c.locale and t.purpose = 'AMOSTRA' and t.is_default)
+                                      where t.locale = c.locale and t.purpose = :purpose and t.is_default)
                           and not exists (select 1 from daily_queue_item i
                                           where i.queue_id = :queueId and i.client_id = c.id)""")
                 .param("queueId", queueId)
+                .param("purpose", purpose.name())
                 .query((rs, n) -> new PoolClient(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
                         rs.getTimestamp(4).toInstant(), rs.getInt(5)))
                 .list();

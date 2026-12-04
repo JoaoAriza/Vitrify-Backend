@@ -333,9 +333,10 @@ public class QueueService {
         ContactAttempt attempt = contacts.recordFirstContact(client, preview, item.getId());
         item.markSent(preview.showcase().getId(), ctx.now());
         return new QueueDtos.Opened(attempt.getId(), item.getId(),
-                WhatsAppLinks.chat(client.getPhoneE164(), preview.message()), pngUrl(preview.showcase().getId()),
+                WhatsAppLinks.chat(client.getPhoneE164(), preview.message()),
+                preview.textOnly() ? null : pngUrl(preview.showcase().getId()),
                 preview.message(), preview.locale(), attempt.getSentAt(), attempt.undoDeadline(),
-                attempt.getFollowUpMessage());
+                attempt.getFollowUpMessage(), attempt.isTextOnly());
     }
 
     /** "Desfazer" (até 10 s): o envio deixa de contar e o item volta a ser a vez dele. */
@@ -395,7 +396,8 @@ public class QueueService {
      * minha disponibilidade no que resta do dia. Adiado 3 vezes fica de fora ("revisar").
      */
     private List<Candidate> candidates(DailyQueue queue, Ctx ctx) {
-        List<PoolQueries.PoolClient> eligible = pool.eligible(queue.getId());
+        List<PoolQueries.PoolClient> eligible = pool.eligible(queue.getId(),
+                ContactService.firstContactPurpose(ctx.settings()));
         if (eligible.isEmpty()) {
             return List.of();
         }
@@ -527,6 +529,7 @@ public class QueueService {
 
         String message = null;
         String followUp = null;
+        boolean textOnly = false;
         UUID showcaseId = item.getShowcaseId();
         List<String> blockers = List.of();
         ContactAttempt sent = null;
@@ -534,6 +537,7 @@ public class QueueService {
             ContactService.Draft draft = contacts.firstContactDraft(client, ctx.settings());
             message = draft.message();
             followUp = draft.followUp();
+            textOnly = draft.textOnly();
             if (draft.showcase() != null) {
                 showcaseId = draft.showcase().getId();
             }
@@ -544,14 +548,16 @@ public class QueueService {
             sent = attempts.findFirstByQueueItemIdAndUndoneFalseOrderBySentAtDesc(item.getId()).orElse(null);
             message = sent == null ? null : sent.getMessageRendered();
             followUp = sent == null ? null : sent.getFollowUpMessage();
+            textOnly = sent != null && sent.isTextOnly();
         }
         return new QueueDtos.Item(item.getId(), client.getId(), client.getBusinessName(), client.getCategory(),
                 client.getCity(), client.getCountryCode(), client.getLocale(), clientZone.getId(), item.getStatus(),
                 item.getSelectionReason(), item.getPosition(), item.getPostponeCount(), item.getPriorityScore(),
                 item.getReleasedAt(), item.getSentAt(), item.getSkipReason(), message, showcaseId,
-                pngUrl(showcaseId), open.isPresent(), open.map(SendWindows.Interval::end).orElse(null), opensAt,
+                textOnly ? null : pngUrl(showcaseId), open.isPresent(),
+                open.map(SendWindows.Interval::end).orElse(null), opensAt,
                 blockers, sent == null ? null : sent.getId(), sent == null ? null : sent.undoDeadline(),
-                followUp);
+                followUp, textOnly);
     }
 
     /** "Próximo em 2:13": quando o próximo deve ser liberado (intervalo e janela). */
@@ -578,7 +584,7 @@ public class QueueService {
     private List<QueueDtos.Review> review(DailyQueue queue, Ctx ctx) {
         UUID queueId = queue == null ? new UUID(0, 0) : queue.getId();
         Map<UUID, PoolQueries.History> history = pool.lastItemBefore(ctx.date());
-        List<UUID> ids = pool.eligible(queueId).stream()
+        List<UUID> ids = pool.eligible(queueId, ContactService.firstContactPurpose(ctx.settings())).stream()
                 .map(PoolQueries.PoolClient::clientId)
                 .filter(id -> postponesOf(history.get(id)) > QueueSelector.MAX_AUTOMATIC_POSTPONES)
                 .toList();
@@ -647,7 +653,7 @@ public class QueueService {
     /** Fixar só quem ainda pode receber o primeiro contato (o horário fica para o envio). */
     private void requirePinnable(Client client, Ctx ctx) {
         if (client.getStatus() == ClientStatus.NOVO) {
-            throw new ApiException(HttpStatus.CONFLICT, "Gere as vitrines antes do primeiro contato: o PNG da amostra vai junto.");
+            throw new ApiException(HttpStatus.CONFLICT, ContactService.SHOWCASE_FIRST);
         }
         if (client.getStatus() != ClientStatus.VITRINE_GERADA && client.getStatus() != ClientStatus.NA_FILA) {
             throw new ApiException(HttpStatus.CONFLICT, "Este cliente já passou do primeiro contato.");

@@ -40,12 +40,14 @@ final class QueueDtos {
     /**
      * Um item da fila, com a prévia do que sai (mensagem + PNG) e a janela do cliente.
      *
+     * @param pngUrl         a imagem que vai junto (null quando vai só texto)
      * @param windowOpen     a janela do cliente está aberta agora (e eu disponível)
      * @param windowClosesAt quando a janela aberta agora fecha
      * @param windowOpensAt  se fechada: a próxima abertura (null = nenhuma na próxima semana)
      * @param blockers       o que impede o envio deste cliente (além do limite/intervalo do dia)
      * @param contactId      envio registrado (ENVIADO), para o "desfazer"
-     * @param followUp       frase de benefícios para depois da imagem (null sem template)
+     * @param followUp       frase de benefícios para depois da imagem (null sem template ou só texto)
+     * @param textOnly       primeiro contato sem imagem: a mensagem pede para mandar o vídeo
      */
     record Item(
             UUID id,
@@ -73,7 +75,8 @@ final class QueueDtos {
             List<String> blockers,
             UUID contactId,
             Instant undoUntil,
-            String followUp) {
+            String followUp,
+            boolean textOnly) {
     }
 
     /** Adiado 3 vezes: saiu da seleção automática; só volta se eu fixar. */
@@ -82,7 +85,7 @@ final class QueueDtos {
 
     /**
      * POST /api/queue/items/{id}/open: abrir waUrl, colar o PNG, "desfazer" até undoUntil; depois
-     * da imagem, copiar followUp (a frase de benefícios; null sem template).
+     * da imagem, copiar followUp (a frase de benefícios; null sem template). Só texto: sem PNG e sem frase.
      */
     record Opened(
             UUID contactId,
@@ -93,7 +96,8 @@ final class QueueDtos {
             String locale,
             Instant sentAt,
             Instant undoUntil,
-            String followUp) {
+            String followUp,
+            boolean textOnly) {
     }
 
     record SkipRequest(String reason) {

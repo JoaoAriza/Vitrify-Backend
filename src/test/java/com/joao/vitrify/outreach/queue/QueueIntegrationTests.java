@@ -49,7 +49,7 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
     @AfterEach
     void restoreTemplates() {
         jdbc.update("update message_template set is_default = true where name in ('Primeiro contato', 'Envio do vídeo', "
-                + "'Benefícios após a imagem', 'Benefícios após o vídeo')");
+                + "'Benefícios após a imagem', 'Benefícios após o vídeo', 'Primeiro contato só texto')");
     }
 
     // ── Apoio ─────────────────────────────────────────────────────────────────
@@ -520,6 +520,18 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
         assertThat((String) item.get("pngUrl")).endsWith("/png?device=mobile");
         assertThat((String) item.get("clientTimeZone")).isEqualTo("America/Sao_Paulo");
         assertThat((List<?>) item.get("blockers")).isEmpty();
+    }
+
+    @Test
+    void comSoTextoAFilaOlhaOTemplateSoTexto() {
+        jdbc.update("update app_settings set first_contact_text_only = true");
+        client("Padaria da Vila", "(44) 99999-0001");
+        client("Trattoria Roma", "Restaurante", "IT", "Roma", "347 123 4567", "Europe/Rome", true);
+        // Sem o template do primeiro contato com imagem, o italiano ainda entra: é o só texto que vale.
+        jdbc.update("update message_template set is_default = false where locale = 'it' and purpose = 'AMOSTRA'");
+        jdbc.update("update message_template set is_default = false where locale = 'pt-BR' and purpose = 'CONVITE'");
+
+        assertThat(names(today())).containsExactly("Trattoria Roma");
     }
 
     // ── Configurações da fila ─────────────────────────────────────────────────

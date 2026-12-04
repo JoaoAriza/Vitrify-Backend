@@ -394,6 +394,99 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         }
     }
 
+    // ── Primeiro contato só com texto ─────────────────────────────────────────
+
+    @Test
+    void soTextoPedeParaMandarOVideoSemImagemESemFraseDeBeneficios() {
+        textOnly(true);
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+
+        String preview = api.get("/api/clients/" + a + "/contact-preview?kind=AMOSTRA").body();
+        String queueItem = api.post("/api/queue/pin/" + a, "").body();
+        HttpResponse<String> sent = api.post("/api/queue/items/" + JsonPath.read(queueItem, "$.id") + "/open", "");
+
+        assertThat((Boolean) JsonPath.read(preview, "$.canSend")).as(preview).isTrue();
+        assertThat((Boolean) JsonPath.read(preview, "$.textOnly")).isTrue();
+        assertThat((String) JsonPath.read(preview, "$.templateName")).isEqualTo("Primeiro contato só texto");
+        assertThat((Object) JsonPath.read(preview, "$.followUp")).isNull();
+        assertThat((Boolean) JsonPath.read(queueItem, "$.textOnly")).isTrue();
+        assertThat((Object) JsonPath.read(queueItem, "$.pngUrl")).isNull();
+
+        assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
+        assertThat((Boolean) JsonPath.read(sent.body(), "$.textOnly")).isTrue();
+        assertThat((Object) JsonPath.read(sent.body(), "$.pngUrl")).isNull();
+        assertThat((Object) JsonPath.read(sent.body(), "$.followUp")).isNull();
+        assertThat(decodedText(JsonPath.read(sent.body(), "$.waUrl")))
+                .startsWith("Olá! Aqui é João, faço sites para negócios locais. Vi Padaria A no Google Maps")
+                .contains("Posso mandar um vídeo curto mostrando?").contains("não escrevo mais")
+                .doesNotContain("imagem").doesNotContain("http");
+        // Continua sendo o primeiro contato: conta no limite, anda o funil e guarda a vitrine oferecida.
+        assertThat(jdbc.queryForMap("select kind, text_only, follow_up_message, showcase_id is not null as showcase "
+                + "from contact_attempt where client_id = ?::uuid", a))
+                .containsEntry("kind", "AMOSTRA").containsEntry("text_only", true)
+                .containsEntry("follow_up_message", null).containsEntry("showcase", true);
+        String client = api.get("/api/clients/" + a).body();
+        assertThat((String) JsonPath.read(client, "$.status")).isEqualTo("ENVIADO");
+        assertThat((Boolean) JsonPath.read(api.get("/api/clients/" + a + "/contacts").body(), "$[0].textOnly")).isTrue();
+    }
+
+    @Test
+    void soTextoSaiNoIdiomaDoCliente() {
+        textOnly(true);
+        String pl = client("Piekarnia Kowalski", "PL", "512 345 678", "Kraków");
+        String us = client("Joe's Diner", "US", "(212) 736-5000", "New York");
+
+        assertThat((String) JsonPath.read(api.get("/api/clients/" + pl + "/contact-preview").body(), "$.message"))
+                .startsWith("Dzień dobry! Nazywam się João").contains("Czy mogę przesłać krótki film z podglądem?");
+        assertThat((String) JsonPath.read(api.get("/api/clients/" + us + "/contact-preview").body(), "$.message"))
+                .startsWith("Hi! I'm João").contains("Can I send you a short video of it?");
+    }
+
+    @Test
+    void trocarOJeitoDoPrimeiroContatoNaoMudaOQueJaSaiu() {
+        noInterval();
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
+        sendFirst(a);
+        textOnly(true);
+        sendFirst(b);
+
+        String today = api.get("/api/queue/today").body();
+
+        assertThat((List<Boolean>) JsonPath.read(today, "$.items[?(@.businessName == 'Padaria A')].textOnly"))
+                .containsExactly(false);
+        assertThat((List<String>) JsonPath.read(today, "$.items[?(@.businessName == 'Padaria A')].followUp"))
+                .singleElement().asString().startsWith("Um site próprio");
+        assertThat((List<Boolean>) JsonPath.read(today, "$.items[?(@.businessName == 'Padaria B')].textOnly"))
+                .containsExactly(true);
+    }
+
+    @Test
+    void soTextoExigeOTemplateDeleEAVitrinePronta() {
+        textOnly(true);
+        jdbc.update("update message_template set is_default = false where locale = 'pt-BR' and purpose = 'CONVITE'");
+        try {
+            String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+            jdbc.update("delete from showcase where client_id = ?::uuid", a);
+
+            List<String> blockers = JsonPath.read(api.get("/api/clients/" + a + "/contact-preview").body(), "$.blockers");
+
+            assertThat(blockers).anySatisfy(b -> assertThat(b).contains("template de primeiro contato só texto padrão em pt-BR"))
+                    .anySatisfy(b -> assertThat(b).startsWith("Gere as vitrines antes do primeiro contato"));
+        } finally {
+            jdbc.update("update message_template set is_default = true where locale = 'pt-BR' and purpose = 'CONVITE'");
+        }
+    }
+
+    /** Pela tela de Configurações, como o dono faz. */
+    private void textOnly(boolean textOnly) {
+        HttpResponse<String> saved = api.put("/api/settings", """
+                {"senderName":"João","dailySendCap":20,"minSendIntervalMinutes":8,"firstContactTextOnly":%s}"""
+                .formatted(textOnly));
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        assertThat((Boolean) JsonPath.read(saved.body(), "$.firstContactTextOnly")).isEqualTo(textOnly);
+    }
+
     @Test
     void videoSoDepoisDoAceite() {
         String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");

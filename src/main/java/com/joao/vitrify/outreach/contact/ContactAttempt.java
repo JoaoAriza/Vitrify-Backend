@@ -64,6 +64,10 @@ public class ContactAttempt {
     @Column(name = "follow_up_message", updatable = false)
     private String followUpMessage;
 
+    /** Primeiro contato que saiu sem a imagem (TemplatePurpose.CONVITE). */
+    @Column(name = "text_only", nullable = false, updatable = false)
+    private boolean textOnly;
+
     /* O que foi proposto; só em PROPOSTA. */
     @Column(name = "proposal_tier", updatable = false)
     private Integer proposalTier;
@@ -110,6 +114,12 @@ public class ContactAttempt {
     /** A frase que vai depois da mídia; só antes de gravar (a coluna não muda depois). */
     ContactAttempt withFollowUp(String followUp) {
         this.followUpMessage = followUp;
+        return this;
+    }
+
+    /** De que jeito saiu o primeiro contato; só antes de gravar. */
+    ContactAttempt textOnly(boolean textOnly) {
+        this.textOnly = textOnly;
         return this;
     }
 
@@ -178,6 +188,10 @@ public class ContactAttempt {
 
     public String getFollowUpMessage() {
         return followUpMessage;
+    }
+
+    public boolean isTextOnly() {
+        return textOnly;
     }
 
     public Instant getSentAt() {
