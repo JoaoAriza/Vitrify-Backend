@@ -222,6 +222,9 @@ resultados, 2 requisições, a cota contou certo.
 - Serviço novo de fora só se conhece chamando: a Tavily passou em todos os testes simulados e, na
   primeira pergunta de verdade, não trouxe o site do exemplo. O gabarito para medir já está no banco
   dele: os resultados em que o Maps informa o site.
+- **Fuso na Austrália**: todo celular começa com +61 4, então nem o país nem o telefone dizem o fuso, e
+  Brisbane e Perth ficaram com o de Sydney (1 e 3 horas adiantado; a Fila abriria cedo demais). Agora vale
+  o estado (`shared/i18n/RegionTimeZones`). Os 7 clientes de lá já estão certos no banco.
 - Login com rate limit: o `vitrify-qa` usa uma sessão de admin por JVM e roda o teste do 429 por
   último, esperando o Retry-After.
 - Vite 8 recusa um 2º dev server do mesmo projeto: o `vitrify-qa` sobe o dele com `--bypass-lock`.

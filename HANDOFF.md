@@ -446,7 +446,8 @@ envio. Cloud API da Meta descartada (custo por mensagem + política exige opt-in
   disponibilidade padrão: dias úteis, 08:00–19:00 `America/Sao_Paulo`. Ambas configuráveis.
 - Fuso do cliente: `time_zone` (IANA) no cadastro — campo de fuso do Places (`timeZone` ou
   `utcOffsetMinutes`; conferir no field mask, o SKU já é Enterprise) ou Time Zone API
-  (Essentials, 10.000/mês grátis). País com um fuso só usa o padrão do país.
+  (Essentials, 10.000/mês grátis). País com um fuso só usa o padrão do país; na Austrália vale o
+  estado (o celular não diz a região).
 - App desligado ou PC dormindo: nada acontece; ao voltar, continua liberando **um por vez** —
   nunca vários de uma vez.
 
