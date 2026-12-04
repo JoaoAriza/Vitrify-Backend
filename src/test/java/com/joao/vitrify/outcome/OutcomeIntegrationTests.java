@@ -12,6 +12,7 @@ import java.sql.Timestamp;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -206,6 +207,38 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
         String queue = api.get("/api/queue/today").body();
         assertThat((Boolean) JsonPath.read(queue, "$.brakeActive")).isTrue();
         assertThat((Integer) JsonPath.read(queue, "$.dailyCap")).isEqualTo(2);
+    }
+
+    @Test
+    void noFreioCadaClienteContaUmaVezPeloUltimoResultado() {
+        // O caso real: clicar errado e corrigir contou 3 respostas de um cliente só, e o limite caiu pela metade.
+        jdbc.update("update app_settings set daily_send_cap = 10");
+        String notInterested = "{\"result\":\"RECUSOU\",\"refusalReason\":\"SEM_INTERESSE\"}";
+        String other = "{\"result\":\"RECUSOU\",\"refusalReason\":\"OUTRO\",\"refusalNote\":\"Sem WhatsApp\"}";
+        List<String> ids = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            ids.add(contacted("Padaria " + i, "(44) 99999-000" + i));
+        }
+        outcome(ids.get(0), notInterested);
+        clock.advance(Duration.ofSeconds(3));
+        outcome(ids.get(0), "{\"result\":\"AMOSTRA_ACEITA\"}");
+        clock.advance(Duration.ofSeconds(20));
+        outcome(ids.get(0), notInterested);
+        outcome(ids.get(1), other);
+        outcome(ids.get(2), other);
+        assertThat(brakeActive()).as("3 clientes responderam: menos que o mínimo de 5").isFalse();
+
+        outcome(ids.get(3), notInterested);
+        outcome(ids.get(4), other);
+        assertThat(brakeActive()).as("2 de 5 sem interesse").isTrue();
+
+        clock.advance(Duration.ofSeconds(5));
+        outcome(ids.get(3), "{\"result\":\"AMOSTRA_ACEITA\"}");
+        assertThat(brakeActive()).as("corrigido: 1 de 5").isFalse();
+    }
+
+    private boolean brakeActive() {
+        return JsonPath.read(api.get("/api/queue/today").body(), "$.brakeActive");
     }
 
     // ── Respondeu e "sem resposta" automático ─────────────────────────────────

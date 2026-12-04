@@ -395,17 +395,22 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
 
     // ── Freio ─────────────────────────────────────────────────────────────────
 
-    private void outcome(String clientId, String result, String reason, Instant decidedAt) {
+    private int answered;
+
+    /** O resultado de um cliente antigo, um por chamada: o freio conta clientes. */
+    private void outcome(String result, String reason, Instant decidedAt) {
+        answered++;
+        String old = client("Cliente antigo " + answered, "Padaria", "BR", "Maringá", "(44) 99998-000" + answered,
+                null, false);
         jdbc.update("insert into outcome (client_id, result, refusal_reason, decided_at) values (?::uuid, ?, ?, ?)",
-                clientId, result, reason, Timestamp.from(decidedAt));
+                old, result, reason, Timestamp.from(decidedAt));
     }
 
     @Test
     void doisBloqueiosEm7DiasReduzemOLimitePelaMetade() {
         jdbc.update("update app_settings set daily_send_cap = 4");
-        String old = client("Cliente antigo", "Padaria", "BR", "Maringá", "(44) 99999-0009", null, false);
-        outcome(old, "RECUSOU", "BLOQUEOU_OU_DENUNCIOU", WED_10H.minus(Duration.ofDays(1)));
-        outcome(old, "RECUSOU", "BLOQUEOU_OU_DENUNCIOU", WED_10H.minus(Duration.ofDays(3)));
+        outcome("RECUSOU", "BLOQUEOU_OU_DENUNCIOU", WED_10H.minus(Duration.ofDays(1)));
+        outcome("RECUSOU", "BLOQUEOU_OU_DENUNCIOU", WED_10H.minus(Duration.ofDays(3)));
         for (int i = 1; i <= 4; i++) {
             client("Loja " + i, "Categoria " + i, "BR", "Maringá", "(44) 99999-000" + i, null, true);
         }
@@ -421,17 +426,16 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
 
     @Test
     void freioPorPercentualPrecisaDeAmostraEDuraSeteDias() {
-        String old = client("Cliente antigo", "Padaria", "BR", "Maringá", "(44) 99999-0009", null, false);
         Instant yesterday = WED_10H.minus(Duration.ofDays(1));
-        outcome(old, "RECUSOU", "SEM_INTERESSE", yesterday);
-        outcome(old, "RECUSOU", "SEM_INTERESSE", yesterday);
-        outcome(old, "AMOSTRA_ACEITA", null, yesterday);
-        outcome(old, "AMOSTRA_ACEITA", null, yesterday);
-        outcome(old, "SEM_RESPOSTA", null, yesterday); // não conta
+        outcome("RECUSOU", "SEM_INTERESSE", yesterday);
+        outcome("RECUSOU", "SEM_INTERESSE", yesterday);
+        outcome("AMOSTRA_ACEITA", null, yesterday);
+        outcome("AMOSTRA_ACEITA", null, yesterday);
+        outcome("SEM_RESPOSTA", null, yesterday); // não conta
 
         assertThat((Boolean) JsonPath.read(today(), "$.brakeActive")).as("4 respostas: pouco para %").isFalse();
 
-        outcome(old, "FECHADO", null, yesterday); // 2 de 5 = 40% ≥ 30%
+        outcome("FECHADO", null, yesterday); // 2 de 5 = 40% ≥ 30%
         assertThat((Boolean) JsonPath.read(today(), "$.brakeActive")).isTrue();
 
         clock.set(Instant.parse("2026-12-08T13:00:00Z")); // disparou na terça 01/12: vale até 07/12

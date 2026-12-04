@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
  * metade por 7 dias.
  *
  * <p>Sem estado guardado: o freio está ativo hoje se disparou em algum dos últimos 7 dias,
- * olhando para trás a partir dos resultados registrados — apagar ou corrigir um resultado
- * desfaz o freio sozinho.
+ * olhando para trás a partir dos resultados registrados. De cada cliente vale só o último:
+ * corrigir um resultado grava outra linha, e é a correção que conta (e desfaz o freio sozinha).
  */
 @Component
 public class QualityBrake {
@@ -55,8 +55,9 @@ public class QualityBrake {
         Instant from = first.minusDays(WINDOW_DAYS - 1).atStartOfDay(zone).toInstant();
         // SEM_RESPOSTA é automático e não diz nada sobre a mensagem: fica fora da conta.
         List<Outcome> outcomes = jdbc.sql("""
-                        select result, refusal_reason, decided_at from outcome
-                        where decided_at >= :from and decided_at <= :now and result <> 'SEM_RESPOSTA'""")
+                        select distinct on (client_id) result, refusal_reason, decided_at from outcome
+                        where decided_at >= :from and decided_at <= :now and result <> 'SEM_RESPOSTA'
+                        order by client_id, decided_at desc""")
                 .param("from", java.sql.Timestamp.from(from))
                 .param("now", java.sql.Timestamp.from(now))
                 .query((rs, n) -> new Outcome(rs.getString(1), rs.getString(2), rs.getTimestamp(3).toInstant()))
