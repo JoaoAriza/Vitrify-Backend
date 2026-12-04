@@ -47,8 +47,11 @@ final class BusinessName {
     private static final Set<String> GENERIC = new HashSet<>();
     /** Artigos, preposições e formas jurídicas: o endereço costuma pular. */
     private static final Set<String> DROPPABLE = new HashSet<>();
+    /** "Lane", "rua": o nome da rua precisa dela, mas ela sozinha é de qualquer um. */
+    private static final Set<String> STREET = new HashSet<>();
 
     static {
+        WordList.lines("search/street-words.txt").forEach(line -> STREET.addAll(List.of(line.split("\s+"))));
         for (String line : WordList.lines("search/generic-words.txt")) {
             boolean droppable = line.startsWith("- ");
             List<String> words = List.of((droppable ? line.substring(2) : line).split("\\s+"));
@@ -59,8 +62,18 @@ final class BusinessName {
         }
     }
 
-    /** Uma palavra do nome. "Müller" tem duas formas: muller e mueller. */
-    private record Word(Set<String> forms, boolean identifies, boolean required) {
+    /**
+     * Uma palavra do nome. "Müller" tem duas formas: muller e mueller.
+     *
+     * @param own      não é palavra comum: faz parte do que se procura
+     * @param street   own, mas é só a palavra de rua: não identifica ninguém
+     * @param required tem de estar no endereço para ele ter o nome inteiro
+     */
+    private record Word(Set<String> forms, boolean own, boolean street, boolean required) {
+
+        boolean identifies() {
+            return own && !street;
+        }
     }
 
     private final String main;
@@ -68,6 +81,7 @@ final class BusinessName {
     private final String phrase;
     /** Podem sobrar no endereço sem provar nem desmentir: ramo, cidade, país, o resto do nome. */
     private final Set<String> fillers;
+    private final long own;
     private final long identifying;
     private final long required;
 
@@ -76,6 +90,7 @@ final class BusinessName {
         this.words = words;
         this.phrase = String.join(" ", plain(main));
         this.fillers = fillers;
+        this.own = mask(words, Word::own);
         this.identifying = mask(words, Word::identifies);
         this.required = mask(words, Word::required);
     }
@@ -95,11 +110,11 @@ final class BusinessName {
         String main = mainPart(name, common);
         List<Word> words = wordsOf(main).stream().limit(MAX_WORDS)
                 .map(forms -> {
-                    boolean identifies = forms.stream().noneMatch(f -> f.length() < 2 || common.contains(f)
+                    boolean own = forms.stream().noneMatch(f -> f.length() < 2 || common.contains(f)
                             || f.chars().allMatch(Character::isDigit));
                     boolean required = forms != AND
                             && forms.stream().noneMatch(f -> DROPPABLE.contains(f) || placeWords.contains(f));
-                    return new Word(forms, identifies, required);
+                    return new Word(forms, own, own && forms.stream().anyMatch(STREET::contains), required);
                 })
                 .toList();
         Set<String> fillers = new HashSet<>();
@@ -152,11 +167,10 @@ final class BusinessName {
         if (total == 0) {
             return whole ? Match.GENERIC : Match.NONE;
         }
-        int found = Long.bitCount(covered & identifying);
-        if (found == 0) {
+        if ((covered & identifying) == 0) {
             return Match.NONE;
         }
-        if (found < total) {
+        if ((covered & own) != own) {
             return Match.PARTIAL;
         }
         return total >= 2 || whole ? Match.STRONG : Match.SINGLE;
@@ -204,7 +218,7 @@ final class BusinessName {
         if (identifying == 0) {
             return words.size() >= 2 && (" " + String.join(" ", plain(title)) + " ").contains(" " + phrase + " ");
         }
-        List<Set<String>> sought = words.stream().filter(Word::identifies).map(Word::forms).toList();
+        List<Set<String>> sought = words.stream().filter(Word::own).map(Word::forms).toList();
         List<Set<String>> there = split(title).stream().filter(forms -> forms.stream().noneMatch(DROPPABLE::contains))
                 .toList();
         for (int at = 0; at + sought.size() <= there.size(); at++) {

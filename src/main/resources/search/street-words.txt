@@ -1,0 +1,11 @@
+# Palavras de rua, nos idiomas do app: "Moss Lane Hand Car Wash" tem o nome da rua, não um nome próprio.
+# "Lane" sozinha não liga um endereço ao negócio (há uma em toda rua), mas sem ela "moss" também não é ele.
+# Só as que quase nunca são nome de empresa. Sem acento, em minúsculas. Quem lê é search/web/BusinessName.
+
+lane road street avenue ave rd ln terrace crescent boulevard quay
+rua avenida travessa estrada praca alameda rodovia
+calle plaza paseo carretera
+rue chemin quai
+strasse str weg platz allee gasse
+viale piazza
+ulica ul aleja plac
