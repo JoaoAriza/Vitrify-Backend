@@ -260,6 +260,22 @@ resultados, 2 requisições, a cota contou certo.
   clicado sem querer continua contando como aceite nos relatórios.
 - Comparar no relatório o primeiro contato só texto com o que leva imagem, depois de umas dezenas
   de envios de cada.
+- **Achados do lote 3 de prospecção (05/12, autônomos em Portugal, Irlanda e Reino Unido):**
+  - Corrigido: horário "aberto 24 h" do Google aparecia na vitrine como "00:00–23:59" em todos os dias;
+    agora sai "Aberto 24 horas" no idioma do cliente (rótulo `open24h`).
+  - Corrigido: quando o "site" do Google era um link `wa.me`/`api.whatsapp.com`, a importação punha no campo
+    Site e a vitrine mostrava "wa.me" como site. Agora fica vazio (o WhatsApp já é o botão principal).
+  - Não mudei: o Geocoding recusado (API desligada) entrou no contador do mês. É de propósito: a cota reserva
+    a chamada antes de ir ao Google, então conta até as que falham. Erra para o lado seguro.
+  - Ideia: o Google (Places API) e a verificação na web não acharam o `sauer.pt`, que a página do Maps mostra
+    como site. Em advocacia vale abrir a ficha do Maps antes de importar.
+  - Ideia: o site que o Google tem às vezes está fora do ar (503) ou é domínio estacionado da Hostinger. A
+    verificação na web poderia abrir o site e marcar isso; para nós é argumento de venda, não motivo de descarte.
+  - Ideia (decisão dele): advogados e dentistas têm regras de publicidade (Ordem dos Advogados; ERS, DL 238/2015).
+    Desliguei a nota do Google na mão nos 7 do lote; poderia vir desligada na importação dessas categorias.
+  - Ideia: campo de link de marcação (agenda do Google, Calendly) para o botão da vitrine. O Marcio tem um.
+  - Ideia: nome do Maps com palavras-chave ("Norte Eléctri Instalações Elétricas - Eletricista") ocupa 4 linhas
+    no topo. Encurtei na mão; o cadastro poderia avisar quando o nome é longo ou tem " - ".
 - Depois de mudar código do backend, o servidor de desenvolvimento dele precisa reiniciar
   (Flyway aplica migrações novas sozinho).
 
