@@ -244,11 +244,18 @@ public class ContactService {
 
     // ── Conversa (depois do primeiro contato) ────────────────────────────────
 
-    /** O que impede qualquer mensagem de conversa: lista "não contatar" e primeiro contato por fazer. */
+    /**
+     * O que impede qualquer mensagem de conversa: lista "não contatar", telefone sem WhatsApp e
+     * primeiro contato por fazer.
+     */
     public List<String> conversationBlockers(Client client) {
         List<String> blockers = new ArrayList<>();
         if (doNotContact.isBlocked(client.getPhoneE164(), client.getPlaceId())) {
             blockers.add("Este cliente está na lista \"não contatar\".");
+        }
+        if (!client.isWhatsappEnabled()) {
+            blockers.add("O telefone está marcado sem WhatsApp. Se achar outro número com WhatsApp, corrija no "
+                    + "cadastro.");
         }
         if (!attempts.existsByClientIdAndKindAndUndoneFalse(client.getId(), ContactKind.AMOSTRA)) {
             blockers.add(FIRST_CONTACT_VIA_QUEUE);

@@ -27,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Resultado e resposta (HANDOFF §4.6): registra amostra aceita / fechou / recusou (com motivo,
- * valor e modelo escolhido), "respondeu" e notas — e anda o funil do cliente.
+ * valor e modelo escolhido) / WhatsApp não disponível, "respondeu" e notas — e anda o funil do
+ * cliente.
  */
 @Service
 public class OutcomeService {

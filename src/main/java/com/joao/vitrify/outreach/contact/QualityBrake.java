@@ -99,6 +99,10 @@ public class QualityBrake {
             if (o.decidedAt().isBefore(start) || !o.decidedAt().isBefore(end) || o.decidedAt().isAfter(now)) {
                 continue;
             }
+            // Sem WhatsApp a mensagem nem chegou: não é resposta (e corrige uma recusa registrada antes).
+            if ("SEM_WHATSAPP".equals(o.result())) {
+                continue;
+            }
             responses++;
             if ("SEM_INTERESSE".equals(o.refusalReason())) {
                 notInterested++;

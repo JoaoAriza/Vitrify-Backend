@@ -182,6 +182,7 @@ public class TimelineService {
                         }
                         case "RECUSOU" -> "Recusou: " + OutcomeService.label(
                                 Outcome.RefusalReason.valueOf(rs.getString("refusal_reason")));
+                        case "SEM_WHATSAPP" -> "WhatsApp não disponível";
                         default -> "Sem resposta";
                     };
                     if (rs.getString("refusal_note") != null) {

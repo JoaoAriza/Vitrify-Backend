@@ -23,7 +23,11 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "outcome")
 public class Outcome {
 
-    public enum Result { AMOSTRA_ACEITA, FECHADO, RECUSOU, SEM_RESPOSTA }
+    /**
+     * SEM_WHATSAPP: o número não tem WhatsApp e a mensagem não saiu. Não é resposta nem recusa:
+     * fica fora das taxas dos relatórios e do freio de qualidade.
+     */
+    public enum Result { AMOSTRA_ACEITA, FECHADO, RECUSOU, SEM_RESPOSTA, SEM_WHATSAPP }
 
     public enum RefusalReason {
         JA_TEM_SITE, PRECO, SEM_INTERESSE, SEM_TEMPO_AGORA, NAO_E_O_DONO, BLOQUEOU_OU_DENUNCIOU, OUTRO

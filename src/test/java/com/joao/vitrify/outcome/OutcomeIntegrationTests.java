@@ -237,6 +237,35 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
         assertThat(brakeActive()).as("corrigido: 1 de 5").isFalse();
     }
 
+    @Test
+    void whatsAppNaoDisponivelMarcaOTelefoneENaoContaComoRespostaNoFreio() {
+        // O caso real: números sem WhatsApp registrados como "Recusou: outro" contavam como resposta.
+        jdbc.update("update app_settings set daily_send_cap = 10");
+        String notInterested = "{\"result\":\"RECUSOU\",\"refusalReason\":\"SEM_INTERESSE\"}";
+        List<String> ids = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            ids.add(contacted("Padaria " + i, "(44) 99999-000" + i));
+        }
+        outcome(ids.get(0), notInterested);
+        outcome(ids.get(1), notInterested);
+        for (String id : ids.subList(2, 5)) {
+            HttpResponse<String> response = outcome(id, "{\"result\":\"SEM_WHATSAPP\",\"refusalReason\":\"OUTRO\"}");
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            assertThat((Object) JsonPath.read(response.body(), "$.refusalReason")).isNull();
+        }
+
+        assertThat(brakeActive()).as("só 2 responderam: menos que o mínimo de 5").isFalse();
+        String id = ids.get(2);
+        assertThat(status(id)).isEqualTo("SEM_WHATSAPP");
+        assertThat((Boolean) JsonPath.read(api.get("/api/clients/" + id).body(), "$.whatsappEnabled")).isFalse();
+        String timeline = api.get("/api/clients/" + id + "/timeline").body();
+        assertThat((List<String>) JsonPath.read(timeline, "$.events[*].title")).contains("WhatsApp não disponível");
+        assertThat((Object) JsonPath.read(timeline, "$.noResponseAt")).as("não espera resposta").isNull();
+        HttpResponse<String> conversation = api.post("/api/clients/" + id + "/contacts", "{\"kind\":\"TEXTO\"}");
+        assertThat(conversation.statusCode()).isEqualTo(409);
+        assertThat(conversation.body()).contains("marcado sem WhatsApp");
+    }
+
     private boolean brakeActive() {
         return JsonPath.read(api.get("/api/queue/today").body(), "$.brakeActive");
     }

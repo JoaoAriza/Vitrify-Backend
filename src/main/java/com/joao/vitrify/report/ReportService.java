@@ -309,10 +309,13 @@ public class ReportService {
 
     // ── Coorte e volumes ────────────────────────────────────────────────────
 
-    /** Os clientes cujo primeiro contato caiu no período, com os filtros. */
+    /**
+     * Os clientes cujo primeiro contato caiu no período, com os filtros. Fica de fora quem
+     * terminou em "WhatsApp não disponível": a mensagem não chegou, então não entra nas taxas.
+     */
     List<Lead> cohort(ReportFilters f) {
         ZoneId zone = zone();
-        StringBuilder where = new StringBuilder(" where true");
+        StringBuilder where = new StringBuilder(" where last.result is distinct from 'SEM_WHATSAPP'");
         Map<String, Object> params = new LinkedHashMap<>();
         if (f.start(zone) != null) {
             where.append(" and fc.sent_at >= :start");

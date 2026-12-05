@@ -151,6 +151,22 @@ class ReportIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void semWhatsAppNaoEntraNasTaxas() {
+        // C (Londrina) não respondeu; registrar que o número não tem WhatsApp tira ele da conta.
+        String c = jdbc.queryForObject("select id::text from client where business_name = 'Barbearia C'", String.class);
+        outcome(c, "SEM_WHATSAPP", null, null, "2026-11-11T13:00:00Z");
+        // B tinha registrado como recusa e corrigiu depois: vale o último resultado.
+        String b = jdbc.queryForObject("select id::text from client where business_name = 'Padaria B'", String.class);
+        outcome(b, "SEM_WHATSAPP", null, null, "2026-11-05T13:00:00Z");
+
+        String summary = get("/api/reports/summary?" + NOVEMBER);
+
+        assertThat((Integer) JsonPath.read(summary, "$.sent")).isEqualTo(2);
+        assertThat((Integer) JsonPath.read(summary, "$.responded")).isEqualTo(2);
+        assertThat((Integer) JsonPath.read(summary, "$.refused")).isEqualTo(1);
+    }
+
+    @Test
     void mesmoNivelCorrigeOutroNivelSomaEAMensalidadeEhADeAgora() {
         // A fechou sem nível por R$ 1.500 (conta como nível 1). Agora: corrige o nível 1 e sobe para o 3.
         closed(a, 1, 497, 69, "2026-11-11T13:00:00Z");

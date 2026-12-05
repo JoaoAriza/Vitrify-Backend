@@ -288,7 +288,7 @@ public class Client {
     /** Já recebeu o primeiro contato (é daqui em diante que resultado e resposta fazem sentido). */
     public boolean wasContacted() {
         return switch (status) {
-            case ENVIADO, RESPONDEU, AMOSTRA_ACEITA, VIDEO_ENVIADO, FECHADO, RECUSOU, SEM_RESPOSTA -> true;
+            case ENVIADO, RESPONDEU, AMOSTRA_ACEITA, VIDEO_ENVIADO, FECHADO, RECUSOU, SEM_RESPOSTA, SEM_WHATSAPP -> true;
             case NOVO, VITRINE_GERADA, NA_FILA -> false;
         };
     }
@@ -301,8 +301,9 @@ public class Client {
     }
 
     /**
-     * Resultado registrado (§4.6): amostra aceita, fechou ou recusou. Registrar "amostra
-     * aceita" de novo depois do vídeo enviado não desfaz o envio.
+     * Resultado registrado (§4.6): amostra aceita, fechou, recusou ou WhatsApp não disponível.
+     * Registrar "amostra aceita" de novo depois do vídeo enviado não desfaz o envio. Sem WhatsApp,
+     * o telefone fica marcado assim (o mesmo campo do cadastro).
      */
     public void applyOutcome(ClientStatus result) {
         if (!wasContacted()) {
@@ -313,6 +314,10 @@ public class Client {
                 if (status != ClientStatus.VIDEO_ENVIADO) {
                     status = ClientStatus.AMOSTRA_ACEITA;
                 }
+            }
+            case SEM_WHATSAPP -> {
+                status = result;
+                whatsappEnabled = false;
             }
             case FECHADO, RECUSOU, SEM_RESPOSTA -> status = result;
             default -> throw new IllegalArgumentException("resultado inválido: " + result);
