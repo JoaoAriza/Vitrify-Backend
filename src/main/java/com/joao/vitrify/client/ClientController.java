@@ -10,8 +10,10 @@ import com.joao.vitrify.shared.error.ApiException;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -43,13 +45,16 @@ class ClientController {
         this.folders = folders;
     }
 
+    /** since/until (ISO-8601, ex.: 2026-12-05T03:00:00Z): no status atual desde [since, until). */
     @GetMapping
     PageResponse<ClientSummary> list(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) ClientStatus status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant since,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant until,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return clients.list(q, status, page, size);
+        return clients.list(q, status, since, until, page, size);
     }
 
     @PostMapping

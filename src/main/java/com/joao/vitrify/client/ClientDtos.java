@@ -142,6 +142,8 @@ public final class ClientDtos {
             boolean whatsappEnabled,
             boolean hasPhoto,
             ClientStatus status,
+            /* Desde quando está nesse status (data do evento que levou a ele). */
+            Instant statusSince,
             Instant updatedAt) {
     }
 

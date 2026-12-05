@@ -1,6 +1,7 @@
 package com.joao.vitrify.client;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,5 +48,20 @@ public interface ClientRepository extends JpaRepository<Client, UUID>, JpaSpecif
 
     static Specification<Client> withStatus(ClientStatus status) {
         return (root, cq, cb) -> status == null ? cb.conjunction() : cb.equal(root.get("status"), status);
+    }
+
+    /** No status atual desde [since, until): o início entra, o fim não. Os dois são opcionais. */
+    static Specification<Client> statusSinceBetween(Instant since, Instant until) {
+        return (root, cq, cb) -> {
+            var at = root.<Instant>get("statusSince");
+            var predicate = cb.conjunction();
+            if (since != null) {
+                predicate = cb.and(predicate, cb.greaterThanOrEqualTo(at, since));
+            }
+            if (until != null) {
+                predicate = cb.and(predicate, cb.lessThan(at, until));
+            }
+            return predicate;
+        };
     }
 }

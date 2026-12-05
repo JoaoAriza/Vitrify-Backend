@@ -1,6 +1,7 @@
 package com.joao.vitrify.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.jayway.jsonpath.JsonPath;
 import com.joao.vitrify.LoggedInIntegrationTest;
@@ -483,6 +484,81 @@ class ClientIntegrationTests extends LoggedInIntegrationTest {
             HttpResponse<String> page = api.get("/api/clients?size=1&page=1");
             assertThat((List<?>) read(page, "$.items")).hasSize(1);
             assertThat((Integer) read(page, "$.totalPages")).isEqualTo(2);
+        }
+
+        @Test
+        void listaMostraDesdeQuandoEstaNoStatusEFiltraPorDataEHora() {
+            String padaria = read(create(padaria()), "$.id");
+            Map<String, Object> body = padaria();
+            body.put("businessName", "Barbearia Navalha");
+            body.put("phone", "(43) 99876-5432");
+            String barbearia = read(create(body), "$.id");
+            // Padaria: nova, cadastrada em 01/12. Barbearia: cadastrada antes, mas recusou em 04/12 às 15:30
+            // — a data é a do resultado, não a do cadastro nem a da última edição.
+            jdbc.update("update client set created_at = '2026-12-01T10:00:00Z' where id = ?::uuid", padaria);
+            jdbc.update("update client set status = 'RECUSOU', created_at = '2026-11-20T08:00:00Z' where id = ?::uuid",
+                    barbearia);
+            jdbc.update("insert into outcome (client_id, result, refusal_reason, decided_at) "
+                    + "values (?::uuid, 'RECUSOU', 'PRECO', '2026-12-04T15:30:00Z')", barbearia);
+
+            List<Map<String, Object>> items = read(api.get("/api/clients"), "$.items");
+            assertThat(items).extracting(i -> i.get("businessName"), i -> i.get("statusSince")).contains(
+                    tuple("Padaria da Vila", "2026-12-01T10:00:00Z"),
+                    tuple("Barbearia Navalha", "2026-12-04T15:30:00Z"));
+
+            assertThat(names("/api/clients?since=2026-12-04T00:00:00Z&until=2026-12-05T00:00:00Z"))
+                    .containsExactly("Barbearia Navalha");
+            assertThat(names("/api/clients?until=2026-12-02T00:00:00Z")).containsExactly("Padaria da Vila");
+            // O início entra e o fim não: 15:30 em ponto está em "desde 15:30" e fora de "até 15:30".
+            assertThat(names("/api/clients?since=2026-12-04T15:30:00Z")).containsExactly("Barbearia Navalha");
+            assertThat(names("/api/clients?until=2026-12-04T15:30:00Z")).containsExactly("Padaria da Vila");
+            assertThat(names("/api/clients?status=RECUSOU&until=2026-12-04T15:30:00Z")).isEmpty();
+
+            HttpResponse<String> backwards = api.get("/api/clients?since=2026-12-05T00:00:00Z&until=2026-12-04T00:00:00Z");
+            assertThat(backwards.statusCode()).isEqualTo(400);
+            assertThat((String) read(backwards, "$.errors.since")).isEqualTo("A data inicial precisa ser antes da final.");
+        }
+
+        @Test
+        void dataDaVitrineGeradaEhAPrimeiraVitrineENaFilaContaOItemJaLiberado() {
+            String padaria = read(create(padaria()), "$.id");
+            Map<String, Object> body = padaria();
+            body.put("businessName", "Barbearia Navalha");
+            body.put("phone", "(43) 99876-5432");
+            String barbearia = read(create(body), "$.id");
+            jdbc.update("update client set status = 'VITRINE_GERADA' where id = ?::uuid", padaria);
+            jdbc.update("update client set status = 'NA_FILA' where id = ?::uuid", barbearia);
+            // Regerar a vitrine não muda o status: a data continua a da primeira.
+            showcase(padaria, 1, "2026-12-02T09:00:00Z");
+            showcase(padaria, 2, "2026-12-03T09:00:00Z");
+            String vitrine = showcase(barbearia, 1, "2026-12-01T09:00:00Z");
+            String queue = jdbc.queryForObject("""
+                    insert into daily_queue (queue_date, cap_applied, generated_at)
+                    values ('2020-01-01', 20, '2026-12-05T10:00:00Z') returning id::text""", String.class);
+            try {
+                // LIBERADO: já pode ser enviado, mas o cliente continua "Na fila".
+                jdbc.update("""
+                        insert into daily_queue_item (queue_id, client_id, showcase_id, position, selection_reason, status)
+                        values (?::uuid, ?::uuid, ?::uuid, 1, 'SCORE', 'LIBERADO')""", queue, barbearia, vitrine);
+
+                List<Map<String, Object>> items = read(api.get("/api/clients"), "$.items");
+                assertThat(items).extracting(i -> i.get("businessName"), i -> i.get("statusSince")).contains(
+                        tuple("Padaria da Vila", "2026-12-02T09:00:00Z"),
+                        tuple("Barbearia Navalha", "2026-12-05T10:00:00Z"));
+            } finally {
+                jdbc.update("delete from daily_queue where id = ?::uuid", queue);
+            }
+        }
+
+        private String showcase(String clientId, int version, String at) {
+            return jdbc.queryForObject("""
+                    insert into showcase (client_id, template_code, version, slug, data_snapshot, html, created_at)
+                    values (?::uuid, 'classico', ?, ?, '{}', '<html></html>', ?::timestamptz) returning id::text""",
+                    String.class, clientId, version, "slug-" + clientId + "-" + version, at);
+        }
+
+        private List<String> names(String path) {
+            return read(api.get(path), "$.items[*].businessName");
         }
 
         @Test

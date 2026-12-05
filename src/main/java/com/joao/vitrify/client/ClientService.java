@@ -16,6 +16,7 @@ import com.joao.vitrify.shared.i18n.RegionTimeZones;
 import com.joao.vitrify.shared.i18n.SupportedLocales;
 import com.joao.vitrify.shared.web.Urls;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -53,10 +54,16 @@ public class ClientService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ClientSummary> list(String query, ClientStatus status, int page, int size) {
+    public PageResponse<ClientSummary> list(String query, ClientStatus status, Instant since, Instant until,
+                                            int page, int size) {
+        if (since != null && until != null && !since.isBefore(until)) {
+            throw ApiException.invalidFields(Map.of("since", "A data inicial precisa ser antes da final."));
+        }
         var pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100),
                 Sort.by(Sort.Direction.DESC, "updatedAt"));
-        var spec = ClientRepository.matching(query).and(ClientRepository.withStatus(status));
+        var spec = ClientRepository.matching(query)
+                .and(ClientRepository.withStatus(status))
+                .and(ClientRepository.statusSinceBetween(since, until));
         return PageResponse.of(clients.findAll(spec, pageable).map(this::toSummary));
     }
 
@@ -334,6 +341,7 @@ public class ClientService {
                 c.isWhatsappEnabled(),
                 c.getPhotoPath() != null,
                 c.getStatus(),
+                c.getStatusSince(),
                 c.getUpdatedAt());
     }
 }

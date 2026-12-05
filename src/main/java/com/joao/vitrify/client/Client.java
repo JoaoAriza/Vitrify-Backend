@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -152,6 +153,13 @@ public class Client {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /**
+     * Desde quando está no status atual, tirado do histórico (view client_status_since, V24). Só
+     * leitura: é calculado ao carregar, então depois de mudar o status na mesma transação fica velho.
+     */
+    @Formula("(select v.status_since from client_status_since v where v.client_id = id)")
+    private Instant statusSince;
 
     protected Client() {
         // JPA
@@ -504,5 +512,9 @@ public class Client {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Instant getStatusSince() {
+        return statusSince;
     }
 }
