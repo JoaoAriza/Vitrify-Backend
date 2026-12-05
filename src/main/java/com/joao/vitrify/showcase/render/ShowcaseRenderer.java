@@ -111,7 +111,7 @@ public class ShowcaseRenderer {
         v.services = d.services() == null ? List.of() : d.services().stream()
                 .map(s -> new ShowcaseView.Service(s.name(), s.description(), prices(s.price()), s.includes()))
                 .toList();
-        v.hours = hours(d.openingHours(), locale, labels.get("closed"));
+        v.hours = hours(d.openingHours(), locale, labels.get("closed"), labels.get("open24h"));
 
         v.address = d.address();
         v.cityLine = cityLine(d.city(), d.region());
@@ -428,8 +428,11 @@ public class ShowcaseRenderer {
                 .toList();
     }
 
+    /** O dia todo no cadastro: é assim que a importação grava o "aberto 24 h" do Google. */
+    private static final TimeRange ALL_DAY = new TimeRange("00:00", "23:59");
+
     private static List<ShowcaseView.HourRow> hours(Map<Weekday, List<TimeRange>> hours, Locale locale,
-                                                    String closedLabel) {
+                                                    String closedLabel, String allDayLabel) {
         if (hours == null) {
             return List.of();
         }
@@ -439,6 +442,8 @@ public class ShowcaseRenderer {
             List<TimeRange> ranges = hours.get(day);
             if (ranges == null || ranges.isEmpty()) {
                 rows.add(new ShowcaseView.HourRow(name, closedLabel, true));
+            } else if (ranges.equals(List.of(ALL_DAY))) {
+                rows.add(new ShowcaseView.HourRow(name, allDayLabel, false));
             } else {
                 String text = ranges.stream().map(r -> r.open() + "–" + r.close()).collect(Collectors.joining(", "));
                 rows.add(new ShowcaseView.HourRow(name, text, false));

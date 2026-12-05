@@ -252,6 +252,31 @@ class ShowcaseRendererTest {
         assertThat(html).contains("<html lang=\"" + locale + "\">", ">" + services + "<", monday, cta);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "pt-PT, Aberto 24 horas",
+        "en,    Open 24 hours",
+        "es,    Abierto 24 horas",
+    })
+    void abertoODiaTodoAparecePorExtensoENaoComoMeiaNoiteAs2359(String locale, String allDay) {
+        ShowcaseData d = data(false, locale, "Canalizador");
+        Map<Weekday, List<TimeRange>> hours = new EnumMap<>(Weekday.class);
+        for (Weekday day : Weekday.values()) {
+            hours.put(day, List.of(new TimeRange("00:00", "23:59")));
+        }
+        hours.put(Weekday.SUN, List.of(new TimeRange("10:00", "14:00")));
+        ShowcaseData always = new ShowcaseData(d.businessName(), d.category(), d.city(), d.region(), d.countryCode(),
+                d.address(), d.phoneE164(), d.phoneDisplay(), d.whatsappEnabled(), d.email(), d.website(),
+                d.instagram(), d.facebook(), d.tagline(), d.about(), d.services(), hours, d.locale(), d.theme(),
+                false, 0, 0, d.year());
+
+        for (TemplateCode template : TemplateCode.values()) {
+            String html = renderer.render(template, always, RenderMode.INLINE, null);
+
+            assertThat(html).as(template.name()).contains(allDay, "10:00–14:00").doesNotContain("23:59");
+        }
+    }
+
     @Test
     void semWhatsappOBotaoViraLigarSemAbaNova() {
         ShowcaseData d = data(false, "pt-BR", "Navalha");
