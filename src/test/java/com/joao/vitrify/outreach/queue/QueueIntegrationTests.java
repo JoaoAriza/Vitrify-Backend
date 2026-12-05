@@ -220,6 +220,24 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void numeroSemWhatsAppDevolveAVagaECompletarFilaPuxaOutro() {
+        jdbc.update("update app_settings set daily_send_cap = 1");
+        String a = client("Padaria A", "(44) 99999-0001");
+        String today = today();
+        assertThat(open(itemId(today, "Padaria A")).statusCode()).isEqualTo(200);
+        client("Padaria B", "(44) 99999-0002");
+        assertThat(names(post("/api/queue/today/generate"))).as("limite de 1 já usado").containsExactly("Padaria A");
+
+        HttpResponse<String> outcome = api.put("/api/clients/" + a + "/outcome", "{\"result\":\"SEM_WHATSAPP\"}");
+        assertThat(outcome.statusCode()).as(outcome.body()).isEqualTo(200);
+
+        String completed = post("/api/queue/today/generate");
+        assertThat((Integer) JsonPath.read(completed, "$.sentToday")).as("a mensagem não saiu").isZero();
+        assertThat(names(completed)).containsExactlyInAnyOrder("Padaria A", "Padaria B");
+        assertThat(item(completed, "Padaria A").get("status")).isEqualTo("ENVIADO");
+    }
+
+    @Test
     void comAsDuasJanelasAbertasLiberaAQueFechaPrimeiro() {
         clock.set(Instant.parse("2026-12-02T14:10:00Z")); // 11:10 em SP (fecha 11:30); 14:10 em Lisboa (fecha 17:30)
         client("Pastelaria PT", "Padaria", "PT", "Lisboa", "912 345 678", "Europe/Lisbon", true);

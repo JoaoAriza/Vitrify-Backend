@@ -10,7 +10,17 @@ import org.springframework.data.repository.query.Param;
 
 public interface ContactAttemptRepository extends JpaRepository<ContactAttempt, UUID> {
 
-    long countByKindAndUndoneFalseAndSentAtGreaterThanEqual(ContactKind kind, Instant since);
+    /**
+     * Primeiros contatos que ocupam vaga no limite do dia: os não desfeitos desde "since", menos os
+     * de quem ficou "WhatsApp não disponível" (a mensagem não saiu, a vaga volta).
+     */
+    @Query("""
+            select count(c) from ContactAttempt c
+            where c.kind = com.joao.vitrify.outreach.contact.ContactKind.AMOSTRA and c.undone = false
+              and c.sentAt >= :since
+              and c.clientId not in (select cl.id from Client cl
+                                     where cl.status = com.joao.vitrify.client.ClientStatus.SEM_WHATSAPP)""")
+    long countFirstContactsTakingSlot(@Param("since") Instant since);
 
     Optional<ContactAttempt> findFirstByKindAndUndoneFalseOrderBySentAtDesc(ContactKind kind);
 

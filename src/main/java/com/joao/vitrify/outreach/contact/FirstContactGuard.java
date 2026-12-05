@@ -24,7 +24,8 @@ import org.springframework.stereotype.Component;
  *   <li>telefone com WhatsApp;</li>
  *   <li>nunca recebeu primeiro contato — nem o mesmo telefone ou place_id em outro cadastro;</li>
  *   <li>limite diário de primeiros contatos (padrão 20, teto 50 no código; metade com o freio
- *       de qualidade ligado), no fuso do dono;</li>
+ *       de qualidade ligado), no fuso do dono; número que ficou "WhatsApp não disponível" devolve
+ *       a vaga;</li>
  *   <li>intervalo mínimo entre primeiros contatos (padrão 3 min);</li>
  *   <li>janela do cliente (no fuso dele) aberta agora e dentro da minha disponibilidade: o horário
  *       de funcionamento do cadastro; sem ele, a janela padrão das Configurações.</li>
@@ -133,7 +134,8 @@ public class FirstContactGuard {
         ZoneId zone = settings.ownerZone();
         // "Hoje" é o dia no fuso do dono (HANDOFF §4.9), não o dia em UTC.
         Instant startOfDay = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant();
-        long sentToday = attempts.countByKindAndUndoneFalseAndSentAtGreaterThanEqual(ContactKind.AMOSTRA, startOfDay);
+        // Número sem WhatsApp não ocupa vaga: a mensagem não saiu (decisão do dono, 05/12).
+        long sentToday = attempts.countFirstContactsTakingSlot(startOfDay);
         QualityBrake.Status brakeStatus = brake.status(settings, now);
         int cap = brakeStatus.apply(settings.effectiveDailyCap());
 

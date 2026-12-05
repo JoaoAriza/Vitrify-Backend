@@ -428,14 +428,19 @@ public class QueueService {
         client.markQueued();
     }
 
-    /** Quantos de cada categoria + cidade já estão na fila hoje (pendentes ou enviados). */
+    /**
+     * Quantos de cada categoria + cidade já estão na fila hoje (pendentes ou enviados). Enviado para
+     * número sem WhatsApp não conta: a mensagem não chegou.
+     */
     private Map<String, Integer> groupCounts(List<QueueItem> queueItems) {
         List<UUID> ids = queueItems.stream()
                 .filter(i -> i.isPending() || i.getStatus() == QueueItem.Status.ENVIADO)
                 .map(QueueItem::getClientId).toList();
         Map<String, Integer> counts = new HashMap<>();
         for (Client client : clients.findAllById(ids)) {
-            counts.merge(QueueSelector.groupOf(client.getCategory(), client.getCity()), 1, Integer::sum);
+            if (client.getStatus() != ClientStatus.SEM_WHATSAPP) {
+                counts.merge(QueueSelector.groupOf(client.getCategory(), client.getCity()), 1, Integer::sum);
+            }
         }
         return counts;
     }
