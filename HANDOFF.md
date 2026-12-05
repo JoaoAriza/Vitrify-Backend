@@ -362,11 +362,12 @@ Origem `MAPS` (importado) ou `MANUAL` (indicação). Campos:
 
 - **Funil**: `NOVO → VITRINE_GERADA → NA_FILA → ENVIADO → RESPONDEU → AMOSTRA_ACEITA →
   VIDEO_ENVIADO → FECHADO`. Saídas laterais a qualquer momento depois de `ENVIADO`:
-  `RECUSOU` ou `SEM_RESPOSTA`. `AMOSTRA_ACEITA` = o cliente gostou da prévia (libera o vídeo);
-  `FECHADO` = virou venda.
+  `RECUSOU`, `SEM_RESPOSTA` ou `SEM_WHATSAPP`. `AMOSTRA_ACEITA` = o cliente gostou da prévia
+  (libera o vídeo); `FECHADO` = virou venda; `SEM_WHATSAPP` = o número não tem WhatsApp e a
+  mensagem não saiu (marca o telefone sem WhatsApp e fica fora das taxas e do freio).
 - `SEM_RESPOSTA` automático após N dias sem atualização (`@Scheduled` diário; N em
   Configurações, default 7).
-- **Registrar resultado**: amostra aceita, fechou ou recusou; data; motivo da recusa (`JA_TEM_SITE`, `PRECO`,
+- **Registrar resultado**: amostra aceita, fechou, recusou ou WhatsApp não disponível; data; motivo da recusa (`JA_TEM_SITE`, `PRECO`,
   `SEM_INTERESSE`, `SEM_TEMPO_AGORA`, `NAO_E_O_DONO`, `BLOQUEOU_OU_DENUNCIOU`, `OUTRO` + texto), valor fechado + moeda
   (opcional; moeda padrão do país), modelo escolhido pelo cliente, notas.
 - **Timeline por cliente** com todas as interações.
@@ -442,8 +443,11 @@ envio. Cloud API da Meta descartada (custo por mensagem + política exige opt-in
 **Ordem de liberação durante o dia**
 - Entre os itens com janela aberta agora, libera primeiro o que **fecha a janela mais cedo**
   (ex.: Portugal antes do Brasil); empate → ordem da fila.
-- Janela padrão do cliente: dias úteis, 09:00–11:30 e 14:00–17:30 no fuso dele. Minha
-  disponibilidade padrão: dias úteis, 08:00–19:00 `America/Sao_Paulo`. Ambas configuráveis.
+- Janela do cliente: o **horário de funcionamento do cadastro**, no fuso dele (dia sem horário =
+  fechado; faixa que passa da meia-noite continua no dia seguinte). Sem horário no cadastro, a
+  janela padrão: dias úteis, 09:00–11:30 e 14:00–17:30 no fuso dele (a fila avisa "janela
+  padrão"). Minha disponibilidade padrão: dias úteis, 08:00–19:00 `America/Sao_Paulo`. A janela
+  padrão e a disponibilidade são configuráveis.
 - Fuso do cliente: `time_zone` (IANA) no cadastro — campo de fuso do Places (`timeZone` ou
   `utcOffsetMinutes`; conferir no field mask, o SKU já é Enterprise) ou Time Zone API
   (Essentials, 10.000/mês grátis). País com um fuso só usa o padrão do país; na Austrália vale o
@@ -517,7 +521,7 @@ contact_attempt   id, client_id fk, showcase_id fk null, queue_item_id fk null, 
                   (AMOSTRA|VIDEO|TEXTO), channel, phone_e164, locale, template_id fk,
                   message_rendered, sent_at, undone
                   (todo envio gera um registro aqui; kind = AMOSTRA é o que conta no limite)
-outcome           id, client_id fk, result (AMOSTRA_ACEITA|FECHADO|RECUSOU|SEM_RESPOSTA), refusal_reason,
+outcome           id, client_id fk, result (AMOSTRA_ACEITA|FECHADO|RECUSOU|SEM_RESPOSTA|SEM_WHATSAPP), refusal_reason,
                   refusal_note, deal_value numeric(12,2), currency, chosen_template,
                   decided_at, notes
 do_not_contact    id, phone_e164 null, place_id null, reason, created_at

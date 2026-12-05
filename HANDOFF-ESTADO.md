@@ -155,6 +155,8 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Limite dos detalhes do lugar em Configurações** (antes só no `.env`) e botão **"Buscar no Google"** nas comodidades do cadastro, para quem ficou sem (1 consulta de detalhes) | V20, `search/ClientGoogleDetails`, `Frontend clients/form/AmenitiesEditor` |
 | **Verificação na web**: depois de cada busca, quem está sem site no Maps é pesquisado pelo nome (Tavily), e um classificador só de regras separa o site e os perfis dele dos guias que só citam o nome, abrindo a página inicial do candidato para ver o telefone ou a cidade; sem prova, fica "Confira". Botão nos resultados e no cadastro. Trava e limite próprios (900) | `search/web/*`, `search/WebChecker`, `WebChecks`, V21 `web_check`, `Frontend search/WebLinks`, `WebCheckStatus`, `clients/form/WebFinder` |
 | **Primeiro contato só com texto** (opção em Configurações; o padrão continua texto + imagem): uma mensagem que pede para mandar o vídeo, nos 8 idiomas; relatório compara a resposta dos dois jeitos | V22 `first_contact_text_only`, `contact_attempt.text_only`, `TemplatePurpose.CONVITE`, `ReportService` (`dim=message`) |
+| **Janela pelo horário de funcionamento** (05/12): a fila manda para o cliente enquanto o negócio está aberto (horário do cadastro, no fuso dele, cruzado com a minha disponibilidade); sem horário, a janela padrão, e o item da fila avisa | `outreach/contact/SendWindows`, `FirstContactGuard.windowsOf`, `Frontend pages/QueuePage` |
+| **Resultado "WhatsApp não disponível"** (05/12): marca o telefone sem WhatsApp, bloqueia conversa e proposta, e fica fora das taxas dos relatórios e do freio. A V23 passou para ele os "Recusou: outro" com essa nota (3 clientes de 04/12) | `outcome/*`, `report/ReportService.cohort`, `QualityBrake`, V23, `Frontend outcome/OutcomeForm` |
 | Correções: 502 em todas as telas (a JVM caía: ver §9, threads virtuais), 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
 
 **Situação real:** a chave do Google está configurada no PC do dono (faturamento do Google Cloud
@@ -254,10 +256,9 @@ resultados, 2 requisições, a cota contou certo.
 - **Imagem do primeiro contato no WhatsApp**: vai o PNG da página inteira no celular (780 px de largura
   por até 14.000 de altura). O WhatsApp costuma reduzir imagem grande, e ela pode chegar ilegível. Falta
   ele abrir uma conversa já enviada e conferir; se estiver ruim, a ideia é mandar só as primeiras telas.
-- **Botão "Não tem WhatsApp" na fila** (ideia de 04/12): 2 dos 7 primeiros envios do dia eram números sem
-  WhatsApp. Passados os 10 s do "Desfazer", ele só pôde registrar como recusa "Outro", que conta como
-  resposta nos relatórios. O botão marcaria o telefone, tiraria da fila e o envio deixaria de contar.
-  Falta ele decidir se a vaga do dia volta (mexe na trava de envios).
+- **Vaga do dia quando o número não tem WhatsApp**: o resultado "WhatsApp não disponível" (05/12) marca
+  o telefone e tira o envio das taxas, mas o envio continua contando no limite do dia. Falta ele decidir
+  se a vaga volta (mexe na trava de envios).
 - **Apagar um resultado registrado errado**: hoje só dá para registrar outro por cima. Um "amostra aceita"
   clicado sem querer continua contando como aceite nos relatórios.
 - Comparar no relatório o primeiro contato só texto com o que leva imagem, depois de umas dezenas
