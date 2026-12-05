@@ -364,7 +364,8 @@ Origem `MAPS` (importado) ou `MANUAL` (indicação). Campos:
   VIDEO_ENVIADO → FECHADO`. Saídas laterais a qualquer momento depois de `ENVIADO`:
   `RECUSOU`, `SEM_RESPOSTA` ou `SEM_WHATSAPP`. `AMOSTRA_ACEITA` = o cliente gostou da prévia
   (libera o vídeo); `FECHADO` = virou venda; `SEM_WHATSAPP` = o número não tem WhatsApp e a
-  mensagem não saiu (marca o telefone sem WhatsApp e fica fora das taxas e do freio).
+  mensagem não saiu (marca o telefone sem WhatsApp, fica fora das taxas e do freio e devolve a
+  vaga do dia).
 - `SEM_RESPOSTA` automático após N dias sem atualização (`@Scheduled` diário; N em
   Configurações, default 7).
 - **Registrar resultado**: amostra aceita, fechou, recusou ou WhatsApp não disponível; data; motivo da recusa (`JA_TEM_SITE`, `PRECO`,
@@ -457,7 +458,9 @@ envio. Cloud API da Meta descartada (custo por mensagem + política exige opt-in
 
 **Trava de limite (no backend, não só na tela)**
 - **Limite diário de primeiros contatos**: padrão **20**, ajustável de 1 a 50 em Configurações.
-  **Teto de 50 fixo no código** — passar disso exige mudar o código, de propósito.
+  **Teto de 50 fixo no código** — passar disso exige mudar o código, de propósito. Envio para
+  número que ficou "WhatsApp não disponível" não conta (a mensagem não saiu; decisão do dono em
+  05/12/2026): a vaga volta, e "Completar fila" traz mais um. Também não conta na diversidade.
 - **Intervalo mínimo** entre primeiros contatos: padrão **3 min**.
 - Conta todo primeiro contato (`kind = AMOSTRA`), de qualquer tela. **Não contam**: resposta para
   quem já respondeu, envio do vídeo, mensagens de negociação.
