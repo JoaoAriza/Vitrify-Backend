@@ -200,6 +200,26 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void comHorarioDeFuncionamentoAJanelaEOHorarioDoCadastro() {
+        noInterval();
+        clock.set(Instant.parse("2026-12-02T15:00:00Z")); // qua 12:00 em SP: a janela padrão está no almoço
+        client("Padaria sem horário", "(44) 99999-0001");
+        String open = client("Padaria aberta", "(44) 99999-0002");
+        jdbc.update("update client set opening_hours = ?::jsonb where id = ?::uuid",
+                "{\"WED\":[{\"open\":\"07:00\",\"close\":\"18:00\"}]}", open);
+
+        String started = post("/api/queue/today/start");
+
+        assertThat(names(started, "LIBERADO")).containsExactly("Padaria aberta");
+        Map<String, Object> withHours = item(started, "Padaria aberta");
+        assertThat(withHours.get("openingHours")).isEqualTo(true);
+        assertThat(withHours.get("windowClosesAt")).isEqualTo("2026-12-02T21:00:00Z"); // 18:00, quando fecha
+        Map<String, Object> withoutHours = item(started, "Padaria sem horário");
+        assertThat(withoutHours.get("openingHours")).isEqualTo(false);
+        assertThat(withoutHours.get("windowOpensAt")).isEqualTo("2026-12-02T17:00:00Z"); // 14:00, a janela padrão
+    }
+
+    @Test
     void comAsDuasJanelasAbertasLiberaAQueFechaPrimeiro() {
         clock.set(Instant.parse("2026-12-02T14:10:00Z")); // 11:10 em SP (fecha 11:30); 14:10 em Lisboa (fecha 17:30)
         client("Pastelaria PT", "Padaria", "PT", "Lisboa", "912 345 678", "Europe/Lisbon", true);

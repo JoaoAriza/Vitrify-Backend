@@ -411,7 +411,7 @@ public class QueueService {
             if (client == null || postpones > QueueSelector.MAX_AUTOMATIC_POSTPONES) {
                 continue;
             }
-            SendWindows windows = SendWindows.of(ctx.settings(), guard.zoneOf(client, ctx.settings()));
+            SendWindows windows = guard.windowsOf(client, ctx.settings());
             if (windows.between(ctx.now(), ctx.endOfDay()).isEmpty()) {
                 continue; // sem sobreposição hoje: fica para quando houver
             }
@@ -522,7 +522,7 @@ public class QueueService {
 
     private QueueDtos.Item itemView(QueueItem item, Client client, Ctx ctx) {
         ZoneId clientZone = guard.zoneOf(client, ctx.settings());
-        SendWindows windows = SendWindows.of(ctx.settings(), clientZone);
+        SendWindows windows = guard.windowsOf(client, ctx.settings());
         Optional<SendWindows.Interval> open = windows.openAt(ctx.now());
         Instant opensAt = open.isPresent() ? null
                 : windows.next(ctx.now(), FirstContactGuard.WINDOW_HORIZON).map(SendWindows.Interval::start).orElse(null);
@@ -555,7 +555,7 @@ public class QueueService {
                 item.getSelectionReason(), item.getPosition(), item.getPostponeCount(), item.getPriorityScore(),
                 item.getReleasedAt(), item.getSentAt(), item.getSkipReason(), message, showcaseId,
                 textOnly ? null : pngUrl(showcaseId), open.isPresent(),
-                open.map(SendWindows.Interval::end).orElse(null), opensAt,
+                open.map(SendWindows.Interval::end).orElse(null), opensAt, windows.fromOpeningHours(),
                 blockers, sent == null ? null : sent.getId(), sent == null ? null : sent.undoDeadline(),
                 followUp, textOnly);
     }
@@ -671,7 +671,7 @@ public class QueueService {
     }
 
     private SendWindows windowsOf(Client client, Ctx ctx) {
-        return SendWindows.of(ctx.settings(), guard.zoneOf(client, ctx.settings()));
+        return guard.windowsOf(client, ctx.settings());
     }
 
     private static String pngUrl(UUID showcaseId) {

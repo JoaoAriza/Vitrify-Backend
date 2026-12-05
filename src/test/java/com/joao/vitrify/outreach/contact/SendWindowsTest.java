@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.joao.vitrify.client.TimeRange;
+import com.joao.vitrify.client.Weekday;
 import com.joao.vitrify.settings.AppSettings;
 import com.joao.vitrify.settings.AppSettings.Slot;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** Janela do cliente (fuso dele) × minha disponibilidade (meu fuso) — HANDOFF §4.9. */
@@ -75,6 +78,81 @@ class SendWindowsTest {
         // Sexta 18h: o próximo é segunda 09:00 (fim de semana não é dia útil).
         assertThat(br.next(friday18h, Duration.ofDays(8))).map(SendWindows.Interval::start)
                 .contains(Instant.parse("2026-12-07T12:00:00Z"));
+    }
+
+    // ── Horário de funcionamento do cadastro ──────────────────────────────────
+
+    private static final ZoneId SAO_PAULO = ZoneId.of("America/Sao_Paulo");
+    private static final Instant WEDNESDAY = Instant.parse("2026-12-02T03:00:00Z"); // 00:00 em SP
+
+    /** Como a do dono hoje: seg–sex, o dia inteiro. */
+    private static AppSettings anyTimeOnWeekdays() {
+        AppSettings settings = defaults();
+        when(settings.getOwnerAvailability()).thenReturn(new AppSettings.OwnerAvailability("America/Sao_Paulo",
+                WEEKDAYS, List.of(new Slot("00:00", "23:59"))));
+        return settings;
+    }
+
+    private static TimeRange range(String open, String close) {
+        return new TimeRange(open, close);
+    }
+
+    @Test
+    void comHorarioDeFuncionamentoAJanelaEOHorarioDoClienteENaoAPadrao() {
+        SendWindows windows = SendWindows.of(defaults(), SAO_PAULO,
+                Map.of(Weekday.WED, List.of(range("10:00", "12:00"), range("13:00", "18:00"))));
+
+        assertThat(windows.fromOpeningHours()).isTrue();
+        // A pausa do almoço fica de fora; a janela padrão (09:00–11:30 e 14:00–17:30) não conta.
+        assertThat(windows.between(WEDNESDAY, WEDNESDAY.plus(Duration.ofDays(1)))).containsExactly(
+                new SendWindows.Interval(Instant.parse("2026-12-02T13:00:00Z"), Instant.parse("2026-12-02T15:00:00Z")),
+                new SendWindows.Interval(Instant.parse("2026-12-02T16:00:00Z"), Instant.parse("2026-12-02T21:00:00Z")));
+    }
+
+    @Test
+    void diaSemHorarioEDiaFechado() {
+        SendWindows windows = SendWindows.of(defaults(), SAO_PAULO, Map.of(Weekday.MON, List.of(range("09:00", "18:00"))));
+
+        assertThat(windows.between(WEDNESDAY, WEDNESDAY.plus(Duration.ofDays(1)))).isEmpty();
+        assertThat(windows.next(WEDNESDAY, Duration.ofDays(8))).map(SendWindows.Interval::start)
+                .contains(Instant.parse("2026-12-07T12:00:00Z"));
+    }
+
+    @Test
+    void semNenhumaFaixaValeAJanelaPadrao() {
+        List<SendWindows.Interval> padrao = windows("America/Sao_Paulo")
+                .between(WEDNESDAY, WEDNESDAY.plus(Duration.ofDays(1)));
+
+        for (Map<Weekday, List<TimeRange>> none : List.of(Map.<Weekday, List<TimeRange>>of(),
+                Map.of(Weekday.MON, List.<TimeRange>of()))) {
+            SendWindows windows = SendWindows.of(defaults(), SAO_PAULO, none);
+            assertThat(windows.fromOpeningHours()).isFalse();
+            assertThat(windows.between(WEDNESDAY, WEDNESDAY.plus(Duration.ofDays(1)))).isEqualTo(padrao);
+        }
+        assertThat(SendWindows.of(defaults(), SAO_PAULO, null).fromOpeningHours()).isFalse();
+    }
+
+    @Test
+    void horarioQueViraAMeiaNoiteContinuaAbertoDepoisDela() {
+        SendWindows windows = SendWindows.of(anyTimeOnWeekdays(), SAO_PAULO,
+                Map.of(Weekday.WED, List.of(range("18:00", "02:00"))));
+        Instant thursday1am = Instant.parse("2026-12-03T04:00:00Z");
+
+        assertThat(windows.openAt(thursday1am)).map(SendWindows.Interval::end)
+                .contains(Instant.parse("2026-12-03T05:00:00Z"));
+        assertThat(windows.openAt(Instant.parse("2026-12-03T06:00:00Z"))).isEmpty();
+    }
+
+    @Test
+    void barbeariaDeBrisbaneAbreNaMinhaNoite() {
+        // O caso real: aberta de 09:00 às 17:00 lá é das 20:00 às 04:00 em São Paulo.
+        Instant monday = Instant.parse("2026-11-30T03:00:00Z");
+        SendWindows windows = SendWindows.of(anyTimeOnWeekdays(), ZoneId.of("Australia/Brisbane"),
+                Map.of(Weekday.TUE, List.of(range("09:00", "17:00"))));
+
+        assertThat(windows.between(monday, monday.plus(Duration.ofDays(2)))).containsExactly(
+                new SendWindows.Interval(Instant.parse("2026-11-30T23:00:00Z"), Instant.parse("2026-12-01T02:59:00Z")),
+                new SendWindows.Interval(Instant.parse("2026-12-01T03:00:00Z"), Instant.parse("2026-12-01T07:00:00Z")));
     }
 
     @Test

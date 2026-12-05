@@ -26,7 +26,8 @@ import org.springframework.stereotype.Component;
  *   <li>limite diário de primeiros contatos (padrão 20, teto 50 no código; metade com o freio
  *       de qualidade ligado), no fuso do dono;</li>
  *   <li>intervalo mínimo entre primeiros contatos (padrão 3 min);</li>
- *   <li>janela do cliente (no fuso dele) aberta agora e dentro da minha disponibilidade.</li>
+ *   <li>janela do cliente (no fuso dele) aberta agora e dentro da minha disponibilidade: o horário
+ *       de funcionamento do cadastro; sem ele, a janela padrão das Configurações.</li>
  * </ol>
  * Quem registra o envio precisa segurar o lock da fila do dia (QueueService.open) na mesma
  * transação: senão duas chamadas simultâneas passariam juntas pela última vaga.
@@ -90,7 +91,7 @@ public class FirstContactGuard {
         }
 
         ZoneId clientZone = zoneOf(client, settings);
-        SendWindows windows = SendWindows.of(settings, clientZone);
+        SendWindows windows = windowsOf(client, settings);
         Optional<SendWindows.Interval> open = windows.openAt(now);
         Instant opensAt = null;
         if (open.isEmpty()) {
@@ -98,6 +99,9 @@ public class FirstContactGuard {
             if (next.isPresent()) {
                 opensAt = next.get().start();
                 blockers.add(windowClosedMessage(opensAt, now, ownerZone, clientZone));
+            } else if (windows.fromOpeningHours()) {
+                blockers.add("O horário de funcionamento do cliente não cruza com a sua disponibilidade na próxima "
+                        + "semana — confira o horário no cadastro ou a sua disponibilidade em Configurações.");
             } else {
                 blockers.add("A janela do cliente não cruza com o seu horário de envio na próxima semana — "
                         + "ajuste as janelas em Configurações.");
@@ -142,6 +146,14 @@ public class FirstContactGuard {
             }
         }
         return new DailyCount(sentToday, cap, nextAllowedAt, brakeStatus);
+    }
+
+    /**
+     * Quando dá para mandar para este cliente: o horário de funcionamento dele (sem horário no
+     * cadastro, a janela padrão) cruzado com a minha disponibilidade.
+     */
+    public SendWindows windowsOf(Client client, AppSettings settings) {
+        return SendWindows.of(settings, zoneOf(client, settings), client.getOpeningHours());
     }
 
     /**

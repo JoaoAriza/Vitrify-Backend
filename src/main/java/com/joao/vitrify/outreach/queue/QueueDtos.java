@@ -44,6 +44,7 @@ final class QueueDtos {
      * @param windowOpen     a janela do cliente está aberta agora (e eu disponível)
      * @param windowClosesAt quando a janela aberta agora fecha
      * @param windowOpensAt  se fechada: a próxima abertura (null = nenhuma na próxima semana)
+     * @param openingHours   a janela é o horário de funcionamento do cadastro (false = a janela padrão)
      * @param blockers       o que impede o envio deste cliente (além do limite/intervalo do dia)
      * @param contactId      envio registrado (ENVIADO), para o "desfazer"
      * @param followUp       frase de benefícios para depois da imagem (null sem template ou só texto)
@@ -72,6 +73,7 @@ final class QueueDtos {
             boolean windowOpen,
             Instant windowClosesAt,
             Instant windowOpensAt,
+            boolean openingHours,
             List<String> blockers,
             UUID contactId,
             Instant undoUntil,
