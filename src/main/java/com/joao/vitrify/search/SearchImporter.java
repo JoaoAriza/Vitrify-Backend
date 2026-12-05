@@ -197,7 +197,8 @@ class SearchImporter {
             } else if (host != null && (host.equals("facebook.com") || host.endsWith(".facebook.com")
                     || host.equals("fb.com") || host.equals("fb.me"))) {
                 facebook = result.getWebsiteUri();
-            } else {
+            } else if (!LeadScore.isWhatsapp(host)) {
+                // Um wa.me no lugar do site não é site: o WhatsApp já é o botão principal da vitrine.
                 website = result.getWebsiteUri();
             }
         }

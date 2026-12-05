@@ -59,6 +59,11 @@ public final class LeadScore {
         return Math.min(100, score);
     }
 
+    /** Link de conversa do WhatsApp (wa.me/…, api.whatsapp.com/send…), pelo host de {@link #host}. */
+    static boolean isWhatsapp(String host) {
+        return host != null && (host.equals("wa.me") || host.equals("whatsapp.com") || host.endsWith(".whatsapp.com"));
+    }
+
     /** Host em minúsculas, sem "www." — null se não der para ler a URL. */
     static String host(String url) {
         try {
