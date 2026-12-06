@@ -134,6 +134,10 @@ public class Client {
     @Column(name = "show_google_rating", nullable = false)
     private boolean showGoogleRating;
 
+    /** Vai até o cliente e não recebe ninguém no local (eletricista, encanador…) (V26). */
+    @Column(name = "serves_at_customer", nullable = false)
+    private boolean servesAtCustomer;
+
     /** Fundo do topo (foto ou vídeo) com o texto por cima — as caixas do cadastro (V12). */
     @Column(name = "hero_media_enabled", nullable = false)
     private boolean heroMediaEnabled;
@@ -216,6 +220,7 @@ public class Client {
         this.galleryVideosEnabled = f.galleryVideosEnabled();
         this.testimonials = f.testimonials();
         this.legalInfo = f.legalInfo();
+        this.servesAtCustomer = f.servesAtCustomer();
     }
 
     /** O que veio do Google na importação (não muda pelo formulário). */
@@ -263,6 +268,10 @@ public class Client {
 
     public boolean isShowGoogleRating() {
         return showGoogleRating;
+    }
+
+    public boolean isServesAtCustomer() {
+        return servesAtCustomer;
     }
 
     /** Funil (§4.6): a primeira vitrine tira o cliente de NOVO. Regerar não mexe no status. */

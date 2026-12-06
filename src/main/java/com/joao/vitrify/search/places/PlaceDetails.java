@@ -36,15 +36,19 @@ public record PlaceDetails(
         Boolean restroom,
         Accessibility accessibilityOptions,
         Payment paymentOptions,
-        Parking parkingOptions) {
+        Parking parkingOptions,
+        Boolean pureServiceAreaBusiness) {
 
-    /** O field mask da consulta: exatamente os campos acima (nomes conferidos no discovery do Places). */
+    /**
+     * O field mask da consulta: exatamente os campos acima (nomes conferidos no discovery do Places).
+     * pureServiceAreaBusiness é da faixa Pro, como accessibilityOptions, que já vinha: não muda o preço.
+     */
     public static final String FIELD_MASK = "id,rating,userRatingCount,googleMapsUri,"
             + "dineIn,takeout,delivery,curbsidePickup,reservable,"
             + "servesBreakfast,servesBrunch,servesLunch,servesDinner,servesCoffee,servesDessert,"
             + "servesVegetarianFood,servesBeer,servesWine,servesCocktails,menuForChildren,"
             + "outdoorSeating,liveMusic,goodForChildren,goodForGroups,allowsDogs,restroom,"
-            + "accessibilityOptions,paymentOptions,parkingOptions";
+            + "accessibilityOptions,paymentOptions,parkingOptions,pureServiceAreaBusiness";
 
     public record Accessibility(Boolean wheelchairAccessibleEntrance, Boolean wheelchairAccessibleParking,
                                 Boolean wheelchairAccessibleRestroom, Boolean wheelchairAccessibleSeating) {

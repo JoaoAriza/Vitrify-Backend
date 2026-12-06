@@ -622,6 +622,7 @@ class SearchIntegrationTests extends LoggedInIntegrationTest {
         assertThat((Integer) JsonPath.read(client, "$.googleRatingCount")).isEqualTo(443);
         assertThat((String) JsonPath.read(client, "$.googleMapsUri")).isEqualTo("https://maps.google.com/?cid=1001");
         assertThat((Boolean) JsonPath.read(client, "$.showGoogleRating")).isTrue(); // nota ≥ 4,0
+        assertThat((Boolean) JsonPath.read(client, "$.servesAtCustomer")).isFalse(); // padaria recebe o cliente
         // Uma consulta só (importar de novo não consulta), com o field mask e a chave no header.
         google.verify(1, getRequestedFor(urlPathEqualTo("/v1/places/ChIJ-teste-pao-quente"))
                 .withHeader("X-Goog-FieldMask", equalTo(com.joao.vitrify.search.places.PlaceDetails.FIELD_MASK))

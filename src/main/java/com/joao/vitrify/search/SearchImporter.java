@@ -217,7 +217,16 @@ class SearchImporter {
                 result.getPhoneInternational(),
                 null, null, website, instagram, facebook, null, null, List.of(),
                 result.getOpeningHours(), null, null, DEFAULT_THEME, null, null,
-                details == null ? List.of() : details.amenities(), null, null, null, null, null, null);
+                details == null ? List.of() : details.amenities(), null, null, null, null, null, null,
+                servesAtCustomer(details));
+    }
+
+    /**
+     * O Google só marca quem esconde o endereço ("pure service area business"). Eletricista e encanador
+     * com endereço no Maps também vão até o cliente: sem a marca, quem decide é o ramo (null).
+     */
+    static Boolean servesAtCustomer(PlaceDetails details) {
+        return details != null && Boolean.TRUE.equals(details.pureServiceAreaBusiness()) ? Boolean.TRUE : null;
     }
 
     private static String sureUrl(WebPresence.Link link) {

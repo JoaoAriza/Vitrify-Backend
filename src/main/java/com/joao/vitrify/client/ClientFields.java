@@ -35,5 +35,6 @@ public record ClientFields(
         boolean galleryPhotosEnabled,
         boolean galleryVideosEnabled,
         List<Testimonial> testimonials,
-        String legalInfo) {
+        String legalInfo,
+        boolean servesAtCustomer) {
 }

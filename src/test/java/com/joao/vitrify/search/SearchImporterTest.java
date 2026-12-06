@@ -3,9 +3,12 @@ package com.joao.vitrify.search;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.joao.vitrify.client.ClientDtos.ClientRequest;
+import com.joao.vitrify.search.places.PlaceDetails;
 import java.time.Instant;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.json.JsonMapper;
 
 /** O que o "site" do Google vira no cadastro importado (sem subir o Spring). */
 class SearchImporterTest {
@@ -30,5 +33,18 @@ class SearchImporterTest {
 
         assertThat(request.website()).isEqualTo(website);
         assertThat(request.instagram()).isEqualTo(instagram);
+    }
+
+    @Test
+    void soAMarcaDoGoogleDeQueAtendeNoClienteVemMarcadaSemElaDecideORamo() {
+        JsonMapper json = JsonMapper.builder().build();
+
+        assertThat(SearchImporter.servesAtCustomer(
+                json.readValue("{\"pureServiceAreaBusiness\":true}", PlaceDetails.class))).isTrue();
+        assertThat(SearchImporter.servesAtCustomer(
+                json.readValue("{\"pureServiceAreaBusiness\":false}", PlaceDetails.class))).isNull();
+        assertThat(SearchImporter.servesAtCustomer(json.readValue("{}", PlaceDetails.class))).isNull();
+        assertThat(SearchImporter.servesAtCustomer(null)).isNull();
+        assertThat(PlaceDetails.FIELD_MASK).endsWith(",pureServiceAreaBusiness");
     }
 }

@@ -57,7 +57,9 @@ public final class ClientDtos {
             /* "O que dizem os clientes"; null = nenhum (telas antigas não mandam) */
             @Size(max = 6, message = "No máximo 6 depoimentos.") List<@Valid Testimonial> testimonials,
             /* razão social, CNPJ/NIF/VAT, registro: aparece no rodapé da vitrine */
-            @Size(max = 300, message = "No máximo 300 caracteres.") String legalInfo) {
+            @Size(max = 300, message = "No máximo 300 caracteres.") String legalInfo,
+            /* Vai até o cliente e não recebe ninguém no local; null = pelo ramo (eletricista, encanador) */
+            Boolean servesAtCustomer) {
     }
 
     /** Foto ou vídeo do fundo do topo / da galeria (os arquivos já re-encodados). */
@@ -128,7 +130,8 @@ public final class ClientDtos {
             /* fundo do topo primeiro, depois a galeria na ordem de envio */
             List<MediaItem> media,
             List<Testimonial> testimonials,
-            String legalInfo) {
+            String legalInfo,
+            boolean servesAtCustomer) {
     }
 
     public record ClientSummary(

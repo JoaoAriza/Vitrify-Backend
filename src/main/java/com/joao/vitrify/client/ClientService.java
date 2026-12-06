@@ -206,7 +206,10 @@ public class ClientService {
                 r.testimonials() == null ? List.of() : r.testimonials().stream()
                         .map(t -> new Testimonial(t.text().trim(), t.author().trim(), t.rating()))
                         .toList(),
-                blankToNull(r.legalInfo()));
+                blankToNull(r.legalInfo()),
+                // Sem a resposta (telas antigas, importação sem o sinal do Google), decide o ramo.
+                r.servesAtCustomer() != null ? r.servesAtCustomer()
+                        : Amenity.Family.of(r.category()) == Amenity.Family.HOME_SERVICES);
     }
 
     /**
@@ -326,7 +329,8 @@ public class ClientService {
                 c.isGalleryVideosEnabled(),
                 media.findForClient(c.getId()).stream().map(ClientDtos.MediaItem::of).toList(),
                 c.getTestimonials(),
-                c.getLegalInfo());
+                c.getLegalInfo(),
+                c.isServesAtCustomer());
     }
 
     private ClientSummary toSummary(Client c) {

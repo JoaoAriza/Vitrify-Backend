@@ -311,6 +311,23 @@ class ClientIntegrationTests extends LoggedInIntegrationTest {
             body.put("legalInfo", "x".repeat(301));
             assertThat((String) read(create(body), "$.errors.legalInfo")).isEqualTo("No máximo 300 caracteres.");
         }
+
+        @Test
+        void atendeNoClientePeloRamoQuandoNaoVemEPeloCadastroQuandoVem() {
+            Map<String, Object> body = padaria();
+            assertThat((Boolean) read(create(body), "$.servesAtCustomer")).isFalse();
+
+            body.put("category", "Eletricista");
+            String id = read(create(body), "$.id");
+            assertThat((Boolean) read(api.get("/api/clients/" + id), "$.servesAtCustomer")).isTrue();
+
+            // A caixa do cadastro manda: desmarcada no eletricista, marcada na padaria.
+            body.put("servesAtCustomer", false);
+            assertThat((Boolean) read(create(body), "$.servesAtCustomer")).isFalse();
+            body.put("category", "Padaria");
+            body.put("servesAtCustomer", true);
+            assertThat((Boolean) read(create(body), "$.servesAtCustomer")).isTrue();
+        }
     }
 
     @Nested
