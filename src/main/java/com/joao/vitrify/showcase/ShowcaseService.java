@@ -289,7 +289,8 @@ public class ShowcaseService {
                 c.getGoogleMapsUri(),
                 media,
                 List.copyOf(c.getTestimonials()),
-                c.getLegalInfo());
+                c.getLegalInfo(),
+                c.isServesAtCustomer());
     }
 
     /** Largura/altura pelo cabeçalho do JPEG, sem decodificar a imagem inteira. */

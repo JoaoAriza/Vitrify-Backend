@@ -178,6 +178,7 @@ class ShowcaseRendererTest {
         for (Amenity.Group group : Amenity.Group.values()) {
             assertThat(labels.get("amenityGroup." + group.name())).as(locale + " " + group).isNotBlank();
         }
+        assertThat(labels.get("hlComeToYouText")).as(locale).isNotBlank().isNotEqualTo(labels.get("hlVisitText"));
     }
 
     @ParameterizedTest
@@ -275,6 +276,37 @@ class ShowcaseRendererTest {
 
             assertThat(html).as(template.name()).contains(allDay, "10:00–14:00").doesNotContain("23:59");
         }
+    }
+
+    static ShowcaseData electrician(List<Amenity> amenities, Boolean atCustomer) {
+        ShowcaseData d = data(false, "pl", "Elektryk Kraków");
+        return new ShowcaseData(d.businessName(), "Eletricista", "Kraków", null, "PL", "Obozowa 114",
+                "+48881334205", "+48 881 334 205", true, null, null, null, null, null, null, List.of(),
+                d.openingHours(), "pl", d.theme(), false, 0, 0, 2026, amenities, null, null, null, null, null,
+                null, atCustomer);
+    }
+
+    @ParameterizedTest
+    @EnumSource(TemplateCode.class)
+    void quemAtendeNoClienteNaoConvidaAVisitarNemMostraEstacionamentoAcessibilidadeEAmbiente(TemplateCode template) {
+        Map<String, String> pl = ShowcaseLabels.forLocale("pl");
+        List<Amenity> amenities = List.of(Amenity.RESTROOM, Amenity.WHEELCHAIR_ENTRANCE, Amenity.CREDIT_CARD,
+                Amenity.STREET_PARKING);
+
+        String atCustomer = renderer.render(template, electrician(amenities, true), RenderMode.INLINE, null);
+        String atPlace = renderer.render(template, electrician(amenities, false), RenderMode.INLINE, null);
+        String oldVersion = renderer.render(template, electrician(List.of(), null), RenderMode.INLINE, null);
+
+        assertThat(atCustomer).as(template.name())
+                .contains("Dojeżdżamy do klienta", pl.get("amenity.CREDIT_CARD"))
+                .doesNotContain("Zapraszamy do odwiedzin", pl.get("amenity.STREET_PARKING"),
+                        pl.get("amenity.WHEELCHAIR_ENTRANCE"), pl.get("amenity.RESTROOM"),
+                        pl.get("amenityGroup.PARKING"), pl.get("hlAccessTitle"));
+        assertThat(atPlace).as(template.name()).contains(pl.get("amenity.STREET_PARKING"),
+                pl.get("amenity.WHEELCHAIR_ENTRANCE"), pl.get("amenity.RESTROOM"));
+        // Versão gerada antes do campo: como sempre foi.
+        assertThat(oldVersion).as(template.name()).contains("Zapraszamy do odwiedzin")
+                .doesNotContain("Dojeżdżamy do klienta");
     }
 
     @Test

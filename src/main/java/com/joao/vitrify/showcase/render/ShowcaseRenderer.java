@@ -155,6 +155,11 @@ public class ShowcaseRenderer {
         v.includesTitle = labels.get(v.menu ? "comesWith" : "includes");
         Set<Amenity> amenities = d.amenities() == null || d.amenities().isEmpty()
                 ? EnumSet.noneOf(Amenity.class) : EnumSet.copyOf(d.amenities());
+        if (d.atCustomer()) {
+            // Quem vai até o cliente não tem um lugar para ele visitar: ambiente, acessibilidade e
+            // estacionamento (que o Google às vezes informa do endereço da sede) só confundem.
+            amenities.removeIf(a -> AT_CUSTOMER_HIDDEN.contains(a.group()));
+        }
         v.amenityGroups = amenityGroups(amenities, labels);
         if (d.googleRating() != null) {
             NumberFormat oneDecimal = NumberFormat.getNumberInstance(locale);
@@ -307,6 +312,10 @@ public class ShowcaseRenderer {
     private static final Set<CategoryIcon> FOOD = EnumSet.of(CategoryIcon.PADARIA, CategoryIcon.CAFE,
             CategoryIcon.PIZZA, CategoryIcon.HAMBURGUER, CategoryIcon.SORVETE, CategoryIcon.RESTAURANTE);
 
+    /** O que fala do lugar, que quem atende no endereço do cliente não tem para mostrar. */
+    private static final Set<Amenity.Group> AT_CUSTOMER_HIDDEN = EnumSet.of(Amenity.Group.PLACE,
+            Amenity.Group.ACCESSIBILITY, Amenity.Group.PARKING);
+
     private static final Map<Amenity.Group, String> GROUP_ICONS = Map.of(
             Amenity.Group.SERVICE, "ui-bag",
             Amenity.Group.MENU, "ui-dish",
@@ -378,7 +387,8 @@ public class ShowcaseRenderer {
         } else {
             found.add(new ShowcaseView.Highlight("ui-phone", labels.get("hlCallTitle"), labels.get("hlCallText")));
         }
-        found.add(new ShowcaseView.Highlight("ui-pin", d.city(), labels.get("hlVisitText")));
+        found.add(new ShowcaseView.Highlight("ui-pin", d.city(),
+                labels.get(d.atCustomer() ? "hlComeToYouText" : "hlVisitText")));
         return List.copyOf(found.subList(0, Math.min(4, found.size())));
     }
 
