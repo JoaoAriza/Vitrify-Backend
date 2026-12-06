@@ -278,6 +278,26 @@ class ShowcaseRendererTest {
     }
 
     @Test
+    void fechaAMeiaNoiteApareceComo24hENaoComo0000() {
+        ShowcaseData d = data(false, "pl", "Elektryk");
+        Map<Weekday, List<TimeRange>> hours = new EnumMap<>(Weekday.class);
+        hours.put(Weekday.MON, List.of(new TimeRange("07:00", "00:00")));
+        hours.put(Weekday.FRI, List.of(new TimeRange("00:00", "06:00"), new TimeRange("18:00", "00:00")));
+        ShowcaseData midnight = new ShowcaseData(d.businessName(), d.category(), d.city(), d.region(), d.countryCode(),
+                d.address(), d.phoneE164(), d.phoneDisplay(), d.whatsappEnabled(), d.email(), d.website(),
+                d.instagram(), d.facebook(), d.tagline(), d.about(), d.services(), hours, d.locale(), d.theme(),
+                false, 0, 0, d.year());
+
+        for (TemplateCode template : TemplateCode.values()) {
+            String html = renderer.render(template, midnight, RenderMode.INLINE, null);
+
+            assertThat(html).as(template.name())
+                    .contains("07:00–24:00", "00:00–06:00, 18:00–24:00")
+                    .doesNotContain("–00:00");
+        }
+    }
+
+    @Test
     void semWhatsappOBotaoViraLigarSemAbaNova() {
         ShowcaseData d = data(false, "pt-BR", "Navalha");
         ShowcaseData fixo = new ShowcaseData(d.businessName(), d.category(), d.city(), d.region(), d.countryCode(),

@@ -431,6 +431,11 @@ public class ShowcaseRenderer {
     /** O dia todo no cadastro: é assim que a importação grava o "aberto 24 h" do Google. */
     private static final TimeRange ALL_DAY = new TimeRange("00:00", "23:59");
 
+    /** Fecha à meia-noite: "07:00–24:00" diz o que o cliente entende; "07:00–00:00" parece um engano. */
+    private static String closing(String close) {
+        return "00:00".equals(close) ? "24:00" : close;
+    }
+
     private static List<ShowcaseView.HourRow> hours(Map<Weekday, List<TimeRange>> hours, Locale locale,
                                                     String closedLabel, String allDayLabel) {
         if (hours == null) {
@@ -445,7 +450,7 @@ public class ShowcaseRenderer {
             } else if (ranges.equals(List.of(ALL_DAY))) {
                 rows.add(new ShowcaseView.HourRow(name, allDayLabel, false));
             } else {
-                String text = ranges.stream().map(r -> r.open() + "–" + r.close()).collect(Collectors.joining(", "));
+                String text = ranges.stream().map(r -> r.open() + "–" + closing(r.close())).collect(Collectors.joining(", "));
                 rows.add(new ShowcaseView.HourRow(name, text, false));
             }
         }
