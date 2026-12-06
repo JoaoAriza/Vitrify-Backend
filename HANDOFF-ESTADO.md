@@ -276,6 +276,18 @@ resultados, 2 requisições, a cota contou certo.
   - Ideia: campo de link de marcação (agenda do Google, Calendly) para o botão da vitrine. O Marcio tem um.
   - Ideia: nome do Maps com palavras-chave ("Norte Eléctri Instalações Elétricas - Eletricista") ocupa 4 linhas
     no topo. Encurtei na mão; o cadastro poderia avisar quando o nome é longo ou tem " - ".
+- **Achados do lote Polônia (06/12, eletricistas, encanadores, oficinas e unhas em Cracóvia, Varsóvia e Wrocław):**
+  - Corrigido: quem fecha à meia-noite aparecia como "07:00–00:00"; agora sai "07:00–24:00".
+  - Ideia (decisão dele): eletricista e encanador vão até o cliente, mas o cartão da cidade diz "Zapraszamy do
+    odwiedzin" ("venha nos visitar") e aparecem comodidades de loja ("Parking przy ulicy"). O Google marca esses
+    negócios como `pureServiceAreaBusiness`; a importação poderia guardar isso e a vitrine trocar o texto
+    ("Dojeżdżamy do klienta") e esconder estacionamento.
+  - Ideia: no PNG de celular o botão flutuante do WhatsApp fica no fim da primeira tela e às vezes cobre texto de
+    um cartão (Bahar Beauty Studio: "Karty debetowe"). Na tela do celular ele flutua e o cliente rola; na imagem
+    estática parece um defeito. A captura poderia esconder o botão flutuante (o botão grande do topo continua).
+  - Ideia: a comodidade "Toaleta" (RESTROOM) aparece sob o título "Atmosfera"; ficaria melhor em outro grupo.
+  - A verificação na web confunde "Pogotowie" (emergência) com o SAMU de Cracóvia (kpr.med.pl) e sugere o site
+    de outro eletricista com nome genérico ("Elektryk Kraków"). Como é "sem certeza", não entrou no cadastro.
 - Depois de mudar código do backend, o servidor de desenvolvimento dele precisa reiniciar
   (Flyway aplica migrações novas sozinho).
 
