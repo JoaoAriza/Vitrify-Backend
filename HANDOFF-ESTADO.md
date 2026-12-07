@@ -157,6 +157,7 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Primeiro contato só com texto** (opção em Configurações; o padrão continua texto + imagem): uma mensagem que pede para mandar o vídeo, nos 8 idiomas; relatório compara a resposta dos dois jeitos | V22 `first_contact_text_only`, `contact_attempt.text_only`, `TemplatePurpose.CONVITE`, `ReportService` (`dim=message`) |
 | **Janela pelo horário de funcionamento** (05/12): a fila manda para o cliente enquanto o negócio está aberto (horário do cadastro, no fuso dele, cruzado com a minha disponibilidade); sem horário, a janela padrão, e o item da fila avisa | `outreach/contact/SendWindows`, `FirstContactGuard.windowsOf`, `Frontend pages/QueuePage` |
 | **Resultado "WhatsApp não disponível"** (05/12): marca o telefone sem WhatsApp, bloqueia conversa e proposta, fica fora das taxas dos relatórios e do freio e devolve a vaga do dia (ele decidiu; "Completar fila" traz mais um). A V23 passou para ele os "Recusou: outro" com essa nota (3 clientes de 04/12) | `outcome/*`, `report/ReportService.cohort`, `QualityBrake`, `ContactAttemptRepository.countFirstContactsTakingSlot`, V23, `Frontend outcome/OutcomeForm` |
+| **Primeiro contato novo** (06/12, ele pediu): nos 8 idiomas, com imagem e só texto. Parágrafos curtos; o que já está pronto; aviso de que é **só uma amostra** feita com as informações públicas e que dá para personalizar com fotos, logo, textos, serviços e preços que o cliente mandar; uma pergunta (posso mandar o vídeo?); e a saída educada também no modo com imagem. O antigo ficou como "(anterior)", fora do padrão; a troca só pegou padrão nunca editado | V27, `ContactIntegrationTests`, `VitrifyApplicationTests` |
 | Correções: 502 em todas as telas (a JVM caía: ver §9, threads virtuais), 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
 
 **Situação real:** a chave do Google está configurada no PC do dono (faturamento do Google Cloud
@@ -280,7 +281,8 @@ resultados, 2 requisições, a cota contou certo.
   - Corrigido: quem fecha à meia-noite aparecia como "07:00–00:00"; agora sai "07:00–24:00".
   - Feito (ele pediu): cadastro tem "Atende no endereço do cliente" (`client.serves_at_customer`, V26). Marcado,
     o cartão da cidade diz "vamos até você" (`hlComeToYouText`, ex.: "Dojeżdżamy do klienta") em vez de "venha
-    nos visitar", e a vitrine esconde ambiente, acessibilidade e estacionamento. Vem marcado quando o Google diz
+    nos visitar", e a vitrine esconde ambiente, acessibilidade, estacionamento e o link "Como chegar" (o endereço
+    continua no contato: passa confiança). Vem marcado quando o Google diz
     `pureServiceAreaBusiness` (campo Pro, já pago junto com os detalhes: não muda o preço) ou, sem isso, pelo
     ramo (eletricista e encanador, o mesmo critério do ícone). O Google só marca quem esconde o endereço; os 14
     da Polônia mostram endereço, por isso o ramo. A V26 marcou os 14 eletricistas e encanadores que já existiam.
