@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
@@ -94,6 +95,25 @@ class VitrifyApplicationTests {
         assertThatThrownBy(() -> jdbc.update("insert into message_template (locale, purpose, name, body) "
                 + "values ('pt-BR', 'OUTRA', 'x', 'y')"))
                 .hasMessageContaining("message_template_purpose_check");
+    }
+
+    @Test
+    void primeiroContatoAvisaQueEhAmostraEmParagrafosEOAntigoFicaComoOpcao() {
+        Map<String, String> soUmaAmostra = Map.of("pt-BR", "É só uma amostra", "pt-PT", "É apenas uma amostra",
+                "es", "Es solo una muestra", "en", "It's just a sample", "fr", "Ce n'est qu'un exemple",
+                "de", "Es ist nur ein Beispiel", "it", "È solo un esempio", "pl", "To tylko przykład");
+        for (String purpose : List.of("AMOSTRA", "CONVITE")) {
+            for (String locale : SUPPORTED_LOCALES) {
+                String body = jdbc.queryForObject("select body from message_template "
+                        + "where is_default and purpose = ? and locale = ?", String.class, purpose, locale);
+                assertThat(body).as("%s %s", purpose, locale)
+                        .contains(soUmaAmostra.get(locale), "{{meuNome}}", "{{estabelecimento}}", "\n\n")
+                        .doesNotContain("\r");
+                assertThat(jdbc.queryForObject("select count(*) from message_template where not is_default "
+                        + "and purpose = ? and locale = ? and name like '% (anterior)'", Integer.class, purpose, locale))
+                        .as("antigo de %s %s", purpose, locale).isEqualTo(1);
+            }
+        }
     }
 
     @Test

@@ -79,10 +79,13 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         String url = JsonPath.read(response.body(), "$.waUrl");
-        assertThat(url).startsWith("https://web.whatsapp.com/send?phone=5544999998888&text=Ol%C3%A1%21%20Tudo%20bem%3F%20");
+        assertThat(url).startsWith("https://web.whatsapp.com/send?phone=5544999998888&text=Ol%C3%A1%2C%20tudo%20bem%3F%20")
+                .contains("%0A%0A"); // os parágrafos chegam ao WhatsApp
         String text = decodedText(url);
-        assertThat(text).startsWith("Olá! Tudo bem? Meu nome é João e desenvolvo sites para negócios locais.")
-                .contains("Vi o perfil de Padaria da Vila no Google Maps")
+        assertThat(text).startsWith("Olá, tudo bem? Aqui é João, eu faço sites para negócios locais.\n\n")
+                .contains("Vi Padaria da Vila no Google Maps", "Segue a imagem",
+                        "É só uma amostra", "fotos, logo, textos, serviços e preços",
+                        "Posso mandar um vídeo curto", "não mando mais mensagens")
                 .isEqualTo(JsonPath.read(response.body(), "$.message"));
         assertThat((String) JsonPath.read(response.body(), "$.locale")).isEqualTo("pt-BR");
         assertThat((String) JsonPath.read(response.body(), "$.pngUrl")).endsWith("/png?device=mobile");
@@ -112,8 +115,10 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         assertThat(enResponse.statusCode()).as(enResponse.body()).isEqualTo(200);
         String es = decodedText(JsonPath.read(esResponse.body(), "$.waUrl"));
         String en = decodedText(JsonPath.read(enResponse.body(), "$.waUrl"));
-        assertThat(es).startsWith("¡Hola! ¿Qué tal? Me llamo João").contains("Vi el perfil de Panadería Sol en Google Maps");
-        assertThat(en).startsWith("Hi! I'm João and I build websites").contains("I came across Joe's Diner on Google Maps");
+        assertThat(es).startsWith("¡Hola! ¿Qué tal? Soy João").contains("Vi Panadería Sol en Google Maps",
+                "Es solo una muestra");
+        assertThat(en).startsWith("Hi, I'm João and I build websites").contains("I came across Joe's Diner on Google Maps",
+                "It's just a sample");
     }
 
     // ── Trava ─────────────────────────────────────────────────────────────────
@@ -417,8 +422,9 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         assertThat((Object) JsonPath.read(sent.body(), "$.pngUrl")).isNull();
         assertThat((Object) JsonPath.read(sent.body(), "$.followUp")).isNull();
         assertThat(decodedText(JsonPath.read(sent.body(), "$.waUrl")))
-                .startsWith("Olá! Aqui é João, faço sites para negócios locais. Vi Padaria A no Google Maps")
-                .contains("Posso mandar um vídeo curto mostrando?").contains("não escrevo mais")
+                .startsWith("Olá, tudo bem? Aqui é João, eu faço sites para negócios locais.\n\nVi Padaria A no Google Maps")
+                .contains("É só uma amostra", "Posso mandar um vídeo curto mostrando como ficou?",
+                        "não mando mais mensagens")
                 .doesNotContain("imagem").doesNotContain("http");
         // Continua sendo o primeiro contato: conta no limite, anda o funil e guarda a vitrine oferecida.
         assertThat(jdbc.queryForMap("select kind, text_only, follow_up_message, showcase_id is not null as showcase "
@@ -439,7 +445,7 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         assertThat((String) JsonPath.read(api.get("/api/clients/" + pl + "/contact-preview").body(), "$.message"))
                 .startsWith("Dzień dobry! Nazywam się João").contains("Czy mogę przesłać krótki film z podglądem?");
         assertThat((String) JsonPath.read(api.get("/api/clients/" + us + "/contact-preview").body(), "$.message"))
-                .startsWith("Hi! I'm João").contains("Can I send you a short video of it?");
+                .startsWith("Hi, I'm João").contains("Can I send you a short video of how it looks?");
     }
 
     @Test
@@ -474,7 +480,8 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
             assertThat(blockers).anySatisfy(b -> assertThat(b).contains("template de primeiro contato só texto padrão em pt-BR"))
                     .anySatisfy(b -> assertThat(b).startsWith("Gere as vitrines antes do primeiro contato"));
         } finally {
-            jdbc.update("update message_template set is_default = true where locale = 'pt-BR' and purpose = 'CONVITE'");
+            jdbc.update("update message_template set is_default = true where locale = 'pt-BR' and purpose = 'CONVITE' "
+                    + "and name = 'Primeiro contato só texto'"); // o "(anterior)" continua fora do padrão
         }
     }
 

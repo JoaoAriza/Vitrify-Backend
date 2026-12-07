@@ -557,7 +557,7 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
 
         Map<String, Object> item = item(today(), "Padaria da Vila");
 
-        assertThat((String) item.get("message")).startsWith("Olá! Tudo bem? Meu nome é João")
+        assertThat((String) item.get("message")).startsWith("Olá, tudo bem? Aqui é João")
                 .contains("Padaria da Vila");
         assertThat((String) item.get("pngUrl")).endsWith("/png?device=mobile");
         assertThat((String) item.get("clientTimeZone")).isEqualTo("America/Sao_Paulo");
