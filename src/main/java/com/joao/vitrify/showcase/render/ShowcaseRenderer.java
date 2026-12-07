@@ -116,7 +116,8 @@ public class ShowcaseRenderer {
         v.address = d.address();
         v.cityLine = cityLine(d.city(), d.region());
         v.addressCity = hasCity(d.address(), d.city()) ? null : v.cityLine;
-        v.mapsUrl = d.address() == null ? null : "https://www.google.com/maps/search/?api=1&query="
+        // Quem vai até o cliente mostra o endereço (passa confiança), mas não convida a ir até lá.
+        v.mapsUrl = d.address() == null || d.atCustomer() ? null : "https://www.google.com/maps/search/?api=1&query="
                 + encode(Stream.of(d.address(), d.city(), d.region(),
                                 Locale.of("", d.countryCode()).getDisplayCountry(locale))
                         .filter(Objects::nonNull).collect(Collectors.joining(", ")));

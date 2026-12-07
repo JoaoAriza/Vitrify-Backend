@@ -298,12 +298,14 @@ class ShowcaseRendererTest {
         String oldVersion = renderer.render(template, electrician(List.of(), null), RenderMode.INLINE, null);
 
         assertThat(atCustomer).as(template.name())
-                .contains("Dojeżdżamy do klienta", pl.get("amenity.CREDIT_CARD"))
+                .contains("Dojeżdżamy do klienta", pl.get("amenity.CREDIT_CARD"), "Obozowa 114")
                 .doesNotContain("Zapraszamy do odwiedzin", pl.get("amenity.STREET_PARKING"),
                         pl.get("amenity.WHEELCHAIR_ENTRANCE"), pl.get("amenity.RESTROOM"),
-                        pl.get("amenityGroup.PARKING"), pl.get("hlAccessTitle"));
+                        pl.get("amenityGroup.PARKING"), pl.get("hlAccessTitle"),
+                        pl.get("directions"), "google.com/maps/search");
         assertThat(atPlace).as(template.name()).contains(pl.get("amenity.STREET_PARKING"),
-                pl.get("amenity.WHEELCHAIR_ENTRANCE"), pl.get("amenity.RESTROOM"));
+                pl.get("amenity.WHEELCHAIR_ENTRANCE"), pl.get("amenity.RESTROOM"), "Obozowa 114",
+                pl.get("directions"), "google.com/maps/search");
         // Versão gerada antes do campo: como sempre foi.
         assertThat(oldVersion).as(template.name()).contains("Zapraszamy do odwiedzin")
                 .doesNotContain("Dojeżdżamy do klienta");

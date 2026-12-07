@@ -163,9 +163,9 @@
     <svg th:replace="~{icons :: ui-pin}"></svg>
     <span>
       <span class="contact-label" th:text="${view.labels['address']}">Endereço</span>
-      <span th:text="${view.address}">Rua</span><br>
-      <th:block th:if="${view.addressCity}"><span class="muted" th:text="${view.addressCity}">Cidade</span><br></th:block>
-      <a th:href="${view.mapsUrl}" target="_blank" rel="noopener noreferrer" th:text="${view.labels['directions']}">Como chegar</a>
+      <span th:text="${view.address}">Rua</span>
+      <th:block th:if="${view.addressCity}"><br><span class="muted" th:text="${view.addressCity}">Cidade</span></th:block>
+      <th:block th:if="${view.mapsUrl}"><br><a th:href="${view.mapsUrl}" target="_blank" rel="noopener noreferrer" th:text="${view.labels['directions']}">Como chegar</a></th:block>
     </span>
   </li>
   <li class="contact-item" th:unless="${view.address}">
