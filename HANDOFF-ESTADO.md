@@ -75,7 +75,7 @@ cd /d C:\Projetos\Vitrify\Frontend && npm run dev            → http://127.0.0.
 
 **Testes:**
 ```
-Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 836/836
+Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 844/844
 Frontend:    npm test ; npm run lint ; npm run build                              — último: 217/217
 vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 36/36
 ```
