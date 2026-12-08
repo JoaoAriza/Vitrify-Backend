@@ -135,6 +135,43 @@ class WebPresenceTest {
                     .isEqualTo(new Link("https://smythsvaleting.com", true));
         }
 
+        /**
+         * Caso real (Varsóvia, teste da Exa): "Pogotowie Elektryczne" é só "eletricista de plantão", e o
+         * site achado era de outro eletricista da cidade. Nome que é só a profissão: sem o telefone, conferir.
+         */
+        @ParameterizedTest
+        @CsvSource(delimiter = ';', textBlock = """
+                POGOTOWIE ELEKTRYCZNE           ; Eletricista         ; Warszawa  ; PL ; https://pogotowie-elektryczne-warszawa.pl/ ; 22018090
+                Pomoc Hydrauliczna              ; Encanador           ; Warszawa  ; PL ; https://pomochydrauliczna.pl/              ; 22334455
+                Urgencias Veterinarias 24 Horas ; Clínica veterinária ; Medellín  ; CO ; https://urgenciasveterinarias24horas.com/   ; 44445555
+                Canalizadores Lisboa 24 Horas   ; Encanador           ; Lisboa    ; PT ; https://canalizadoreslisboa24horas.pt/     ; 21345678
+                Asesoría Contable               ; Contabilidade       ; Monterrey ; MX ; https://asesoriacontable.mx/               ; 83456789
+                """)
+        void nomeQueESoAProfissaoPrecisaDoTelefone(String name, String category, String city, String country, String url,
+                String phone) {
+            Business business = new Business(name, category, List.of(city), null, country, phone);
+            String home = url.replaceFirst("/$", "");
+
+            assertThat(site(business, url, "Home", city + ". Tel. 500 600 700. " + LONG)).isEqualTo(new Link(home, false));
+            assertThat(site(business, url, "Home", city + ". Tel. " + phone + ". " + LONG)).isEqualTo(new Link(home, true));
+        }
+
+        /** Caso real (Braga, teste da Exa): o nome no singular e o endereço no plural em "-es". */
+        @Test
+        void pluralEmEsDoPortuguesEDoEspanhol() {
+            Business business = new Business("Reparação Esquentador Braga 24 Horas - Vulcano_Junkers SOS ESQUENTADORES",
+                    "Encanador", List.of("Braga"), null, "PT", "53123456");
+            String url = "https://reparacaoesquentadoresbraga.pt/";
+
+            assertThat(site(business, url, "Esquentadores", "Braga. Tel. 253 123 456. " + LONG))
+                    .isEqualTo(new Link("https://reparacaoesquentadoresbraga.pt", true));
+            assertThat(site(business, url, "Esquentadores", "Braga. " + LONG))
+                    .isEqualTo(new Link("https://reparacaoesquentadoresbraga.pt", false));
+            assertThat(site(new Business("Gestor Ramírez", "Contabilidade", List.of("Santiago"), null, "CL", "26985042"),
+                    "https://gestoresramirez.cl/", "Inicio", "Santiago. Tel. 2 2698 5042. " + LONG))
+                    .isEqualTo(new Link("https://gestoresramirez.cl", true));
+        }
+
         /** "Golden Lion" há em todo lugar: sem a cidade nem o telefone, é outro. */
         @Test
         void xaraDeOutraCidadeNaoEDele() {
