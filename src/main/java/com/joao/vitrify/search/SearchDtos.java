@@ -2,6 +2,7 @@ package com.joao.vitrify.search;
 
 import com.joao.vitrify.outreach.phone.PhoneInfo;
 import com.joao.vitrify.search.web.WebPresence;
+import com.joao.vitrify.search.web.WebSearchClient;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Comparator;
@@ -212,6 +213,13 @@ public final class SearchDtos {
             long webUsed,
             int webFreeTier,
             int webLimit,
-            WebChecker.State webState) {
+            WebChecker.State webState,
+            // Exa, a reserva da Tavily: o contador dela e se a chave está no .env.
+            long exaUsed,
+            int exaFreeTier,
+            int exaLimit,
+            boolean exaConfigured,
+            // Quem responde a próxima verificação (null = desligada).
+            WebSearchClient.Provider webVia) {
     }
 }

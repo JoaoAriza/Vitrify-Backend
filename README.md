@@ -466,6 +466,14 @@ clico e envio (HANDOFF §4.9).
   padrão 900; 0 = desligada), antes de cada tentativa. Sem chave ou com erro, a busca segue igual e
   a tela diz o motivo. A Custom Search do Google não serve (fechada para clientes novos) e ler a
   página do Maps por robô é contra os termos.
+
+  **Reserva: Exa** (V28). Quando a Tavily diz que os créditos do mês acabaram (HTTP 432/433) ou chega ao
+  limite local, a mesma pergunta segue pela Exa (`POST /search`, busca `lite`, 10 resultados, país em
+  ISO, trechos de 500 caracteres no lugar do resumo). Depois da recusa, as perguntas vão direto para a
+  Exa por 12 horas; passado isso, uma volta a tentar a Tavily (a recusa não é cobrada). A Exa tem a sua
+  trava (`sku = WEB_SEARCH_EXA`, limite em Configurações, teto `EXA_MONTHLY_LIMIT`, padrão 2.000;
+  0 = sem reserva) e dá US$ 10 por mês sem cartão: acabou, ela recusa com 402. Sem `EXA_API_KEY`, tudo
+  fica como antes. `web_check.provider` guarda quem respondeu, para comparar a qualidade das duas.
 - **`known_place`** (só `place_id` + status, para sempre): VISTO → DESCARTADO → IMPORTADO →
   CONTATADO (o primeiro contato da fila marca; o "desfazer" volta para IMPORTADO). A tela de
   resultados mostra "Já contatado em 12/11", "Já importado", "Visto em…".

@@ -2,6 +2,7 @@ package com.joao.vitrify.search;
 
 import com.joao.vitrify.search.web.WebPresence.Found;
 import com.joao.vitrify.search.web.WebPresence.Link;
+import com.joao.vitrify.search.web.WebSearchClient.Provider;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -31,7 +32,9 @@ class WebChecks {
 
     enum Kind { WEBSITE, INSTAGRAM, FACEBOOK }
 
-    record Check(String query, Instant checkedAt, Link website, Link instagram, Link facebook, List<String> rejected) {
+    /** provider = quem respondeu a pergunta (a Tavily ou a Exa, de reserva). */
+    record Check(String query, Instant checkedAt, Link website, Link instagram, Link facebook, List<String> rejected,
+                 Provider provider) {
 
         Link link(Kind kind) {
             return switch (kind) {
@@ -80,13 +83,13 @@ class WebChecks {
 
     /** Grava o que veio agora, junto com o que já havia: não achar desta vez não apaga o que eu já tinha. */
     @Transactional
-    Check save(String placeId, String query, Found found) {
+    Check save(String placeId, String query, Found found, Provider provider) {
         Check before = find(List.of(placeId)).get(placeId);
         List<String> rejected = before == null ? List.of() : before.rejected();
         return store(placeId, new Check(query, clock.instant(),
                 merge(before == null ? null : before.website(), found.website(), rejected),
                 merge(before == null ? null : before.instagram(), found.instagram(), rejected),
-                merge(before == null ? null : before.facebook(), found.facebook(), rejected), rejected));
+                merge(before == null ? null : before.facebook(), found.facebook(), rejected), rejected, provider));
     }
 
     /** "É dele" / "Não é dele". null se não há o que decidir (já decidido em outra aba). */
@@ -105,7 +108,7 @@ class WebChecks {
         return store(placeId, new Check(check.query(), check.checkedAt(),
                 kind == Kind.WEBSITE ? decided : check.website(),
                 kind == Kind.INSTAGRAM ? decided : check.instagram(),
-                kind == Kind.FACEBOOK ? decided : check.facebook(), rejected));
+                kind == Kind.FACEBOOK ? decided : check.facebook(), rejected, check.provider()));
     }
 
     @Transactional
@@ -131,15 +134,15 @@ class WebChecks {
     private Check store(String placeId, Check check) {
         jdbc.sql("""
                         insert into web_check (place_id, query, checked_at, website, website_sure, instagram,
-                                               instagram_sure, facebook, facebook_sure, rejected)
+                                               instagram_sure, facebook, facebook_sure, rejected, provider)
                         values (:id, :query, :at, :website, :websiteSure, :instagram, :instagramSure, :facebook,
-                                :facebookSure, :rejected)
+                                :facebookSure, :rejected, :provider)
                         on conflict (place_id) do update
                            set query = excluded.query, checked_at = excluded.checked_at,
                                website = excluded.website, website_sure = excluded.website_sure,
                                instagram = excluded.instagram, instagram_sure = excluded.instagram_sure,
                                facebook = excluded.facebook, facebook_sure = excluded.facebook_sure,
-                               rejected = excluded.rejected""")
+                               rejected = excluded.rejected, provider = excluded.provider""")
                 .param("id", placeId)
                 .param("query", check.query())
                 .param("at", Timestamp.from(check.checkedAt()))
@@ -150,6 +153,7 @@ class WebChecks {
                 .param("facebook", url(check.facebook()))
                 .param("facebookSure", Check.isSure(check.facebook()))
                 .param("rejected", check.rejected().toArray(String[]::new))
+                .param("provider", check.provider().name())
                 .update();
         return check;
     }
@@ -158,7 +162,7 @@ class WebChecks {
         Array rejected = rs.getArray("rejected");
         return new Check(rs.getString("query"), rs.getTimestamp("checked_at").toInstant(),
                 link(rs, "website"), link(rs, "instagram"), link(rs, "facebook"),
-                List.of((String[]) rejected.getArray()));
+                List.of((String[]) rejected.getArray()), Provider.valueOf(rs.getString("provider")));
     }
 
     private static Link link(ResultSet rs, String column) throws SQLException {

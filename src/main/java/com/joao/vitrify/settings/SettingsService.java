@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SettingsService {
 
     /** Os tetos do .env: em Configurações dá para baixar deles, nunca passar. */
-    public record HardLimits(int search, int geocoding, int details, int webSearch) {
+    public record HardLimits(int search, int geocoding, int details, int webSearch, int exa) {
     }
 
     private final AppSettingsRepository settings;
@@ -31,9 +31,10 @@ public class SettingsService {
                     @Value("${app.places.monthly-limit-enterprise:900}") int search,
                     @Value("${app.places.monthly-limit-essentials:9000}") int geocoding,
                     @Value("${app.places.monthly-limit-details:900}") int details,
-                    @Value("${app.web-search.monthly-limit:900}") int webSearch) {
+                    @Value("${app.web-search.monthly-limit:900}") int webSearch,
+                    @Value("${app.exa.monthly-limit:2000}") int exa) {
         this.settings = settings;
-        this.hardLimits = new HardLimits(search, geocoding, details, webSearch);
+        this.hardLimits = new HardLimits(search, geocoding, details, webSearch, exa);
     }
 
     @Transactional(readOnly = true)
@@ -162,7 +163,7 @@ public class SettingsService {
 
     /**
      * Limites locais por mês, de 0 até o teto de cada um no .env: buscas no Google (Text Search) e,
-     * opcionais (null = não muda), Geocoding, detalhes do lugar e verificação na web.
+     * opcionais (null = não muda), Geocoding, detalhes do lugar e verificação na web (Tavily e a Exa de reserva).
      */
     @Transactional
     public AppSettings updateMapsLimits(SettingsController.MapsLimitRequest request) {
@@ -178,6 +179,7 @@ public class SettingsService {
                 "MAPS_MONTHLY_LIMIT_DETAILS", errors);
         upTo(request.webSearchMonthlyLimit(), hardLimits.webSearch(), "webSearchMonthlyLimit",
                 "WEB_SEARCH_MONTHLY_LIMIT", errors);
+        upTo(request.exaMonthlyLimit(), hardLimits.exa(), "exaMonthlyLimit", "EXA_MONTHLY_LIMIT", errors);
         if (!errors.isEmpty()) {
             throw ApiException.invalidFields(errors);
         }
@@ -191,6 +193,9 @@ public class SettingsService {
         }
         if (request.webSearchMonthlyLimit() != null) {
             current.updateWebSearchLimit(request.webSearchMonthlyLimit());
+        }
+        if (request.exaMonthlyLimit() != null) {
+            current.updateExaLimit(request.exaMonthlyLimit());
         }
         return current;
     }

@@ -71,6 +71,9 @@ public class AppSettings {
     @Column(name = "web_search_monthly_limit", nullable = false)
     private int webSearchMonthlyLimit;
 
+    @Column(name = "exa_monthly_limit", nullable = false)
+    private int exaMonthlyLimit;
+
     @Column(name = "daily_send_cap", nullable = false)
     private int dailySendCap;
 
@@ -208,6 +211,15 @@ public class AppSettings {
 
     public void updateWebSearchLimit(int limit) {
         this.webSearchMonthlyLimit = Math.max(0, limit);
+    }
+
+    /** Limite local da Exa, a reserva da Tavily, por mês (0 = sem reserva; o teto é EXA_MONTHLY_LIMIT do .env). */
+    public int getExaMonthlyLimit() {
+        return exaMonthlyLimit;
+    }
+
+    public void updateExaLimit(int limit) {
+        this.exaMonthlyLimit = Math.max(0, limit);
     }
 
     public boolean isFirstContactTextOnly() {

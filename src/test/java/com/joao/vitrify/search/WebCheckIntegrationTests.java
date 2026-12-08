@@ -29,7 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Verificação na web depois da busca: quem não ligou o site à ficha do Maps é pesquisado pelo nome.
- * O Google e a Tavily são o mesmo WireMock; a Tavily de verdade nunca é chamada.
+ * O Google, a Tavily e a Exa são o mesmo WireMock; as de verdade nunca são chamadas.
  */
 class WebCheckIntegrationTests extends LoggedInIntegrationTest {
 
@@ -364,6 +364,176 @@ class WebCheckIntegrationTests extends LoggedInIntegrationTest {
         assertThat(progress(id)).containsEntry("checked", 1).containsEntry("pending", 1);
         assertThat((String) progress(id).get("error")).startsWith("Save H2O");
         assertThat(result(id, "Smyths").get("web")).isNotNull();
+    }
+
+    // ── Exa, a reserva da Tavily ──────────────────────────────────────────────
+
+    /** O Save H2O na Exa: os trechos ("highlights") fazem o papel do resumo da Tavily. */
+    private static final String SAVE_H2O_EXA = exaResults("""
+            {"title":"Waterless Car Cleaning | Save H2O","url":"https://www.save-h2o.com/services",
+             "highlights":["Mobile car cleaning in Dublin"]},
+            {"title":"Save H2O (@saveh2o.ie) • Instagram photos","url":"https://www.instagram.com/saveh2o.ie/",
+             "highlights":["Car cleaning in Dublin"]},""");
+
+    private static String exaResults(String own) {
+        return "{\"requestId\":\"x\",\"results\":[" + own + IntStream.rangeClosed(1, 5).mapToObj(i -> """
+                {"title":"Car wash guide %1$d","url":"https://guide%1$d.example/dublin","highlights":["Dublin"]}"""
+                .formatted(i)).collect(Collectors.joining(",")) + "],\"costDollars\":{\"total\":0.004}}";
+    }
+
+    /** Liga a reserva (a base desliga) e faz a Exa responder "nada de especial" para quem o teste não citar. */
+    private void exaOn() {
+        jdbc.update("update app_settings set exa_monthly_limit = 2000");
+        exaFinds("", exaResults(""), 9);
+    }
+
+    private void exaFinds(String name, String body, int priority) {
+        google.stubFor(post(urlEqualTo("/exa/search")).atPriority(priority)
+                .withRequestBody(matchingJsonPath("$.query", containing(name))).willReturn(okJson(body)));
+    }
+
+    private void exaAnswers(int status) {
+        google.stubFor(post(urlEqualTo("/exa/search")).atPriority(1).willReturn(aResponse().withStatus(status)));
+    }
+
+    private void verifyExaCalls(int count) {
+        google.verify(count, postRequestedFor(urlEqualTo("/exa/search")));
+    }
+
+    @Test
+    void creditosDaTavilyNoFimSegueAVerificacaoPelaExa() {
+        exaOn();
+        saveH2oAndSmyths();
+        webAnswers(432);
+        exaFinds("Save H2O", SAVE_H2O_EXA, 1);
+
+        String id = runSearch();
+
+        verifyWebCalls(1); // a Tavily recusou a primeira; a mesma pergunta e a seguinte foram para a Exa
+        verifyExaCalls(2);
+        assertThat(result(id, "Save H2O")).containsEntry("websiteKind", "SITE").containsEntry("score", 30);
+        assertThat((Map<String, Object>) result(id, "Save H2O").get("web"))
+                .containsEntry("website", link("https://www.save-h2o.com", true))
+                .containsEntry("instagram", link("https://www.instagram.com/saveh2o.ie", true));
+        assertThat(progress(id)).containsEntry("checked", 2).containsEntry("pending", 0).containsEntry("error", null)
+                .containsEntry("byExa", 2).containsEntry("via", "EXA");
+        // A chave no header dela, a busca mais barata, até 10 resultados (o preço da busca), o país em ISO.
+        google.verify(1, postRequestedFor(urlEqualTo("/exa/search"))
+                .withHeader("x-api-key", equalTo(PlacesMockConfiguration.TEST_EXA_KEY))
+                .withRequestBody(equalToJson("""
+                        {"query":"Save H2O Mobile Car Dry Cleaning Dublin","type":"lite","numResults":10,
+                         "userLocation":"IE","contents":{"highlights":{"maxCharacters":500}}}""")));
+        assertThat(jdbc.queryForList("select provider from web_check order by place_id", String.class))
+                .containsExactly("EXA", "EXA");
+        String usage = api.get("/api/usage/maps").body();
+        assertThat((Integer) JsonPath.read(usage, "$.webUsed")).isEqualTo(1); // a recusa conta, mas não é cobrada
+        assertThat((Integer) JsonPath.read(usage, "$.exaUsed")).isEqualTo(2);
+        assertThat((Boolean) JsonPath.read(usage, "$.exaConfigured")).isTrue();
+        assertThat((String) JsonPath.read(usage, "$.webVia")).isEqualTo("EXA");
+    }
+
+    /** Recusa não é cobrada, mas também não precisa ser repetida a cada negócio: por 12 horas, direto para a Exa. */
+    @Test
+    void depoisDaRecusaVaiDiretoParaAExaE12HorasDepoisTentaATavilyDeNovo() {
+        exaOn();
+        saveH2oAndSmyths();
+        webAnswers(432);
+        runSearch();
+        verifyWebCalls(1);
+        verifyExaCalls(2);
+
+        jdbc.update("delete from web_check");
+        runSearch();
+        verifyWebCalls(1); // nem tentou
+        verifyExaCalls(4);
+
+        clock.advance(Duration.ofHours(13));
+        saveH2oAndSmyths(); // o mês da Tavily virou
+        jdbc.update("delete from web_check");
+        String id = runSearch();
+
+        verifyWebCalls(3);
+        verifyExaCalls(4);
+        assertThat(progress(id)).containsEntry("via", "TAVILY").containsEntry("byExa", 0)
+                .containsEntry("sites", 1);
+    }
+
+    @Test
+    void noLimiteLocalDaTavilySegueAVerificacaoPelaExa() {
+        exaOn();
+        saveH2oAndSmyths();
+        exaFinds("Smyths", exaResults(
+                "{\"title\":\"Smyths\",\"url\":\"https://smyths.ie/\",\"highlights\":[\"Smyths. Dublin\"]},"), 1);
+        api.put("/api/settings/maps", "{\"mapsMonthlyLimitEnterprise\":900,\"webSearchMonthlyLimit\":1}");
+
+        String id = runSearch();
+
+        verifyWebCalls(1); // o Save H2O, pela Tavily; o Smyths já não cabia no limite dela
+        verifyExaCalls(1);
+        assertThat(progress(id)).containsEntry("checked", 2).containsEntry("pending", 0).containsEntry("error", null)
+                .containsEntry("byExa", 1).containsEntry("via", "EXA");
+        assertThat((Map<String, Object>) result(id, "Smyths").get("web")).containsEntry("website", link("https://smyths.ie", false));
+        // O botão também aceita: a reserva ainda tem cota.
+        assertThat(api.post("/api/searches/" + id + "/web-check", "").statusCode()).isEqualTo(202);
+        waitFor(id);
+    }
+
+    @Test
+    void comATavilyEmZeroVerificaSoPelaExa() {
+        exaOn();
+        saveH2oAndSmyths();
+        exaFinds("Save H2O", SAVE_H2O_EXA, 1);
+        api.put("/api/settings/maps", "{\"mapsMonthlyLimitEnterprise\":900,\"webSearchMonthlyLimit\":0}");
+
+        String id = runSearch();
+
+        verifyWebCalls(0);
+        verifyExaCalls(2);
+        assertThat(progress(id)).containsEntry("state", "ON").containsEntry("via", "EXA").containsEntry("byExa", 2);
+        assertThat(result(id, "Save H2O")).containsEntry("websiteKind", "SITE");
+    }
+
+    @Test
+    void creditosDaExaNoFimParamEDizemOMotivo() {
+        exaOn();
+        saveH2oAndSmyths();
+        webAnswers(432);
+        exaAnswers(402);
+
+        String id = runSearch();
+
+        verifyWebCalls(1);
+        verifyExaCalls(1); // 402 não se repete
+        assertThat((String) progress(id).get("error")).contains("créditos da Exa acabaram")
+                .doesNotContain(PlacesMockConfiguration.TEST_EXA_KEY);
+        assertThat(progress(id)).containsEntry("pending", 2);
+
+        exaAnswers(401);
+        String refused = runSearch();
+        assertThat((String) progress(refused).get("error")).contains("EXA_API_KEY")
+                .doesNotContain(PlacesMockConfiguration.TEST_EXA_KEY);
+    }
+
+    @Test
+    void oLimiteDaExaVaiAteOTetoDoEnvEZeroDesligaAReserva() {
+        HttpResponse<String> tooHigh = api.put("/api/settings/maps",
+                "{\"mapsMonthlyLimitEnterprise\":900,\"exaMonthlyLimit\":2001}");
+        HttpResponse<String> lowered = api.put("/api/settings/maps",
+                "{\"mapsMonthlyLimitEnterprise\":900,\"exaMonthlyLimit\":300}");
+
+        assertThat((String) JsonPath.read(tooHigh.body(), "$.errors.exaMonthlyLimit")).contains("Entre 0 e 2000");
+        assertThat((Integer) JsonPath.read(lowered.body(), "$.exaMonthlyLimit")).isEqualTo(300);
+        assertThat((Integer) JsonPath.read(lowered.body(), "$.exaHardLimit")).isEqualTo(2000);
+        assertThat((Integer) JsonPath.read(lowered.body(), "$.webSearchMonthlyLimit")).isEqualTo(900); // não mexeu
+
+        // Com a reserva em 0, a recusa da Tavily para a verificação, como antes.
+        api.put("/api/settings/maps", "{\"mapsMonthlyLimitEnterprise\":900,\"exaMonthlyLimit\":0}");
+        saveH2oAndSmyths();
+        webAnswers(432);
+        String id = runSearch();
+        verifyExaCalls(0);
+        assertThat((String) progress(id).get("error")).contains("créditos da Tavily acabaram");
+        assertThat(progress(id)).containsEntry("via", "TAVILY");
     }
 
     // ── Conferir ──────────────────────────────────────────────────────────────

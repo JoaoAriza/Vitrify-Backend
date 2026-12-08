@@ -11,6 +11,7 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
 import org.springframework.http.HttpStatus;
@@ -30,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  * as que deram erro ou foram repetidas pelo retry. A busca em grade (fase 8) ainda tem o seu
  * próprio teto, o que eu confirmei na estimativa.
  *
- * <p>A verificação na web (Tavily) usa a mesma trava: outro serviço, a mesma regra.
+ * <p>A verificação na web (Tavily, e a Exa de reserva) usa a mesma trava: outro serviço, a mesma regra.
  */
 @Service
 public class MapsQuota {
@@ -42,7 +43,12 @@ public class MapsQuota {
         /** Detalhes do lugar na importação (comodidades da aba "Sobre" e nota): 1 por cliente importado. */
         PLACE_DETAILS_ATMOSPHERE("places.details", 1_000, 0.025),
         /** Tavily: 1 crédito por negócio verificado. Grátis sem cartão: acabou, a Tavily recusa, não cobra. */
-        WEB_SEARCH("web.search", 1_000, 0.008);
+        WEB_SEARCH("web.search", 1_000, 0.008),
+        /**
+         * Exa, a reserva da Tavily: busca "lite" a US$ 4 por 1.000 (até 10 resultados). Os US$ 10 grátis do
+         * mês dão umas 2.500; aqui fica 2.000 para sobrar folga para os trechos. Sem cartão: acabou, recusa.
+         */
+        WEB_SEARCH_EXA("exa.search", 2_000, 0.005);
 
         private final String api;
         private final int freeTier;
@@ -184,6 +190,21 @@ public class MapsQuota {
                 .update();
     }
 
+    /** A resposta mais recente de um serviço (status HTTP e quando foi pedida). */
+    public record Answered(int httpStatus, Instant at) {
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Answered> lastAnswered(Sku sku) {
+        return jdbc.sql("""
+                        select http_status, called_at from api_usage_log
+                         where sku = :sku and http_status is not null
+                         order by called_at desc limit 1""")
+                .param("sku", sku.name())
+                .query((rs, n) -> new Answered(rs.getInt("http_status"), rs.getTimestamp("called_at").toInstant()))
+                .optional();
+    }
+
     /** Limite em vigor: o das Configurações, nunca acima do teto do .env. */
     public int limit() {
         return limit(Sku.TEXT_SEARCH_ENTERPRISE);
@@ -195,6 +216,7 @@ public class MapsQuota {
             case GEOCODING_ESSENTIALS -> AppSettings::getMapsMonthlyLimitEssentials;
             case PLACE_DETAILS_ATMOSPHERE -> AppSettings::getMapsMonthlyLimitDetails;
             case WEB_SEARCH -> AppSettings::getWebSearchMonthlyLimit;
+            case WEB_SEARCH_EXA -> AppSettings::getExaMonthlyLimit;
         };
         return Math.min(configured.applyAsInt(settings.get()), hardLimit(sku));
     }
@@ -210,6 +232,7 @@ public class MapsQuota {
             case GEOCODING_ESSENTIALS -> hard.geocoding();
             case PLACE_DETAILS_ATMOSPHERE -> hard.details();
             case WEB_SEARCH -> hard.webSearch();
+            case WEB_SEARCH_EXA -> hard.exa();
         };
     }
 
@@ -231,13 +254,15 @@ public class MapsQuota {
             case TEXT_SEARCH_ENTERPRISE -> "requisições de busca do Google";
             case GEOCODING_ESSENTIALS -> "consultas de Geocoding do Google";
             case PLACE_DETAILS_ATMOSPHERE -> "consultas de detalhes do Google";
-            case WEB_SEARCH -> "verificações na web";
+            case WEB_SEARCH -> "verificações na web (Tavily)";
+            case WEB_SEARCH_EXA -> "verificações na web pela Exa";
         };
         String env = switch (usage.sku()) {
             case TEXT_SEARCH_ENTERPRISE -> "MAPS_MONTHLY_LIMIT_ENTERPRISE";
             case GEOCODING_ESSENTIALS -> "MAPS_MONTHLY_LIMIT_ESSENTIALS";
             case PLACE_DETAILS_ATMOSPHERE -> "MAPS_MONTHLY_LIMIT_DETAILS";
             case WEB_SEARCH -> "WEB_SEARCH_MONTHLY_LIMIT";
+            case WEB_SEARCH_EXA -> "EXA_MONTHLY_LIMIT";
         };
         return new ApiException(HttpStatus.CONFLICT, "Limite local de " + usage.limit() + " " + what
                 + " em " + MONTH.format(usage.month()) + " atingido (" + usage.used()

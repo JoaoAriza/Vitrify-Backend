@@ -68,15 +68,15 @@ cd /d C:\Projetos\Vitrify\Frontend && npm run dev            → http://127.0.0.
 ```
 - O `Backend\.env` **não está no git** (segredos). Criar a partir do `.env.example`: `DB_PASSWORD`,
   `ADMIN_EMAIL`/`ADMIN_PASSWORD` (só semeiam um banco vazio), `GOOGLE_MAPS_API_KEY`, `TAVILY_API_KEY`
-  (opcional, verificação na web), limites de cota.
+  (opcional, verificação na web), `EXA_API_KEY` (opcional, reserva da Tavily), limites de cota.
 - Primeira vez numa máquina: instalar o Chromium do Playwright (PNGs), na pasta Backend:
   `mvn exec:java -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args="install --only-shell chromium"`;
   FFmpeg completo (`winget install Gyan.FFmpeg`); gitleaks (`winget install Gitleaks.Gitleaks`).
 
 **Testes:**
 ```
-Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 737/737
-Frontend:    npm test ; npm run lint ; npm run build                              — último: 207/207
+Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 830/830
+Frontend:    npm test ; npm run lint ; npm run build                              — último: 217/217
 vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 36/36
 ```
 O `env\up.cmd` compila o backend, sobe Postgres de teste + backend + Vite em portas próprias (pode
@@ -153,7 +153,7 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Pastas do storage com o nome do cliente** em `showcases/`, `videos/` e `uploads/` (`delicias-da-mari-279d27`); renomear o cliente renomeia a pasta; as antigas (id) são renomeadas ao subir | `client/ClientFolders`, V19 `client.folder`, `Storage.move` |
 | **Vídeo mais lento**: velocidade constante de 320 px/s (uma tela a cada 2,6 s) e 8–45 s; o easing cúbico passava ao triplo no meio da página. Vídeo antigo só muda com "Gerar de novo" | `showcase/video/ScrollPlan` |
 | **Limite dos detalhes do lugar em Configurações** (antes só no `.env`) e botão **"Buscar no Google"** nas comodidades do cadastro, para quem ficou sem (1 consulta de detalhes) | V20, `search/ClientGoogleDetails`, `Frontend clients/form/AmenitiesEditor` |
-| **Verificação na web**: depois de cada busca, quem está sem site no Maps é pesquisado pelo nome (Tavily), e um classificador só de regras separa o site e os perfis dele dos guias que só citam o nome, abrindo a página inicial do candidato para ver o telefone ou a cidade; sem prova, fica "Confira". Botão nos resultados e no cadastro. Trava e limite próprios (900) | `search/web/*`, `search/WebChecker`, `WebChecks`, V21 `web_check`, `Frontend search/WebLinks`, `WebCheckStatus`, `clients/form/WebFinder` |
+| **Verificação na web**: depois de cada busca, quem está sem site no Maps é pesquisado pelo nome (Tavily), e um classificador só de regras separa o site e os perfis dele dos guias que só citam o nome, abrindo a página inicial do candidato para ver o telefone ou a cidade; sem prova, fica "Confira". Botão nos resultados e no cadastro. Trava e limite próprios (900). **Exa de reserva** (V28): quando a Tavily diz que os créditos acabaram ou chega ao limite, a pergunta segue pela Exa, com trava e limite próprios (2.000); depois da recusa da Tavily, 12 h direto na Exa | `search/web/*`, `search/WebChecker`, `WebChecks`, V21 `web_check`, `Frontend search/WebLinks`, `WebCheckStatus`, `clients/form/WebFinder` |
 | **Primeiro contato só com texto** (opção em Configurações; o padrão continua texto + imagem): uma mensagem que pede para mandar o vídeo, nos 8 idiomas; relatório compara a resposta dos dois jeitos | V22 `first_contact_text_only`, `contact_attempt.text_only`, `TemplatePurpose.CONVITE`, `ReportService` (`dim=message`) |
 | **Janela pelo horário de funcionamento** (05/12): a fila manda para o cliente enquanto o negócio está aberto (horário do cadastro, no fuso dele, cruzado com a minha disponibilidade); sem horário, a janela padrão, e o item da fila avisa | `outreach/contact/SendWindows`, `FirstContactGuard.windowsOf`, `Frontend pages/QueuePage` |
 | **Resultado "WhatsApp não disponível"** (05/12): marca o telefone sem WhatsApp, bloqueia conversa e proposta, fica fora das taxas dos relatórios e do freio e devolve a vaga do dia (ele decidiu; "Completar fila" traz mais um). A V23 passou para ele os "Recusou: outro" com essa nota (3 clientes de 04/12) | `outcome/*`, `report/ReportService.cohort`, `QualityBrake`, `ContactAttemptRepository.countFirstContactsTakingSlot`, V23, `Frontend outcome/OutcomeForm` |
@@ -188,6 +188,8 @@ resultados, 2 requisições, a cota contou certo.
   texto, imagem e vídeo; a decisão é medir pelo relatório.
 - **Site e redes pela web: Tavily**, e não raspar o Maps (termos) nem a Custom Search do Google
   (fechada para clientes novos). Na dúvida, "Confira": um link errado iria para a vitrine.
+- **Reserva da verificação na web: Exa** (dez/2026), porque dá US$ 10 por mês sem cartão. A Brave
+  passou a pedir cartão; a Linkup fica de segunda opção (com e-mail Gmail, só US$ 5 por mês).
 - **Cardápio do Maps NÃO**: a API não tem esse campo e scraping é proibido. Entra pelo "colar lista".
 - Comodidades que o Google não informa (provador, hora marcada, Pix…) são marcadas à mão.
 - Ao salvar o cadastro, o backend **descarta** comodidades que não valem para a categoria.
@@ -218,7 +220,7 @@ resultados, 2 requisições, a cota contou certo.
 - O conversor de `Path` do Spring rejeita `../algo` num app web (Tomcat): receber `String` e usar
   `Path.of`.
 - `env\up` num **comentário Java** vira escape unicode (`\u`) e não compila.
-- Todo cliente HTTP novo (Google, Tavily) precisa ter o base-url apontado para o WireMock nos testes
+- Todo cliente HTTP novo (Google, Tavily, Exa) precisa ter o base-url apontado para o WireMock nos testes
   (`PlacesMockConfiguration`; no `vitrify-qa`, o `up.ps1`), senão o teste chama o serviço de verdade.
   O `SiteReader` abre qualquer site: nos testes é o `FakeSites`; no `up.ps1`, `open-sites=false`.
 - A Tavily simulada precisa devolver 5 resultados ou mais: com menos, o app pergunta de novo.
@@ -251,6 +253,8 @@ resultados, 2 requisições, a cota contou certo.
   README). Guia novo que passar vai para `search/listing-sites.txt`, mas antes ver **por que** passou:
   o `irishcarwash.ie` passou porque "carwash" junto não estava em `generic-words.txt`. O resumo da
   busca não fica gravado, então para conferir um achado é preciso abrir o endereço.
+- **Exa (reserva) ainda sem pergunta real**: só passou nos testes simulados. Antes de confiar, medir
+  com o gabarito (resultados em que o Maps informa o site), gastando créditos da Exa, não da Tavily.
 - **Geocoding API desligada no projeto dele** (visto no log em 04/12: "This API is not activated on your
   API project"). Sem ela não funcionam a cobertura total nem cidade em português ("Turim"). É ativar no
   Google Cloud e incluir na restrição da chave; 10.000 consultas grátis por mês. Só ele pode fazer.

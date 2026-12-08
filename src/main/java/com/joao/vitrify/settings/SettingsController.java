@@ -66,6 +66,8 @@ class SettingsController {
             int detailsHardLimit,
             int webSearchMonthlyLimit,
             int webSearchHardLimit,
+            int exaMonthlyLimit,
+            int exaHardLimit,
             int noResponseDays,
             boolean firstContactTextOnly) {
 
@@ -78,6 +80,7 @@ class SettingsController {
                     Math.min(s.getMapsMonthlyLimitEssentials(), hard.geocoding()), hard.geocoding(),
                     Math.min(s.getMapsMonthlyLimitDetails(), hard.details()), hard.details(),
                     Math.min(s.getWebSearchMonthlyLimit(), hard.webSearch()), hard.webSearch(),
+                    Math.min(s.getExaMonthlyLimit(), hard.exa()), hard.exa(),
                     s.getNoResponseDays(), s.isFirstContactTextOnly());
         }
     }
@@ -99,7 +102,8 @@ class SettingsController {
     }
 
     record MapsLimitRequest(Integer mapsMonthlyLimitEnterprise, Integer mapsMonthlyLimitEssentials,
-                            Integer mapsMonthlyLimitDetails, Integer webSearchMonthlyLimit) {
+                            Integer mapsMonthlyLimitDetails, Integer webSearchMonthlyLimit,
+                            Integer exaMonthlyLimit) {
     }
 
     @PutMapping("/maps")

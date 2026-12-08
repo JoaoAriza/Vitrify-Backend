@@ -23,6 +23,7 @@ public class PlacesMockConfiguration {
 
     public static final String TEST_API_KEY = "chave-de-teste-nao-e-real";
     public static final String TEST_WEB_KEY = "chave-da-web-tambem-de-teste";
+    public static final String TEST_EXA_KEY = "chave-da-exa-tambem-de-teste";
 
     /** Os sites que a verificação na web abre: só os que o teste puser aqui; os outros estão fora do ar. */
     public static class FakeSites extends SiteReader {
@@ -69,6 +70,10 @@ public class PlacesMockConfiguration {
             registry.add("app.web-search.base-url", placesMock::baseUrl);
             registry.add("app.web-search.api-key", () -> TEST_WEB_KEY);
             registry.add("app.web-search.retry-delay", () -> "10ms");
+            // A Exa (reserva da Tavily) também, mas em /exa/search, para os testes saberem quem foi chamado.
+            registry.add("app.exa.base-url", () -> placesMock.baseUrl() + "/exa");
+            registry.add("app.exa.api-key", () -> TEST_EXA_KEY);
+            registry.add("app.exa.retry-delay", () -> "10ms");
         };
     }
 }

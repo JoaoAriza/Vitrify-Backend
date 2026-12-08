@@ -3,7 +3,6 @@ package com.joao.vitrify.search;
 import com.joao.vitrify.client.ClientDtos.ClientResponse;
 import com.joao.vitrify.outreach.phone.PhoneInfo;
 import com.joao.vitrify.outreach.phone.PhoneNumbers;
-import com.joao.vitrify.search.quota.MapsQuota;
 import com.joao.vitrify.search.web.SiteReader;
 import com.joao.vitrify.search.web.WebPresence;
 import com.joao.vitrify.search.web.WebPresence.Business;
@@ -39,6 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Uma consulta por negócio (duas se a primeira volta quase vazia), com a trava de cota; o que já foi
  * verificado há menos de 30 dias é reaproveitado. Se algo falha (chave, créditos, rede), para e mostra o motivo: a busca não é afetada.
+ * Quem responde é a Tavily; acabou o crédito ou o limite dela, a Exa, se houver chave (ver {@link WebSearchClient}).
  */
 @Component
 class WebChecker {
@@ -51,15 +51,19 @@ class WebChecker {
     private static final int FEW_RESULTS = 5;
 
     enum State {
-        /** Falta a TAVILY_API_KEY no .env. */
+        /** Faltam as duas chaves no .env (TAVILY_API_KEY e EXA_API_KEY). */
         NO_KEY,
-        /** Limite 0 em Configurações. */
+        /** Limite 0 em Configurações (nos serviços que têm chave). */
         OFF,
         ON
     }
 
-    /** O andamento numa busca. toConfirm = com algum endereço para eu conferir. */
-    record Progress(State state, boolean running, int checked, int pending, int sites, int toConfirm, String error) {
+    /**
+     * O andamento numa busca. toConfirm = com algum endereço para eu conferir; byExa = verificados pela
+     * Exa, a reserva; via = quem responde a próxima pergunta (null com a verificação desligada).
+     */
+    record Progress(State state, boolean running, int checked, int pending, int sites, int toConfirm, String error,
+                    int byExa, WebSearchClient.Provider via) {
     }
 
     /** O que achei para um cliente do cadastro. */
@@ -78,7 +82,6 @@ class WebChecker {
     private final KnownPlaces known;
     private final WebSearchClient web;
     private final SiteReader sites;
-    private final MapsQuota quota;
     private final PhoneNumbers phones;
     private final CountryCatalog countries;
     private final ApplicationEventPublisher events;
@@ -88,7 +91,7 @@ class WebChecker {
     private final Map<UUID, String> errors = new ConcurrentHashMap<>();
 
     WebChecker(SearchRepository searches, SearchResultRepository results, WebChecks checks, KnownPlaces known,
-               WebSearchClient web, SiteReader sites, MapsQuota quota, PhoneNumbers phones,
+               WebSearchClient web, SiteReader sites, PhoneNumbers phones,
                CountryCatalog countries,
                ApplicationEventPublisher events, PlatformTransactionManager transactions) {
         this.searches = searches;
@@ -97,7 +100,6 @@ class WebChecker {
         this.known = known;
         this.web = web;
         this.sites = sites;
-        this.quota = quota;
         this.phones = phones;
         this.countries = countries;
         this.events = events;
@@ -108,7 +110,16 @@ class WebChecker {
         if (!web.isConfigured()) {
             return State.NO_KEY;
         }
-        return quota.limit(MapsQuota.Sku.WEB_SEARCH) > 0 ? State.ON : State.OFF;
+        return web.isOn() ? State.ON : State.OFF;
+    }
+
+    /** Quem responde a próxima pergunta (null com a verificação desligada): a Exa só quando a Tavily não pode. */
+    WebSearchClient.Provider via() {
+        return state() == State.ON ? web.next() : null;
+    }
+
+    boolean exaConfigured() {
+        return web.isExaConfigured();
     }
 
     // ── Depois da busca ───────────────────────────────────────────────────────
@@ -155,10 +166,10 @@ class WebChecker {
     private void requireOn() {
         switch (state()) {
             case NO_KEY -> throw new ApiException(HttpStatus.CONFLICT, "A verificação na web precisa de uma chave "
-                    + "grátis da Tavily: preencha TAVILY_API_KEY no .env do backend e reinicie.");
+                    + "grátis da Tavily (ou da Exa): preencha TAVILY_API_KEY no .env do backend e reinicie.");
             case OFF -> throw new ApiException(HttpStatus.CONFLICT,
                     "A verificação na web está desligada: o limite em Configurações é 0.");
-            case ON -> quota.requireAvailable(MapsQuota.Sku.WEB_SEARCH);
+            case ON -> web.requireAvailable();
         }
     }
 
@@ -195,9 +206,9 @@ class WebChecker {
                 result.getRegion() != null ? result.getRegion() : search.getRegion(), search.getCountryCode(),
                 phones.lastDigits(result.getPhoneInternational(), search.getCountryCode()));
         String query = query(business);
-        Found found;
+        Verified verified;
         try {
-            found = find(business, query, search.getId());
+            verified = find(business, query, search.getId());
         } catch (WebSearchClient.WebSearchException e) {
             if (!e.onlyThisQuery()) {
                 throw e;
@@ -205,7 +216,8 @@ class WebChecker {
             errors.put(search.getId(), result.getDisplayName() + ": " + e.getMessage());
             return;
         }
-        apply(result.getPlaceId(), checks.save(result.getPlaceId(), query, found), search.getCountryCode());
+        apply(result.getPlaceId(), checks.save(result.getPlaceId(), query, verified.found(), verified.provider()),
+                search.getCountryCode());
     }
 
     /**
@@ -234,13 +246,16 @@ class WebChecker {
         List<WebChecks.Check> checked = all.stream().map(r -> found.get(r.getPlaceId()))
                 .filter(checks::isFresh).toList();
         List<WebChecks.Check> open = candidates(searchId).stream().map(r -> found.get(r.getPlaceId())).toList();
-        return new Progress(state(), running.contains(searchId), checked.size(),
+        State state = state();
+        return new Progress(state, running.contains(searchId), checked.size(),
                 (int) open.stream().filter(c -> !checks.isFresh(c)).count(),
                 (int) checked.stream().filter(c -> WebChecks.Check.isSure(c.website())).count(),
                 (int) open.stream().filter(checks::isFresh)
                         .filter(c -> Stream.of(c.website(), c.instagram(), c.facebook())
                                 .anyMatch(link -> link != null && !link.sure())).count(),
-                errors.get(searchId));
+                errors.get(searchId),
+                (int) checked.stream().filter(c -> c.provider() == WebSearchClient.Provider.EXA).count(),
+                state == State.ON ? web.next() : null);
     }
 
     private static boolean withoutSiteOnGoogle(SearchResult result) {
@@ -267,14 +282,15 @@ class WebChecker {
             return new ClientCheck(before.website(), before.instagram(), before.facebook(), true);
         }
         requireOn();
-        Found found;
+        Verified verified;
         try {
-            found = find(business, query, null);
+            verified = find(business, query, null);
         } catch (WebSearchClient.WebSearchException e) {
             throw new ApiException(HttpStatus.BAD_GATEWAY, e.getMessage());
         }
+        Found found = verified.found();
         if (placeId != null) {
-            WebChecks.Check check = checks.save(placeId, query, found);
+            WebChecks.Check check = checks.save(placeId, query, found, verified.provider());
             apply(placeId, check, client.countryCode());
             return new ClientCheck(check.website(), check.instagram(), check.facebook(), false);
         }
@@ -283,9 +299,14 @@ class WebChecker {
 
     // ── Apoio ─────────────────────────────────────────────────────────────────
 
+    /** O que achei e quem respondeu a pergunta. */
+    private record Verified(Found found, WebSearchClient.Provider provider) {
+    }
+
     /** Pergunta e, para ter prova, abre as páginas iniciais dos candidatos até um se confirmar. */
-    private Found find(Business business, String query, UUID searchId) {
-        List<Page> pages = ask(business, query, searchId);
+    private Verified find(Business business, String query, UUID searchId) {
+        WebSearchClient.Answer answer = ask(business, query, searchId);
+        List<Page> pages = answer.pages();
         Found found = WebPresence.find(business, pages);
         for (String url : WebPresence.sitesToOpen(business, pages)) {
             Page opened = sites.open(url);
@@ -298,20 +319,24 @@ class WebChecker {
                 break;
             }
         }
-        return found;
+        return new Verified(found, answer.provider());
     }
 
-    /** Às vezes, com o país como preferência, quase nada volta: aí pergunta de novo com ele no texto. */
-    private List<Page> ask(Business business, String query, UUID searchId) {
+    /**
+     * Às vezes, com o país como preferência, quase nada volta: aí pergunta de novo com ele no texto. Fica
+     * como quem respondeu o último que perguntei (a Tavily pode ter acabado entre as duas).
+     */
+    private WebSearchClient.Answer ask(Business business, String query, UUID searchId) {
         String country = countryHint(business.countryCode());
-        List<Page> pages = web.search(query, country, searchId);
-        if (country == null || pages.size() >= FEW_RESULTS) {
-            return pages;
+        WebSearchClient.Answer first = web.search(query, business.countryCode(), country, searchId);
+        if (country == null || first.pages().size() >= FEW_RESULTS) {
+            return first;
         }
-        List<Page> more = new ArrayList<>(pages);
-        more.addAll(web.search(SearchWriter.cut(query + " " + englishName(business.countryCode()), MAX_QUERY), null,
-                searchId));
-        return more;
+        WebSearchClient.Answer second = web.search(
+                SearchWriter.cut(query + " " + englishName(business.countryCode()), MAX_QUERY), null, null, searchId);
+        List<Page> more = new ArrayList<>(first.pages());
+        more.addAll(second.pages());
+        return new WebSearchClient.Answer(second.provider(), more);
     }
 
     /** A classificação e o score do lugar em todas as buscas em que ele apareceu (a fila usa o maior). */

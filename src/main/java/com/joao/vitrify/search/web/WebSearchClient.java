@@ -1,184 +1,176 @@
 package com.joao.vitrify.search.web;
 
 import com.joao.vitrify.search.quota.MapsQuota;
+import com.joao.vitrify.search.quota.MapsQuota.Sku;
 import com.joao.vitrify.search.web.WebPresence.Page;
-import java.io.IOException;
-import java.io.InputStream;
+import com.joao.vitrify.shared.error.ApiException;
 import java.net.http.HttpClient;
-import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Busca na web pela Tavily ({@code POST /search}): o que o bloco "Resultados da web" do Maps mostra
- * e a API do Google não entrega. A Custom Search do Google está fechada para clientes novos, e ler a
- * página do Google por robô é contra os termos dele.
+ * Busca na web para a verificação de site e redes: a Tavily primeiro (foi ajustada com perguntas de
+ * verdade) e a Exa de reserva. A Exa entra quando a Tavily diz que os créditos do mês acabaram ou quando
+ * ela chega ao limite local de Configurações; sem a chave da Exa (ou com o limite dela em 0), tudo fica
+ * como antes: a Tavily responde e, se recusar, a verificação para e mostra o motivo.
  *
- * <p>Uma busca "basic" custa 1 crédito; o plano grátis dá 1.000 por mês, sem cartão. Cada tentativa
- * passa antes pela trava de cota. Só saem daqui o nome do negócio e a cidade; a chave nunca vai para
- * log nem para mensagem de erro.
+ * <p>Depois de a Tavily dizer que os créditos acabaram, as perguntas vão direto para a Exa por
+ * {@link #TAVILY_REST}; passado esse tempo, uma pergunta volta a tentar a Tavily (a recusa não é
+ * cobrada), para o mês novo dela não ficar esperando o nosso.
  */
 @Component
 public class WebSearchClient {
 
-    /** O máximo: custa o mesmo crédito que 5, e o site do negócio às vezes vem depois do décimo. */
-    static final int MAX_RESULTS = 20;
-    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
-    static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
-    /** 20 resumos: nunca chega perto disto; é só para uma resposta absurda não encher a memória. */
-    static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
+    static final Duration TAVILY_REST = Duration.ofHours(12);
 
     private static final Logger log = LoggerFactory.getLogger(WebSearchClient.class);
+
+    /** Quem respondeu uma pergunta. */
+    public enum Provider { TAVILY, EXA }
+
+    public record Answer(Provider provider, List<Page> pages) {
+    }
 
     /** Erro com uma mensagem que dá para mostrar na tela. */
     public static class WebSearchException extends RuntimeException {
 
         private final boolean onlyThisQuery;
+        private final boolean outOfCredits;
 
         WebSearchException(String message, boolean onlyThisQuery) {
-            super(message, null, false, false);
-            this.onlyThisQuery = onlyThisQuery;
+            this(message, onlyThisQuery, false);
         }
 
-        /** A Tavily recusou esta pergunta; a próxima pode dar certo. Senão (chave, créditos, rede), pare. */
+        private WebSearchException(String message, boolean onlyThisQuery, boolean outOfCredits) {
+            super(message, null, false, false);
+            this.onlyThisQuery = onlyThisQuery;
+            this.outOfCredits = outOfCredits;
+        }
+
+        /** O serviço recusou porque os créditos do mês acabaram (sem cartão, ele não cobra). */
+        static WebSearchException outOfCredits(String message) {
+            return new WebSearchException(message, false, true);
+        }
+
+        /** O serviço recusou esta pergunta; a próxima pode dar certo. Senão (chave, créditos, rede), pare. */
         public boolean onlyThisQuery() {
             return onlyThisQuery;
         }
-    }
 
-    private record Response(int status, String body) {
-    }
-
-    private record SearchResponse(List<Result> results) {
-    }
-
-    private record Result(String title, String url, String content) {
-
-        private Page toPage() {
-            return new Page(url, title == null ? "" : title, content == null ? "" : content);
+        boolean isOutOfCredits() {
+            return outOfCredits;
         }
     }
 
-    private final RestClient http;
-    private final JsonMapper json;
+    private final TavilyClient tavily;
+    private final ExaClient exa;
     private final MapsQuota quota;
-    private final String apiKey;
-    private final Duration retryDelay;
+    private final Clock clock;
 
-    WebSearchClient(MapsQuota quota,
-                    @Value("${app.web-search.base-url:https://api.tavily.com}") String baseUrl,
-                    @Value("${app.web-search.api-key:}") String apiKey,
-                    @Value("${app.web-search.retry-delay:3s}") Duration retryDelay) {
-        HttpClient httpClient = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(CONNECT_TIMEOUT)
-                .build();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(READ_TIMEOUT);
-        this.http = RestClient.builder().requestFactory(factory).baseUrl(baseUrl).build();
-        this.json = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+    WebSearchClient(TavilyClient tavily, ExaClient exa, MapsQuota quota, Clock clock) {
+        this.tavily = tavily;
+        this.exa = exa;
         this.quota = quota;
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.retryDelay = retryDelay;
+        this.clock = clock;
     }
 
+    /** Alguma das chaves está no .env. */
     public boolean isConfigured() {
-        return !apiKey.isEmpty();
+        return tavily.isConfigured() || exa.isConfigured();
+    }
+
+    public boolean isExaConfigured() {
+        return exa.isConfigured();
+    }
+
+    /** Algum serviço com chave e com limite acima de 0 em Configurações. */
+    public boolean isOn() {
+        return tavily.isConfigured() && quota.limit(Sku.WEB_SEARCH) > 0
+                || exa.isConfigured() && quota.limit(Sku.WEB_SEARCH_EXA) > 0;
+    }
+
+    /** Quem responde a próxima pergunta; null = nenhum dos dois tem chave. */
+    public Provider next() {
+        boolean exaReady = exaReady();
+        if (tavily.isConfigured()
+                && (!exaReady || !quota.usage(Sku.WEB_SEARCH).blocked() && !tavilyResting())) {
+            return Provider.TAVILY; // sem reserva, é a Tavily que diz o motivo (limite ou créditos)
+        }
+        return exa.isConfigured() ? Provider.EXA : null;
+    }
+
+    /** 409 com o motivo se nenhum dos dois tem cota no mês (antes de começar a verificar). */
+    public void requireAvailable() {
+        if (exaReady()) {
+            return;
+        }
+        quota.requireAvailable(tavily.isConfigured() ? Sku.WEB_SEARCH : Sku.WEB_SEARCH_EXA);
     }
 
     /**
-     * @param country o nome do país em inglês, em minúsculas ("ireland"), para dar preferência aos
-     *                sites de lá; null = não informar
-     * @return os resultados, na ordem da busca. Sem cota: ApiException 409 do MapsQuota, sem chamar.
+     * @param countryCode o país (ISO) para dar preferência aos sites de lá, como a Exa pede; null = não informar
+     * @param tavilyCountry o mesmo país como a Tavily pede ("ireland"); null = ela não conhece ou não informar
+     * @return os resultados e quem os deu. Sem cota em nenhum: ApiException 409 do MapsQuota, sem chamar.
      */
-    public List<Page> search(String query, String country, UUID searchId) {
-        boolean retried = false;
-        while (true) {
-            UUID usageId = quota.reserve(MapsQuota.Sku.WEB_SEARCH, searchId, null);
-            Response response = call(query, country);
-            List<Page> pages = response.status() == 200 ? parse(response.body()) : null;
-            quota.record(usageId, response.status(), pages == null ? null : pages.size());
-            if (pages != null) {
-                return pages;
+    public Answer search(String query, String countryCode, String tavilyCountry, UUID searchId) {
+        Provider provider = next();
+        if (provider == null) {
+            throw new WebSearchException("Verificação na web sem chave: preencha TAVILY_API_KEY ou EXA_API_KEY no "
+                    + ".env do backend e reinicie.", false);
+        }
+        if (provider == Provider.TAVILY) {
+            try {
+                return new Answer(Provider.TAVILY, tavily.search(query, tavilyCountry, searchId));
+            } catch (WebSearchException e) {
+                if (!e.isOutOfCredits() || !exaReady()) {
+                    throw e;
+                }
+                log.info("Verificação na web: os créditos da Tavily acabaram; seguindo pela Exa");
+            } catch (ApiException e) {
+                // O limite local da Tavily chegou entre a escolha e a reserva.
+                if (e.getStatus() != HttpStatus.CONFLICT || !exaReady()) {
+                    throw e;
+                }
             }
-            int status = response.status();
-            if (!retried && (status == 429 || status == 434 || status >= 500 || status == 0)) {
-                retried = true;
-                sleep();
-                continue;
-            }
-            throw describe(status);
         }
+        return new Answer(Provider.EXA, exa.search(query, countryCode, searchId));
     }
 
-    private Response call(String query, String country) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("query", query);
-        body.put("topic", "general");
-        body.put("search_depth", "basic");
-        body.put("max_results", MAX_RESULTS);
-        // Sem include_raw_content: o texto das páginas quase nunca vem, e pedi-lo tira da lista os sites que
-        // a Tavily não conseguiu ler. Quem abre a página do candidato é o SiteReader.
-        if (country != null) {
-            body.put("country", country);
-        }
+    private boolean exaReady() {
+        return exa.isConfigured() && !quota.usage(Sku.WEB_SEARCH_EXA).blocked();
+    }
+
+    /** A última resposta da Tavily foi "créditos acabaram", há menos de {@link #TAVILY_REST}. */
+    private boolean tavilyResting() {
+        return quota.lastAnswered(Sku.WEB_SEARCH)
+                .filter(a -> a.httpStatus() == 432 || a.httpStatus() == 433)
+                .filter(a -> a.at().isAfter(clock.instant().minus(TAVILY_REST)))
+                .isPresent();
+    }
+
+    // ── Apoio dos dois clientes ───────────────────────────────────────────────
+
+    static RestClient restClient(String baseUrl, Duration connectTimeout, Duration readTimeout) {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(connectTimeout)
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(readTimeout);
+        return RestClient.builder().requestFactory(factory).baseUrl(baseUrl).build();
+    }
+
+    static void pause(Duration delay) {
         try {
-            return http.post()
-                    .uri("/search")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header("Authorization", "Bearer " + apiKey)
-                    .body(body)
-                    .exchange((req, res) -> new Response(res.getStatusCode().value(), read(res.getBody())));
-        } catch (ResourceAccessException e) {
-            log.warn("Verificação na web: sem resposta da Tavily ({})", e.getClass().getSimpleName());
-            return new Response(0, "");
-        }
-    }
-
-    private static String read(InputStream body) throws IOException {
-        return new String(body.readNBytes(MAX_BODY_BYTES), StandardCharsets.UTF_8);
-    }
-
-    private List<Page> parse(String body) {
-        try {
-            SearchResponse response = json.readValue(body, SearchResponse.class);
-            return response.results() == null ? List.of()
-                    : response.results().stream().filter(r -> r != null && r.url() != null).map(Result::toPage).toList();
-        } catch (RuntimeException e) {
-            throw new WebSearchException("Resposta da Tavily em formato inesperado.", true);
-        }
-    }
-
-    private static WebSearchException describe(int status) {
-        return switch (status) {
-            case 0 -> new WebSearchException("Sem resposta da Tavily (rede fora do ar?).", false);
-            case 400, 422 -> new WebSearchException("A Tavily recusou a pergunta (HTTP " + status + ").", true);
-            case 401, 403 -> new WebSearchException(
-                    "A Tavily recusou a chave: confira a TAVILY_API_KEY no .env do backend e reinicie.", false);
-            case 432, 433 -> new WebSearchException(
-                    "Os créditos da Tavily acabaram neste mês. Eles voltam no próximo.", false);
-            case 429, 434 -> new WebSearchException(
-                    "A Tavily limitou as consultas mesmo depois de tentar de novo. Tente daqui a pouco.", false);
-            default -> new WebSearchException("Erro da Tavily (HTTP " + status + "). Tente daqui a pouco.", false);
-        };
-    }
-
-    private void sleep() {
-        try {
-            Thread.sleep(retryDelay);
+            Thread.sleep(delay);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new WebSearchException("Verificação interrompida.", false);
