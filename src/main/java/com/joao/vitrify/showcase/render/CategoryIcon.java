@@ -32,7 +32,8 @@ public enum CategoryIcon {
     ROUPA(Family.RETAIL, "roupa", " moda", "boutique", "vestuar", "clothing", "fashion"),
     CASA(Family.OFFICE, "imobil", "imove", "corretor", "real estate", "constru"),
     CALCULADORA(Family.OFFICE, "contab", "contador", "account"),
-    BALANCA(Family.OFFICE, "advoca", "advog", "lawyer", "juridic"),
+    BALANCA(Family.OFFICE, "advoca", "advog", "lawyer", "juridic", "solicit", "abogad", "avocat", "avvocat",
+            "anwalt", "law firm"),
     RAIO(Family.HOME_SERVICES, "eletric", "electric"),
     GOTA(Family.HOME_SERVICES, "encanad", "plumb", "hidraul"),
     LOJA(Family.OTHER);
