@@ -11,8 +11,8 @@
 
 # ── Formas jurídicas ──
 - ltd limited llc inc plc dac clg gmbh ug ag kg ohg gbr ek ev sarl sas sasu eurl sa srl srls spa snc sl slu
-- lda unipessoal ltda mei eireli epp sp zoo cia corp co
-- company companhia compagnie group grupo gruppe groupe gruppo holding
+- lda unipessoal ltda mei eireli epp sp zoo cia corp co pty sc
+- company companhia compagnie group grupo gruppe groupe gruppo holding sociedade sociedad spolka
 
 # ── Endereço de site ──
 online official oficial officiel ufficiale web site website shop store app info
@@ -21,6 +21,10 @@ online official oficial officiel ufficiale web site website shop store app info
 service services servico servicos servicio servicios servizi servizio uslugi uslugowy serwis
 center centre centro centrum professional professionals profissional profesional professionnel professionale
 expert experts specialist specialists best top quality premium express local mobile
+especialista especialistas especializada especializado especialidades consultores consultoria consulting
+consultant consultants asesor asesores integral sede pomoc zaklad uslug przedsiebiorstwo kompleksowe
+emergency emergencia emergencias urgencia urgencias urgence urgente notdienst pogotowie awaria awarie
+awaryjne awaryjny sos 24h 24hs 24hr 24hrs horas
 solutions solucoes soluciones systems supplies products produtos group team
 shop shops store stores loja lojas tienda tiendas magasin boutique negozio laden geschaft sklep
 casa home house maison haus dom studio studios club clube klub firma company
@@ -40,7 +44,8 @@ salon salons saloon salone salao beauty beleza belleza beaute bellezza uroda uro
 hair hairdresser hairdressers hairdressing hairstylist cabelo cabelos cabeleireiro cabeleireira cabeleireiros
 peluqueria peluquero peluqueros coiffure coiffeur coiffeuse friseur friseure friseursalon parrucchiere
 parrucchieri parrucchiera fryzjer fryzjerski fryzjerskie barber barbers barbershop barbearia barbeiro barberia
-barbero barbier barbiere nail nails unhas unas ongles nagel nagelstudio unghie paznokcie manicure
+barbero barbier barbiere nail nails unhas unas ongles nagel nagelstudio unghie paznokcie paznokci manicure
+pedicure stylizacja
 estetica estetico esteticista estetista kosmetik kosmetikstudio kosmetyczny kosmetyka institut lash lashes
 brow brows makeup cut cuts
 
@@ -48,6 +53,7 @@ brow brows makeup cut cuts
 gym gyms fitness academia gimnasio salle sport palestra silownia fitnessstudio training yoga pilates
 dental dentist dentists dentistry dentista dentistas odontologia odonto odontologica odontologico dentaire
 dentiste zahnarzt zahnarzte zahnarztpraxis dentistico stomatologia stomatologiczny stomatologiczna dentysta
+dentaria dentario odontologo odontologa odontologos ortodoncia ortodontia oral medicina
 clinic clinics clinica clinique praxis consultorio cabinet gabinet przychodnia ambulatorio medical medica
 medico health saude salud care doctor dr dra hospital pharmacy farmacia
 
@@ -64,12 +70,13 @@ valet valeting valeter valeters detail detailing detailer detailers autopflege a
 polimento hand dry steam clean cleaning cleaners cleaner limpeza limpieza nettoyage reinigung pulizia sprzatanie
 repair repairs reparo reparos tyre tyres tire tires pneus body parts pecas mechanic mechanics mechanical mecanica
 mecanico mecanique meccanica mechanik mechanika oficina taller werkstatt autowerkstatt officina autofficina
-warsztat carrozzeria gommista
+warsztat carrozzeria gommista wulkanizacja autoserwis
 
 # ── Lojas ──
 florist florists flower flowers floricultura flores floristeria fleuriste fleurs blumen blumenladen fiorista
 fiori fioraio kwiaciarnia kwiaty clothing clothes fashion wear roupas roupa moda modas ropa vetements mode
-bekleidung abbigliamento odziez shoes calcados jewellery jewellers mercado mercearia supermercado market
+bekleidung abbigliamento odziez odziezowy odziezowa shoes calcados jewellery jewellers mercado mercearia
+supermercado market butik
 
 # ── Escritórios ──
 real estate agency agencies agents agent property properties lettings imobiliaria imoveis inmobiliaria immobilier
@@ -78,7 +85,10 @@ accountancy tax contabilidade contabil contador contabilidad asesoria comptable 
 steuerberatung buchhaltung commercialista contabile rachunkowe ksiegowe ksiegowosc law lawyer lawyers solicitor
 solicitors legal attorney advocacia advogado advogada advogados associados abogado abogados abogacia despacho
 avocat avocats rechtsanwalt rechtsanwalte kanzlei anwalt avvocato avvocati legale kancelaria adwokat adwokacka
-radca prawny prawna
+radca radcy prawny prawna prawne prawnego prawni adw karne rozwody spadkowe sprawy
+asociados abogada abogadas juridico juridica juridicos juridicas estudio derecho bufete familia contable
+contables contadores contadora auditores auditoria tributaria tributario tributarias fiscal laboral laborales
+migracion migratorio migratoria inmigracion extranjeria imigracao publico publicos cpa pyme pymes mediacao
 
 # ── Casa ──
 electrician electricians electric electrical electricista electricistas electricite electricien eletricista
@@ -87,3 +97,9 @@ boiler encanador hidraulica hidraulico fontanero fontaneria plombier plomberie c
 heizung klempner idraulico idraulica impianti hydraulik instalaciones instalacoes carpet carpets window windows
 garden gardens gardening landscaping painting painter painters builder builders building construction construcao
 roofing roofers carpentry kitchens doors materiais
+electro electrica electricas electrico electricos eletricas eletricos elektryka elektrycy elektroinstalacje
+elektryczne elektryczny elektryczna elektrycznych pomiary termowizja hydraulika hydraulicy hydrauliczne
+hydrauliczny hydrauliczna hydraulicznych kanalizacja kanalizacji kanalizacyjne rury rur udraznianie
+przepychanie usuwanie zatorow instal instalator instalatorstwo instalacja instalacje instalacji montaz
+naprawa naprawy czyszczenie canalizador canalizadores canalizacao canalizacoes desentupimento desentupimentos
+reparacao reparacoes reparacion reparaciones drain drains

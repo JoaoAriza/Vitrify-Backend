@@ -41,6 +41,8 @@ final class BusinessName {
     private static final Pattern SEPARATOR = Pattern.compile("\\s+[-–—/·•:@]\\s+|\\s*[|(•·,–—]\\s*|:\\s+");
     /** Como o "&" é escrito num endereço, quando é. */
     private static final Set<String> AND = Set.of("and", "e", "y", "et", "und", "i", "n");
+    /** Letras finais que fazem o plural com "-es": contador → contadores, local → locales, jardin → jardines. */
+    private static final String PLURAL_ES = "rln";
     private static final int MAX_WORDS = 30;
     private static final int MAX_ADDRESS = 80;
 
@@ -236,8 +238,9 @@ final class BusinessName {
     // ── Palavras ──────────────────────────────────────────────────────────────
 
     /**
-     * As palavras do nome como aparecem num endereço: "Sabor & Cia" é saborecia.com.br, e "Tantech
-     * Electricals" é tantechelectrical.co.uk.
+     * As palavras do nome como aparecem num endereço: "Sabor & Cia" é saborecia.com.br, "Tantech
+     * Electricals" é tantechelectrical.co.uk e "Reparação Esquentador Braga" é
+     * reparacaoesquentadoresbraga.pt (o plural em "-es" do português e do espanhol).
      */
     private static List<Set<String>> wordsOf(String name) {
         List<Set<String>> words = new ArrayList<>();
@@ -252,6 +255,11 @@ final class BusinessName {
                         all.add(form.substring(0, form.length() - 1));
                     } else if (form.length() >= 4) {
                         all.add(form + "s");
+                    }
+                    if (form.length() > 6 && form.endsWith("es") && PLURAL_ES.indexOf(form.charAt(form.length() - 3)) >= 0) {
+                        all.add(form.substring(0, form.length() - 2));
+                    } else if (form.length() >= 4 && PLURAL_ES.indexOf(form.charAt(form.length() - 1)) >= 0) {
+                        all.add(form + "es");
                     }
                 }
                 words.add(all);
