@@ -474,6 +474,17 @@ clico e envio (HANDOFF §4.9).
   trava (`sku = WEB_SEARCH_EXA`, limite em Configurações, teto `EXA_MONTHLY_LIMIT`, padrão 2.000;
   0 = sem reserva) e dá US$ 10 por mês sem cartão: acabou, ela recusa com 402. Sem `EXA_API_KEY`, tudo
   fica como antes. `web_check.provider` guarda quem respondeu, para comparar a qualidade das duas.
+
+  Medido com a Exa de verdade em 07/12/2026, com 50 negócios de site conhecido (5 por país: PL, PT, AU,
+  NZ, CL, CO, MX, IE, GB e IT; US$ 0,20): 30 certos, 5 corretos para conferir, 2 errados para conferir e
+  12 não achados (3 são redes grandes). Dois "certos" pareciam errados, mas eram o site de verdade de
+  quem só tem página de agendamento no Maps. O único "certo" errado foi "Pogotowie Elektryczne"
+  (Varsóvia), que quer dizer só "eletricista de plantão": `generic-words.txt` não tinha as formas
+  polonesas. A lista foi completada com as palavras de ramo que se repetem nos nomes do banco
+  (`elektryczne`, `pogotowie`, `24h`, `canalizador`, `contadores`, `juridico`, `urgencias`…), e o nome
+  passou a casar com o plural em "-es" (esquentador → reparacaoesquentadoresbraga.pt). Depois disso, o
+  mesmo eletricista vai para "Confira" e nenhum outro dos 50 mudou. A Exa acha menos que a Tavily, mas
+  o que ela diz que é certo é certo: serve de reserva.
 - **`known_place`** (só `place_id` + status, para sempre): VISTO → DESCARTADO → IMPORTADO →
   CONTATADO (o primeiro contato da fila marca; o "desfazer" volta para IMPORTADO). A tela de
   resultados mostra "Já contatado em 12/11", "Já importado", "Visto em…".

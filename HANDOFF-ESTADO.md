@@ -75,7 +75,7 @@ cd /d C:\Projetos\Vitrify\Frontend && npm run dev            → http://127.0.0.
 
 **Testes:**
 ```
-Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 830/830
+Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 836/836
 Frontend:    npm test ; npm run lint ; npm run build                              — último: 217/217
 vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 36/36
 ```
@@ -253,8 +253,10 @@ resultados, 2 requisições, a cota contou certo.
   README). Guia novo que passar vai para `search/listing-sites.txt`, mas antes ver **por que** passou:
   o `irishcarwash.ie` passou porque "carwash" junto não estava em `generic-words.txt`. O resumo da
   busca não fica gravado, então para conferir um achado é preciso abrir o endereço.
-- **Exa (reserva) ainda sem pergunta real**: só passou nos testes simulados. Antes de confiar, medir
-  com o gabarito (resultados em que o Maps informa o site), gastando créditos da Exa, não da Tavily.
+- **Exa (reserva) medida em 07/12** com 50 perguntas reais (README): 30 certos, 5 para conferir certos,
+  nenhum "certo" errado depois de completar `generic-words.txt`. Para medir de novo, o gabarito são os
+  resultados em que o Maps informa o site, gastando créditos da Exa, não da Tavily. Palavra de ramo nova
+  aparece nos nomes repetida em vários negócios: antes de pôr na lista, ver quais nomes do banco mudam.
 - **Geocoding API desligada no projeto dele** (visto no log em 04/12: "This API is not activated on your
   API project"). Sem ela não funcionam a cobertura total nem cidade em português ("Turim"). É ativar no
   Google Cloud e incluir na restrição da chave; 10.000 consultas grátis por mês. Só ele pode fazer.
@@ -297,6 +299,7 @@ resultados, 2 requisições, a cota contou certo.
   - Ideia: a comodidade "Toaleta" (RESTROOM) aparece sob o título "Atmosfera"; ficaria melhor em outro grupo.
   - A verificação na web confunde "Pogotowie" (emergência) com o SAMU de Cracóvia (kpr.med.pl) e sugere o site
     de outro eletricista com nome genérico ("Elektryk Kraków"). Como é "sem certeza", não entrou no cadastro.
+    Desde 07/12 "pogotowie", "elektryczne" e outras formas polonesas estão em `generic-words.txt`.
 - Depois de mudar código do backend, o servidor de desenvolvimento dele precisa reiniciar
   (Flyway aplica migrações novas sozinho).
 
