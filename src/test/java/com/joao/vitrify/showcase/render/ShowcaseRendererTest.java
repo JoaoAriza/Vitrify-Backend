@@ -381,8 +381,26 @@ class ShowcaseRendererTest {
         "Barbearia, tesoura", "Salão de beleza, tesoura", "Padaria, padaria", "Pet shop, pata",
         "Lava-rápido, carro", "Estética automotiva, carro", "Lavanderia, loja", "Acomodação, loja",
         "Clínica veterinária, pata", "Oficina mecânica, chave", "Qualquer coisa, loja",
+        // Solicitadoria caía no ícone de loja; e o nome digitado no idioma do cliente também é advocacia.
+        "Advocacia, balanca", "Solicitadoria, balanca", "Solicitadora, balanca", "Solicitors, balanca",
+        "Abogados, balanca", "Law firm, balanca", "Cabinet d'avocats, balanca", "Avvocato, balanca",
+        "Anwaltskanzlei, balanca",
     })
     void iconeDaCategoria(String category, String icon) {
         assertThat(CategoryIcon.forCategory(category).fragment()).isEqualTo(icon);
+    }
+
+    /** Em Portugal a categoria saía "Advogados" no topo da vitrine, mesmo de uma advogada sozinha. */
+    @ParameterizedTest
+    @EnumSource(TemplateCode.class)
+    void advogadaEmPortugalNaoViraAdvogadosNaVitrine(TemplateCode template) {
+        ShowcaseData d = data(false, "pt-PT", "Isa Meireles");
+        ShowcaseData advogada = new ShowcaseData(d.businessName(), "Advocacia", "Braga", "Braga", "PT",
+                "R. do Janes 20", "+351916626321", "+351 916 626 321", true, null, null, null, null, null, null,
+                List.of(), d.openingHours(), "pt-PT", d.theme(), false, 0, 0, 2026);
+
+        String html = renderer.render(template, advogada, RenderMode.INLINE, null);
+
+        assertThat(html).contains(">Advocacia<").doesNotContain("Advogados");
     }
 }

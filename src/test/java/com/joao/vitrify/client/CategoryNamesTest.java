@@ -32,6 +32,18 @@ class CategoryNamesTest {
         assertThat(CategoryNames.localized(category, locale)).isEqualTo(expected);
     }
 
+    /**
+     * Em Portugal a busca precisa de "Advogados" ("advocacia" só acha os escritórios brasileiros),
+     * mas na vitrine de uma advogada que trabalha sozinha o plural ficava errado.
+     */
+    @Test
+    void advogadosNaBuscaEAdvocaciaNaVitrineEmPortugal() {
+        assertThat(CategoryNames.ofType("lawyer", "pt-PT")).isEqualTo("Advogados");
+        assertThat(CategoryNames.localized("Advocacia", "pt-PT")).isEqualTo("Advocacia");
+        // Quem não tem nome próprio para a vitrine continua com o da busca.
+        assertThat(CategoryNames.localized("Advocacia", "it")).isEqualTo("Studio legale");
+    }
+
     @Test
     void semCategoriaNaoQuebra() {
         assertThat(CategoryNames.localized(null, "en")).isNull();
