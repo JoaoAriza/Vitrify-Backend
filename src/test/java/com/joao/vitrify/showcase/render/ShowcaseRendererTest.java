@@ -181,6 +181,31 @@ class ShowcaseRendererTest {
         assertThat(labels.get("hlComeToYouText")).as(locale).isNotBlank().isNotEqualTo(labels.get("hlVisitText"));
     }
 
+    /** Em italiano, "Comodidades" saía como "Servizi", igual ao título dos serviços: a página tinha dois "Servizi". */
+    @ParameterizedTest
+    @CsvSource({"en", "es", "fr", "it", "de", "pt-PT", "pt-BR", "pl"})
+    void nenhumTituloDeSecaoSeRepeteEmNenhumIdioma(String locale) {
+        ShowcaseData m = mapsLead(locale);
+        ShowcaseData barber = new ShowcaseData(m.businessName(), "Barbearia", m.city(), m.region(), m.countryCode(),
+                m.address(), m.phoneE164(), m.phoneDisplay(), m.whatsappEnabled(), m.email(), m.website(),
+                m.instagram(), m.facebook(), m.tagline(), "Sobre a barbearia.",
+                List.of(new ServiceItem("Corte", "Clássico ou moderno.", null)), m.openingHours(), locale, m.theme(),
+                m.hasPhoto(), m.photoWidth(), m.photoHeight(), m.year(), m.amenities(), m.googleRating(),
+                m.googleRatingCount(), m.googleMapsUri(), m.media(), m.testimonials(), m.legalInfo(),
+                m.servesAtCustomer());
+        Map<String, String> labels = ShowcaseLabels.forLocale(locale);
+        Pattern heading = Pattern.compile("<h2[^>]*>([^<]+)</h2>");
+
+        for (TemplateCode template : TemplateCode.values()) {
+            String html = renderer.render(template, barber, RenderMode.INLINE, null);
+            List<String> titles = heading.matcher(html).results().map(r -> r.group(1).trim()).toList();
+
+            assertThat(titles).as(locale + " " + template)
+                    .contains(labels.get("services"), labels.get("amenities"))
+                    .doesNotHaveDuplicates();
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(TemplateCode.class)
     void dadoDoClienteSaiEscapadoENaoHaNenhumScript(TemplateCode template) {
