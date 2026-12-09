@@ -207,7 +207,7 @@ fica sem essa parte.
 
 | Endpoint | O que faz |
 |---|---|
-| `GET /api/showcases/{id}/video?variant=master\|envio\|poster` | arquivos do vídeo pronto (atende `Range`) |
+| `GET /api/showcases/{id}/video?variant=master\|envio\|poster` | arquivos do vídeo pronto (atende `Range`); `master` só nos vídeos antigos que ainda o têm (404 nos outros) |
 | `POST /api/showcases/{id}/video` | esta é a vitrine do vídeo: entra na fila com as tentativas zeradas (202). Serve para gerar, tentar de novo e trocar de modelo. 409 em versão antiga ou com um vídeo da versão sendo gerado |
 
 - **Quando**: quando o dono clica em "Gerar vídeo" numa vitrine — uma por versão; escolher
@@ -223,7 +223,8 @@ fica sem essa parte.
   antes passava ao triplo da velocidade média no meio da página, que é onde estão os serviços. Os
   PNGs vão direto no stdin do FFmpeg (nada de quadros em disco).
 - **Saídas** em `../storage/videos/{pasta do cliente}/v{n}/`:
-  - `master.mp4` — 1080 px, 60 fps, libx264 slow CRF 14, sem áudio;
+  - `master.mp4` — 1080 px, 60 fps, libx264 slow CRF 14, sem áudio. É só o passo do meio: o
+    envio e a capa saem dele, e ele é apagado assim que os dois passam na validação (V30);
   - `envio.mp4` — o que vai para o cliente: 30 fps, 2 passadas, perfil Main **sem B-frames**
     (o WhatsApp no Android não toca High com B-frames), sem áudio, ≤ 15 MB. Bitrate: o da
     fórmula do HANDOFF (teto de 15 MB), limitado ao bitrate do próprio master (piso 2,5 Mbps) —
@@ -233,6 +234,12 @@ fica sem essa parte.
   falhou → `ERRO` com o motivo na tela.
 - **Gerar não é enviar**: o vídeo só vai para o cliente depois de `AMOSTRA_ACEITA` (regra 10),
   a não ser no jeito "texto + vídeo" do primeiro contato.
+- **Limpeza** (`VideoCleanup`, ao subir e de hora em hora; V30): de quem saiu do funil — recusou,
+  sem resposta, sem WhatsApp ou "não contatar" — há mais de 1 dia (contado da última novidade do
+  cliente), os arquivos do vídeo saem do disco e a vitrine volta a "sem vídeo", com
+  `video_discarded_at` (a tela explica). Mesmo HTML = mesmo vídeo: "Gerar vídeo" refaz igual. O
+  vídeo sendo gerado (GERANDO) fica; o PENDENTE de quem saiu não é mais gerado. Na primeira rodada
+  também sai o master dos vídeos de antes da V30. Medido em 09/12/2026: master ~11 MB, envio ~12 MB.
 - Uma vitrine típica dá um vídeo de 15 a 20 s e leva ~3 min. Os testes de vídeo (Chromium + FFmpeg
   de verdade) são pulados se o FFmpeg não estiver instalado.
 

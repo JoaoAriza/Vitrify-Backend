@@ -307,7 +307,8 @@ Origem `MAPS` (importado) ou `MANUAL` (indicação). Campos:
     (~900 quadros ≈ 1–2 GB).
 - **Saídas:**
   - `master.mp4` (arquivo, sem limite de tamanho): 1080 px de largura, **60 fps**,
-    `libx264 -preset slow -crf 14`, `yuv420p`, `+faststart`, sem áudio.
+    `libx264 -preset slow -crf 14`, `yuv420p`, `+faststart`, sem áudio. **Não fica guardado**
+    (dez/2026, V30): é apagado assim que o envio e a capa saem dele e passam na validação.
   - `envio.mp4` (o que vai para o cliente): derivado do master; 1080 px, **30 fps**,
     **2 passadas** com bitrate calculado para ≤ 15 MB (upload rápido e folga para os limites
     de mídia do WhatsApp); **`-profile:v main -bf 0`** — o WhatsApp no Android não reproduz
@@ -333,7 +334,12 @@ Origem `MAPS` (importado) ou `MANUAL` (indicação). Campos:
 - **Fila**: evento depois do commit da vitrine (`@TransactionalEventListener(AFTER_COMMIT)`) →
   executor de **1 thread** (Chromium + FFmpeg pesam). Ao subir o app, reprocessa `PENDENTE` e
   `ERRO` com menos de 3 tentativas. Estimativa: 3–6 min por vídeo (não medido).
-- Armazenamento: `storage/videos/{clientId}/v{versao}/`.
+- Armazenamento: `storage/videos/{clientId}/v{versao}/`: `envio.mp4` (~12 MB) e `poster.jpg`.
+- **Limpeza** (dez/2026, V30; `VideoCleanup`, ao subir e de hora em hora): de quem saiu do funil
+  (recusou, sem resposta, sem WhatsApp, "não contatar") há mais de 1 dia, os arquivos do vídeo
+  saem e a vitrine volta a "sem vídeo" (`video_discarded_at` guarda quando, e a tela explica).
+  Mesmo HTML = mesmo vídeo: "Gerar vídeo" refaz igual se o cliente voltar. O vídeo sendo gerado
+  fica. Motivo: com o primeiro contato com vídeo são ~20 vídeos por dia (~23 MB cada com o master).
 - **Nunca enviado antes de `AMOSTRA_ACEITA`** (regra 10 e 4.9).
 
 ### 4.5 Contato pelo WhatsApp no idioma do país
@@ -530,7 +536,8 @@ client            id, source (MAPS|MANUAL), place_id null, search_id null, busin
 showcase          id, client_id fk, template_code, version, slug unique, data_snapshot jsonb,
                   html text, png_desktop_path, png_mobile_path, zip_path, created_at,
                   video_status (PENDENTE|GERANDO|PRONTO|ERRO), video_attempts, video_error,
-                  video_master_path, video_send_path, video_poster_path, video_duration_ms
+                  video_master_path (só vídeos antigos), video_send_path, video_poster_path,
+                  video_duration_ms, video_discarded_at (V30: a limpeza apagou o vídeo)
 message_template  id, locale, name, body, is_default, created_at, updated_at
 contact_attempt   id, client_id fk, showcase_id fk null, queue_item_id fk null, kind
                   (AMOSTRA|VIDEO|TEXTO), channel, phone_e164, locale, template_id fk,
