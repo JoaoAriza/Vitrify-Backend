@@ -25,7 +25,9 @@
 6. Todo dia o sistema monta a **Fila do dia**: escolhe quais clientes abordar (até o **limite
    diário**) e libera um por vez no horário comercial do país de cada cliente; eu envio com
    1 clique (**modo assistido**, 4.9).
-7. O **vídeo** da vitrine fica salvo internamente e só é enviado quando o cliente **aceita a amostra**.
+7. O **vídeo** da vitrine fica salvo internamente e só é enviado quando o cliente **aceita a amostra**
+   — a não ser no jeito "texto + vídeo" do primeiro contato (Configurações), em que ele vai já na
+   primeira mensagem (teste de dez/2026, regra 10).
 8. Registro envio, resposta, **aceite/recusa**, motivo, valor → **histórico** → **relatórios**.
 
 - **Nome**: *vitrine* + *vitrify* ("vitrificar", do latim *vitrum*, vidro). Provisório.
@@ -53,7 +55,10 @@
    nem libs não oficiais (Baileys, whatsapp-web.js, Evolution API, WPPConnect etc.) nem
    WhatsApp Cloud API. Todo primeiro contato passa pela Fila do dia e pela trava de limite (4.9).
 9. Commits pequenos, mensagem em PT-BR, nunca commitar `.env` nem `storage/`.
-10. **Vídeo nunca sai antes de `AMOSTRA_ACEITA`.** Fica salvo internamente até o cliente aceitar a amostra.
+10. **Vídeo só sai antes de `AMOSTRA_ACEITA` no jeito "texto + vídeo" do primeiro contato.** Nos
+    outros dois jeitos (texto + imagem, só texto) fica salvo até o cliente aceitar a amostra. O
+    jeito "texto + vídeo" foi pedido pelo dono em 09/12/2026 como teste (V29); continua assistido e
+    pela Fila do dia, com a mesma trava de limite.
 
 ---
 
@@ -420,6 +425,12 @@ envio. Cloud API da Meta descartada (custo por mensagem + política exige opt-in
    transferência** (Clipboard API com `image/png`; localhost conta como contexto seguro) e abre
    o `wa.me` com o texto no idioma do cliente → envio o texto, `Ctrl+V` cola a imagem, envio.
    Registra `ENVIADO` com "desfazer" por 10 s.
+   **Três jeitos de primeiro contato** (Configurações; cada envio guarda o seu, e o relatório
+   compara): texto + imagem (padrão, acima); só texto (pede para mandar o vídeo); texto + vídeo
+   (V29). No jeito com vídeo, a Fila pede o vídeo de cada cliente que entra nela (um por vez, na
+   fila de vídeos) e só libera o envio com o `envio.mp4` pronto; o clique **baixa o vídeo** (o
+   navegador não copia vídeo para a área de transferência) e abre a conversa → envio o texto e
+   anexo o vídeo.
 5. **Fim do dia** — 00:00 no meu fuso: itens não enviados viram `ADIADO` e voltam com prioridade
    amanhã; a fila fecha.
 
@@ -481,6 +492,7 @@ envio. Cloud API da Meta descartada (custo por mensagem + política exige opt-in
 - "Enviar vídeo" → baixa o `envio.mp4` e abre a conversa (`wa.me` com texto curto no idioma do
   cliente) → anexo e envio → status `VIDEO_ENVIADO`.
 - Vídeo ainda não pronto (`GERANDO`/`ERRO`) → botão desabilitado com o motivo.
+- Quem recebeu o vídeo no primeiro contato (jeito "texto + vídeo") não entra no painel.
 
 **Número usado**
 - **Número dedicado** com o app **WhatsApp Business** (chip separado do pessoal): se a abordagem

@@ -210,8 +210,10 @@ fica sem essa parte.
 | `GET /api/showcases/{id}/video?variant=master\|envio\|poster` | arquivos do vídeo pronto (atende `Range`) |
 | `POST /api/showcases/{id}/video` | esta é a vitrine do vídeo: entra na fila com as tentativas zeradas (202). Serve para gerar, tentar de novo e trocar de modelo. 409 em versão antiga ou com um vídeo da versão sendo gerado |
 
-- **Quando**: só quando o dono clica em "Gerar vídeo" numa vitrine — uma por versão; escolher
-  outra apaga o vídeo da anterior. Fila de **1 thread** (Chromium + FFmpeg pesam). Ao subir o
+- **Quando**: quando o dono clica em "Gerar vídeo" numa vitrine — uma por versão; escolher
+  outra apaga o vídeo da anterior. No jeito "texto + vídeo" do primeiro contato, a Fila do dia
+  também pede, para quem entra nela e ainda não tem vídeo na versão mais nova (a vitrine que vai
+  no primeiro contato; `VideoRequests`). Fila de **1 thread** (Chromium + FFmpeg pesam). Ao subir o
   app: o que estava GERANDO vira ERRO ("interrompido") e PENDENTE/ERRO com menos de 3 tentativas
   voltam para a fila — só da versão mais recente de cada cliente.
 - **Captura** quadro a quadro (não o `recordVideo` do Playwright): tela 390×844 em 3x, fontes
@@ -229,7 +231,8 @@ fica sem essa parte.
   - `poster.jpg` — o primeiro quadro.
 - **Validação** com `ffprobe` (codec h264, perfil Main, 0 B-frames, sem áudio, 1080 px, ≤ 15 MB);
   falhou → `ERRO` com o motivo na tela.
-- **Gerar não é enviar**: o vídeo só vai para o cliente depois de `AMOSTRA_ACEITA` (regra 10).
+- **Gerar não é enviar**: o vídeo só vai para o cliente depois de `AMOSTRA_ACEITA` (regra 10),
+  a não ser no jeito "texto + vídeo" do primeiro contato.
 - Uma vitrine típica dá um vídeo de 15 a 20 s e leva ~3 min. Os testes de vídeo (Chromium + FFmpeg
   de verdade) são pulados se o FFmpeg não estiver instalado.
 
@@ -248,18 +251,26 @@ colada à mão).
 | `GET /api/clients/{id}/whatsapp-link` | link da conversa sem texto (409 antes do primeiro contato) |
 | `GET` · `PUT /api/settings` | remetente (nome, empresa, assinatura), limite diário, intervalo mínimo e como é o primeiro contato (`firstContactTextOnly`) |
 | `PUT /api/settings/queue` | Fila do dia: janela do cliente, minha disponibilidade, horário de geração, diversificação e freio |
-| `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (primeiro contato com imagem / só texto / vídeo / benefícios após a imagem / benefícios após o vídeo / proposta) |
+| `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (primeiro contato com imagem / só texto / com vídeo / vídeo depois do aceite / benefícios após o primeiro contato / benefícios após o vídeo do aceite / proposta) |
 | `POST /api/message-templates/preview` | `{body, purpose?}` → prévia com dados de exemplo e variáveis desconhecidas |
 | `GET` · `POST /api/do-not-contact`, `DELETE /api/do-not-contact/{id}` | lista de não contatar (telefone e/ou `place_id`) |
 | `POST /api/clients/{id}/do-not-contact` | põe o cliente na lista (pedido de parada / LGPD) |
 
-- **Dois jeitos de primeiro contato** (V22, em Configurações): **texto + imagem** (o padrão: o
-  texto, o PNG colado e a frase de benefícios) ou **só texto**, uma mensagem que pede para mandar
-  o vídeo e diz como parar de receber (template `CONVITE`). No só texto não há PNG nem frase. Quem
-  diz que sim vira "amostra aceita" e recebe o vídeo, pela mesma regra 10. A vitrine continua
-  obrigatória: a mensagem fala de um exemplo pronto. Cada envio guarda de que jeito saiu
-  (`contact_attempt.text_only`), e os relatórios comparam (`dim=message`).
-- **Tipos**: `AMOSTRA` (primeiro contato, com ou sem a imagem da vitrine), `TEXTO` (conversa depois
+- **Três jeitos de primeiro contato** (Configurações, `first_contact_mode`; V22 e V29):
+  - `IMAGEM` — **texto + imagem** (o padrão): o texto, o PNG colado e a frase de benefícios
+    (template `AMOSTRA`);
+  - `TEXTO` — **só texto**: uma mensagem que pede para mandar o vídeo e diz como parar de receber
+    (template `CONVITE`), sem PNG nem frase. Quem diz que sim vira "amostra aceita" e recebe o
+    vídeo, pela mesma regra 10;
+  - `VIDEO` — **texto + vídeo** (teste de 09/12/2026): o texto (template `AMOSTRA_VIDEO`), o
+    `envio.mp4` anexado e a mesma frase de benefícios da imagem. A Fila pede o vídeo de quem entra
+    nela (gerar, fixar, completar e a cada atualização) e o envio fica bloqueado até ele ficar
+    `PRONTO`. O clique baixa o vídeo (o navegador não copia vídeo para a área de transferência) e
+    abre a conversa.
+
+  A vitrine continua obrigatória nos três: a mensagem fala de um exemplo pronto. Cada envio guarda
+  de que jeito saiu (`contact_attempt.first_contact_mode`), e os relatórios comparam (`dim=message`).
+- **Tipos**: `AMOSTRA` (primeiro contato: com a imagem, só texto ou com o vídeo), `TEXTO` (conversa depois
   dele, não conta no limite), `VIDEO` — só com o cliente em `AMOSTRA_ACEITA` (regra 10; ver
   "Histórico e resultado") — e `PROPOSTA` (ver "Níveis, preços e proposta").
 - **Trava do primeiro contato** (`FirstContactGuard`), checada com a linha da fila do dia
@@ -532,6 +543,7 @@ clico e envio (HANDOFF §4.9).
 - **Vídeo só depois do aceite** (regra 10): `send-video` exige `AMOSTRA_ACEITA` (ou reenvio em
   `VIDEO_ENVIADO`), vídeo `PRONTO` na versão mais nova, fora do "não contatar" e template de
   vídeo no idioma do cliente; não conta no limite diário; "desfazer" em 10 s volta para `AMOSTRA_ACEITA`.
+  Quem já recebeu o vídeo no primeiro contato (jeito "texto + vídeo") não aparece em "Vídeos a enviar".
 - **Recusas** alimentam o freio de qualidade da Fila do dia; "bloqueou ou denunciou" com
   `addToDoNotContact` põe o cliente no "não contatar" na hora. Moeda sem país mapeado: BRL.
 - **Timeline**: cadastro (e a busca de origem), vitrines, Fila do dia (pulado/adiado), envios
@@ -546,7 +558,7 @@ Todos aceitam os filtros globais: `?from=2026-11-01&to=2026-11-30&country=BR&cit
 |---|---|
 | `GET /api/reports/summary` | KPIs: buscas, leads encontrados, cadastrados, vitrines, primeiros contatos, taxas de resposta / aceite / fechamento, recusas, valor fechado e mensalidades por moeda, tempo médio até a resposta (h) e até fechar (dias) |
 | `GET /api/reports/funnel` | encontrados → cadastrados → com vitrine → primeiro contato → responderam → aceitaram → fecharam |
-| `GET /api/reports/by-dimension?dim=country|city|category|template|message` | enviados, respostas, aceites, fechamentos e recusas por país, cidade, categoria, modelo ou jeito do primeiro contato (`TEXTO` / `IMAGEM`: compare a resposta, não o aceite — só com texto, aceitar é pedir para ver) |
+| `GET /api/reports/by-dimension?dim=country|city|category|template|message` | enviados, respostas, aceites, fechamentos e recusas por país, cidade, categoria, modelo ou jeito do primeiro contato (`IMAGEM` / `TEXTO` / `VIDEO`: compare a resposta, não o aceite — só com texto, aceitar é pedir para ver) |
 | `GET /api/reports/refusal-reasons` | motivos de recusa |
 | `GET /api/reports/timeseries?granularity=week|month` | primeiros contatos (pela data do envio) × aceites (pela data do aceite), sem buracos |
 | `GET /api/reports/send-timing` | taxa de resposta por dia da semana e hora do envio — quando abordar |

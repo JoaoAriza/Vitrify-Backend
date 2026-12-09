@@ -19,7 +19,8 @@ dono, João). Fluxo:
 4. Primeiro contato pelo **WhatsApp no modo assistido** (o sistema prepara o link do WhatsApp
    Web com a mensagem no idioma do país; o dono envia) — **só pela Fila do dia**, com trava de limite.
 5. Registra resposta, aceite da amostra, recusa, fechamento → histórico → **relatórios**.
-6. O vídeo só vai depois que o cliente aceita a amostra.
+6. O vídeo só vai depois que o cliente aceita a amostra — a não ser no jeito "texto + vídeo" do
+   primeiro contato (Configurações; teste de 09/12/2026), em que vai já na primeira mensagem.
 
 ---
 
@@ -44,7 +45,7 @@ C:\Projetos\Vitrify\           (pasta comum — NÃO é repositório)
 
 | Parte | Tecnologia |
 |---|---|
-| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V22, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
+| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V29, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
 | Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query 5, axios, react-hook-form + zod, Recharts, CSS Modules, Vitest |
 | QA | REST Assured + JUnit, Playwright Java (E2E), WireMock (Google simulado) |
 
@@ -75,8 +76,8 @@ cd /d C:\Projetos\Vitrify\Frontend && npm run dev            → http://127.0.0.
 
 **Testes:**
 ```
-Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 857/857
-Frontend:    npm test ; npm run lint ; npm run build                              — último: 217/217
+Backend:     mvn test        (Testcontainers; vídeo precisa do FFmpeg no PATH)      — último: 864/864
+Frontend:    npm test ; npm run lint ; npm run build                              — último: 222/222
 vitrify-qa:  env\up.cmd  →  mvn test  →  env\down.cmd                             — último: 36/36
 ```
 O `env\up.cmd` compila o backend, sobe Postgres de teste + backend + Vite em portas próprias (pode
@@ -158,6 +159,7 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Janela pelo horário de funcionamento** (05/12): a fila manda para o cliente enquanto o negócio está aberto (horário do cadastro, no fuso dele, cruzado com a minha disponibilidade); sem horário, a janela padrão, e o item da fila avisa | `outreach/contact/SendWindows`, `FirstContactGuard.windowsOf`, `Frontend pages/QueuePage` |
 | **Resultado "WhatsApp não disponível"** (05/12): marca o telefone sem WhatsApp, bloqueia conversa e proposta, fica fora das taxas dos relatórios e do freio e devolve a vaga do dia (ele decidiu; "Completar fila" traz mais um). A V23 passou para ele os "Recusou: outro" com essa nota (3 clientes de 04/12) | `outcome/*`, `report/ReportService.cohort`, `QualityBrake`, `ContactAttemptRepository.countFirstContactsTakingSlot`, V23, `Frontend outcome/OutcomeForm` |
 | **Primeiro contato novo** (06/12, ele pediu): nos 8 idiomas, com imagem e só texto. Parágrafos curtos; o que já está pronto; aviso de que é **só uma amostra** feita com as informações públicas e que dá para personalizar com fotos, logo, textos, serviços e preços que o cliente mandar; uma pergunta (posso mandar o vídeo?); e a saída educada também no modo com imagem. O antigo ficou como "(anterior)", fora do padrão; a troca só pegou padrão nunca editado | V27, `ContactIntegrationTests`, `VitrifyApplicationTests` |
+| **Primeiro contato com vídeo** (09/12, ele pediu: dos 96 com imagem só 5 responderam, e a imagem do site inteiro chega no WhatsApp como uma tira fina). O jeito do primeiro contato virou um de três em Configurações: texto + imagem (padrão), só texto, **texto + vídeo**. Cada envio guarda o seu, e o relatório (`dim=message`) compara os três. No jeito com vídeo a Fila pede o vídeo de quem entra nela (gerar, fixar, completar e a cada atualização) e só libera o envio com o `envio.mp4` pronto; o clique baixa o vídeo e abre a conversa. Texto novo nos 8 idiomas ("O que acharam?"); a frase de benefícios é a mesma da imagem. Quem recebeu o vídeo de primeira não aparece em "Vídeos a enviar" | V29, `settings/FirstContactMode`, `showcase/video/VideoRequests`, `VideoJobs.requestIfMissing`, `QueueService.ensureVideos`, `ContactService.Draft`, `Frontend contact/sendFlow`, `FirstContactPanel`, `QueuePage` |
 | Correções: 502 em todas as telas (a JVM caía: ver §9, threads virtuais), 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
 
 **Situação real:** a chave do Google está configurada no PC do dono (faturamento do Google Cloud
@@ -183,9 +185,12 @@ resultados, 2 requisições, a cota contou certo.
   painel, agenda, pedidos e pagamento precisam de servidor no ar e de dados de clientes finais, e o
   Vitrify é só localhost. A ideia do dono é uma base padronizada em outro repositório; ele ainda não
   decidiu se e quando. Os módulos avulsos da planilha ficaram de fora: repetem o que o nível 3 inclui.
-- **O vídeo não vai no primeiro contato** (dez/2026): a regra 10 continua. O convite só com texto
-  pede para mandar o vídeo, e ele vai para quem disser que sim. Não há estudo sério comparando
-  texto, imagem e vídeo; a decisão é medir pelo relatório.
+- **O vídeo no primeiro contato virou um terceiro jeito, para testar** (09/12/2026, ele decidiu):
+  antes a decisão era não mandar (regra 10, com o convite só com texto pedindo para mandar). Com
+  5 respostas em 96 envios com imagem, ele quis ver se o vídeo chama mais atenção. A regra 10 vale
+  para os outros dois jeitos. Não há estudo sério comparando texto, imagem e vídeo: a decisão é
+  medir pelo relatório (`dim=message`: `IMAGEM`, `TEXTO`, `VIDEO`). O padrão continua texto +
+  imagem; quem troca é ele, em Configurações.
 - **Site e redes pela web: Tavily**, e não raspar o Maps (termos) nem a Custom Search do Google
   (fechada para clientes novos). Na dúvida, "Confira": um link errado iria para a vitrine.
 - **Reserva da verificação na web: Exa** (dez/2026), porque dá US$ 10 por mês sem cartão. A Brave
@@ -313,7 +318,7 @@ tema, `Amenity`, `AmenityController`) · `showcase` (vitrines, `render/` com tem
 `queue/` Fila do dia, não contatar) · `proposal` (níveis, preços por país, proposta) · `search` (busca, `places/` cliente do Google, `grid/`
 grade + Geocoding, `web/` verificação na web, `quota/MapsQuota`, `CityMatch`, `SearchImporter`) · `outcome` (resultado,
 funil, "sem resposta") · `report` (relatórios, CSV) · `settings` · `shared` (erros, storage,
-relógio). Migrações em `src/main/resources/db/migration` (V1–V22).
+relógio). Migrações em `src/main/resources/db/migration` (V1–V29).
 
 **Frontend** (`src/`): `pages/` (uma por rota: `/`, `/buscas`, `/buscas/:id`, `/clientes`,
 `/clientes/:id` + `/vitrines` `/contato` `/historico`, `/fila`, `/relatorios`, `/configuracoes`),
