@@ -103,7 +103,7 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
-    void geraMasterEnvioEPosterDentroDoPadraoDoWhatsapp() throws Exception {
+    void geraEnvioEPosterDentroDoPadraoDoWhatsappEApagaOMaster() throws Exception {
         assumeTrue(ffmpegInstalled(), "FFmpeg não instalado (winget install Gyan.FFmpeg) — teste pulado");
         String id = createClientAndChooseVideo();
 
@@ -115,13 +115,14 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
         assertThat(row.get("video_attempts")).isEqualTo(1);
         assertThat((Integer) row.get("video_duration_ms")).isBetween(8000, 45_000);
 
-        Path master = storage.resolve((String) row.get("video_master_path"));
         Path send = storage.resolve((String) row.get("video_send_path"));
         Path poster = storage.resolve((String) row.get("video_poster_path"));
-        assertThat(master).exists().hasFileName("master.mp4");
         assertThat(send).exists().hasFileName("envio.mp4");
         assertThat(poster).exists().hasFileName("poster.jpg");
-        assertThat(master.getParent()).isEqualTo(storage.resolve("videos/" + folder(clientOf(id)) + "/v1"));
+        assertThat(send.getParent()).isEqualTo(storage.resolve("videos/" + folder(clientOf(id)) + "/v1"));
+        // O master é só o passo do meio (o gerador validou antes de apagar): não fica no disco.
+        assertThat(row.get("video_master_path")).isNull();
+        assertThat(send.resolveSibling("master.mp4")).doesNotExist();
 
         // A mesma checagem do HANDOFF, aqui pelo lado do teste.
         Ffmpeg.Probe sendProbe = ffmpeg.probe(send);
@@ -133,10 +134,6 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
         assertThat(sendProbe.hasAudio()).isFalse();
         assertThat(Files.size(send)).isLessThanOrEqualTo(Ffmpeg.MAX_SEND_BYTES);
         assertThat(sendProbe.durationSeconds()).isBetween(7.5, 45.5);
-
-        Ffmpeg.Probe masterProbe = ffmpeg.probe(master);
-        assertThat(masterProbe.video().getFirst().width()).isEqualTo(1080);
-        assertThat(masterProbe.hasAudio()).isFalse();
 
         // API: envio com Range (o <video> do navegador pede pedaços), pôster em JPEG.
         HttpResponse<byte[]> partial = HttpClient.newHttpClient().send(
@@ -152,6 +149,13 @@ class VideoIntegrationTests extends LoggedInIntegrationTest {
         HttpResponse<byte[]> posterResponse = api.getBytes("/api/showcases/" + id + "/video?variant=poster");
         assertThat(posterResponse.statusCode()).isEqualTo(200);
         assertThat(posterResponse.headers().firstValue("Content-Type")).hasValue("image/jpeg");
+
+        HttpResponse<String> master = api.get("/api/showcases/" + id + "/video?variant=master");
+        assertThat(master.statusCode()).isEqualTo(404);
+        assertThat(detail(master)).contains("O master não fica guardado");
+        List<Object> masterUrls = JsonPath.read(api.get("/api/clients/" + clientOf(id) + "/showcases").body(),
+                "$[?(@.id == '" + id + "')].videoMasterUrl");
+        assertThat(masterUrls).containsExactly((Object) null);
     }
 
     @Test
