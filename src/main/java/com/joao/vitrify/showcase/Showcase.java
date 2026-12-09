@@ -81,6 +81,10 @@ public class Showcase {
     @Column(name = "video_duration_ms")
     private Integer videoDurationMs;
 
+    /** Quando a limpeza apagou o vídeo (o cliente saiu do funil); nulo se nunca apagou. */
+    @Column(name = "video_discarded_at")
+    private Instant videoDiscardedAt;
+
     protected Showcase() {
         // JPA
     }
@@ -118,13 +122,15 @@ public class Showcase {
         this.videoError = null;
     }
 
-    public void videoReady(String masterPath, String sendPath, String posterPath, long durationMillis) {
+    /** O master.mp4 não fica guardado (ver VideoGenerator): pronto é o envio e a capa. */
+    public void videoReady(String sendPath, String posterPath, long durationMillis) {
         this.videoStatus = VideoStatus.PRONTO;
-        this.videoMasterPath = masterPath;
+        this.videoMasterPath = null;
         this.videoSendPath = sendPath;
         this.videoPosterPath = posterPath;
         this.videoDurationMs = (int) durationMillis;
         this.videoError = null;
+        this.videoDiscardedAt = null;
     }
 
     public void videoFailed(String error) {
@@ -137,6 +143,7 @@ public class Showcase {
         this.videoStatus = VideoStatus.PENDENTE;
         this.videoAttempts = 0;
         this.videoError = null;
+        this.videoDiscardedAt = null;
     }
 
     /** O dono escolheu outra vitrine desta versão para o vídeo: esta volta a não ter. */
@@ -148,6 +155,21 @@ public class Showcase {
         this.videoSendPath = null;
         this.videoPosterPath = null;
         this.videoDurationMs = null;
+        this.videoDiscardedAt = null;
+    }
+
+    /**
+     * A limpeza apagou os arquivos (o cliente saiu do funil): volta a não ter vídeo, guardando
+     * quando, para a tela explicar. "Gerar vídeo" faz de novo, igual (mesmo HTML = mesmo vídeo).
+     */
+    public void discardVideo(Instant at) {
+        dropVideo();
+        this.videoDiscardedAt = at;
+    }
+
+    /** Vídeos de antes da mudança guardavam o master: a limpeza tira o arquivo e o caminho. */
+    public void dropMaster() {
+        this.videoMasterPath = null;
     }
 
     public UUID getId() {
@@ -220,5 +242,9 @@ public class Showcase {
 
     public Integer getVideoDurationMs() {
         return videoDurationMs;
+    }
+
+    public Instant getVideoDiscardedAt() {
+        return videoDiscardedAt;
     }
 }

@@ -69,6 +69,10 @@ class VideoController {
             }
             case "master" -> {
                 path = showcase.getVideoMasterPath();
+                if (path == null) {
+                    throw new ApiException(HttpStatus.NOT_FOUND, "O master não fica guardado: ele é apagado "
+                            + "assim que o vídeo fica pronto, para economizar espaço. Use o envio.");
+                }
                 type = MP4;
                 suffix = "-master.mp4";
             }

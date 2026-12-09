@@ -10,7 +10,11 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
- * HTML INLINE → master.mp4 + envio.mp4 + poster.jpg, já validados com ffprobe.
+ * HTML INLINE → envio.mp4 + poster.jpg, já validados com ffprobe.
+ *
+ * <p>O master.mp4 (60 fps, CRF 14) é só o passo do meio: o envio e a capa saem dele, e ele é
+ * apagado assim que os dois passam na validação. Guardar dobrava o peso de cada vídeo (~11 MB a
+ * mais) para servir só de prévia, e com o primeiro contato com vídeo são ~20 por dia (dez/2026).
  *
  * <p>Só roda na thread da fila de vídeo ({@link VideoQueue}): Chromium + FFmpeg pesam, e o
  * {@link FrameCapturer} não é thread-safe.
@@ -54,7 +58,16 @@ class VideoGenerator {
         if (!problems.isEmpty()) {
             throw new VideoException("Vídeo fora do padrão — " + String.join("; ", problems));
         }
+        deleteMaster(master);
         return new Result(plan.durationMillis(), sendProbe.sizeBytes());
+    }
+
+    private static void deleteMaster(Path master) {
+        try {
+            Files.deleteIfExists(master);
+        } catch (IOException e) {
+            throw new UncheckedIOException("não foi possível apagar o master " + master, e);
+        }
     }
 
     /** Quadros PNG direto no stdin do FFmpeg: ~900 quadros nunca passam pelo disco (1–2 GB). */

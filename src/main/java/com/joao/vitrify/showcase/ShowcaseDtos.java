@@ -13,7 +13,9 @@ public final class ShowcaseDtos {
      * @param previewUrl   HTML completo (só neste PC, logado)
      * @param pngReady     PNGs já gerados; se false, o primeiro pedido gera
      * @param videoStatus  nulo sem vídeo (uma vitrine por versão tem, a que o dono escolher)
-     * @param videoUrl     envio.mp4 (o que vai para o cliente, só depois do aceite) — quando PRONTO
+     * @param videoUrl     envio.mp4 (o que vai para o cliente) — quando PRONTO
+     * @param videoMasterUrl o master.mp4, só nos vídeos antigos que ainda o têm (os novos não guardam)
+     * @param videoDiscardedAt quando a limpeza apagou o vídeo porque o cliente saiu do funil
      */
     public record ShowcaseResponse(
             UUID id,
@@ -34,6 +36,7 @@ public final class ShowcaseDtos {
             String videoUrl,
             String videoMasterUrl,
             String videoPosterUrl,
+            Instant videoDiscardedAt,
             Instant createdAt) {
     }
 

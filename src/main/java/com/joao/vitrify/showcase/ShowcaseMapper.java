@@ -54,8 +54,9 @@ public class ShowcaseMapper {
                 s.getVideoError(),
                 s.getVideoDurationMs(),
                 sendVideoUrl(s),
-                videoReady(s) ? base + "/video?variant=master" : null,
+                videoReady(s) && s.getVideoMasterPath() != null ? base + "/video?variant=master" : null,
                 videoPosterUrl(s),
+                s.getVideoDiscardedAt(),
                 s.getCreatedAt());
     }
 }

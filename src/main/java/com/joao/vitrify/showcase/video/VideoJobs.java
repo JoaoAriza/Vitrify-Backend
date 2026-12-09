@@ -26,8 +26,8 @@ class VideoJobs {
         }
     }
 
-    /** Um vídeo por versão, então um trio de arquivos por pasta de versão. */
-    private static String videoDir(String clientFolder, int version) {
+    /** Um vídeo por versão, então os arquivos de um vídeo ficam numa pasta por versão. */
+    static String videoDir(String clientFolder, int version) {
         return Storage.VIDEOS + "/" + clientFolder + "/v" + version;
     }
 
@@ -73,8 +73,7 @@ class VideoJobs {
         if (s == null) {
             return;
         }
-        s.videoReady(job.dir() + "/" + VideoGenerator.MASTER, job.dir() + "/" + VideoGenerator.SEND,
-                job.dir() + "/" + VideoGenerator.POSTER, durationMillis);
+        s.videoReady(job.dir() + "/" + VideoGenerator.SEND, job.dir() + "/" + VideoGenerator.POSTER, durationMillis);
     }
 
     @Transactional
