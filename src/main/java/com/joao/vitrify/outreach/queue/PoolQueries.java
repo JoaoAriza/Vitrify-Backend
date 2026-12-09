@@ -36,7 +36,7 @@ class PoolQueries {
      * cadastro), com template padrão no idioma dele e que ainda não está na fila de hoje.
      * O PNG sai da vitrine na hora do envio (é gerado quando pedido).
      *
-     * @param purpose o template do primeiro contato em uso (com a imagem ou só texto)
+     * @param purpose o template do primeiro contato em uso (com a imagem, só texto ou com o vídeo)
      */
     List<PoolClient> eligible(UUID queueId, TemplatePurpose purpose) {
         return jdbc.sql("""

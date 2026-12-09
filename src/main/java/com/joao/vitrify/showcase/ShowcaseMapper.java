@@ -17,9 +17,26 @@ public class ShowcaseMapper {
         this.storage = storage;
     }
 
+    /** O envio.mp4 (até 15 MB, o que vai no WhatsApp); nulo enquanto o vídeo não está pronto. */
+    public static String sendVideoUrl(Showcase s) {
+        return videoReady(s) ? base(s) + "/video?variant=envio" : null;
+    }
+
+    /** O primeiro quadro do vídeo, para a miniatura; nulo enquanto o vídeo não está pronto. */
+    public static String videoPosterUrl(Showcase s) {
+        return videoReady(s) ? base(s) + "/video?variant=poster" : null;
+    }
+
+    private static boolean videoReady(Showcase s) {
+        return s != null && s.getVideoStatus() == VideoStatus.PRONTO;
+    }
+
+    private static String base(Showcase s) {
+        return "/api/showcases/" + s.getId();
+    }
+
     public ShowcaseResponse toResponse(Showcase s) {
-        String base = "/api/showcases/" + s.getId();
-        boolean videoReady = s.getVideoStatus() == VideoStatus.PRONTO;
+        String base = base(s);
         return new ShowcaseResponse(
                 s.getId(),
                 s.getClientId(),
@@ -36,9 +53,9 @@ public class ShowcaseMapper {
                 s.getVideoAttempts(),
                 s.getVideoError(),
                 s.getVideoDurationMs(),
-                videoReady ? base + "/video?variant=envio" : null,
-                videoReady ? base + "/video?variant=master" : null,
-                videoReady ? base + "/video?variant=poster" : null,
+                sendVideoUrl(s),
+                videoReady(s) ? base + "/video?variant=master" : null,
+                videoPosterUrl(s),
                 s.getCreatedAt());
     }
 }

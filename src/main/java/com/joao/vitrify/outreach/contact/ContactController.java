@@ -4,8 +4,10 @@ import com.joao.vitrify.client.Client;
 import com.joao.vitrify.client.ClientRepository;
 import com.joao.vitrify.outreach.contact.ContactService.Preview;
 import com.joao.vitrify.outreach.contact.ContactService.Sent;
+import com.joao.vitrify.settings.FirstContactMode;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.showcase.Showcase;
+import com.joao.vitrify.showcase.ShowcaseMapper;
 import com.joao.vitrify.showcase.TemplateCode;
 import java.time.Instant;
 import java.util.List;
@@ -29,19 +31,23 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class ContactController {
 
-    record ShowcaseRef(UUID id, TemplateCode templateCode, int version, String pngUrl) {
+    /** videoUrl e videoPosterUrl só com o vídeo pronto. */
+    record ShowcaseRef(UUID id, TemplateCode templateCode, int version, String pngUrl, String videoUrl,
+                       String videoPosterUrl) {
 
         static ShowcaseRef of(Showcase s) {
             return s == null ? null : new ShowcaseRef(s.getId(), s.getTemplateCode(), s.getVersion(),
-                    "/api/showcases/" + s.getId() + "/png?device=mobile");
+                    "/api/showcases/" + s.getId() + "/png?device=mobile", ShowcaseMapper.sendVideoUrl(s),
+                    ShowcaseMapper.videoPosterUrl(s));
         }
     }
 
+    /** firstContactMode: de que jeito sairia o primeiro contato (só em kind = AMOSTRA). */
     record PreviewResponse(ContactKind kind, String locale, String message, String url, boolean canSend,
                            List<String> blockers, UUID templateId, String templateName, ShowcaseRef showcase,
                            String phoneType, boolean whatsappEnabled, long sentToday, int dailyCap,
                            Instant nextAllowedAt, Instant windowOpensAt, Instant windowClosesAt,
-                           String brakeReason, String followUp, boolean textOnly) {
+                           String brakeReason, String followUp, FirstContactMode firstContactMode) {
     }
 
     record WhatsappLinkResponse(String url, String message, String locale, String phoneType) {
@@ -56,12 +62,12 @@ class ContactController {
 
     record ContactResponse(UUID id, ContactKind kind, String locale, String message, UUID showcaseId,
                            UUID templateId, Instant sentAt, boolean undone, Instant undoUntil, String followUp,
-                           boolean textOnly) {
+                           FirstContactMode firstContactMode) {
 
         static ContactResponse of(ContactAttempt a) {
             return new ContactResponse(a.getId(), a.getKind(), a.getLocale(), a.getMessageRendered(),
                     a.getShowcaseId(), a.getTemplateId(), a.getSentAt(), a.isUndone(), ContactService.undoUntil(a),
-                    a.getFollowUpMessage(), a.isTextOnly());
+                    a.getFollowUpMessage(), a.getFirstContactMode());
         }
     }
 
@@ -83,7 +89,7 @@ class ContactController {
         return new PreviewResponse(p.kind(), p.locale(), p.message(), p.url(), p.canSend(), p.blockers(),
                 p.templateId(), p.templateName(), ShowcaseRef.of(p.showcase()), client.getPhoneType(),
                 client.isWhatsappEnabled(), p.sentToday(), p.dailyCap(), p.nextAllowedAt(), p.windowOpensAt(),
-                p.windowClosesAt(), p.brakeReason(), p.followUp(), p.textOnly());
+                p.windowClosesAt(), p.brakeReason(), p.followUp(), p.firstContactMode());
     }
 
     /** Spec §6: link da conversa, só para quem já recebeu o primeiro contato (senão 409). */

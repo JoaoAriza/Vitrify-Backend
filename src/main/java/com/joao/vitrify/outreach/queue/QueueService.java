@@ -13,9 +13,12 @@ import com.joao.vitrify.outreach.contact.WhatsAppLinks;
 import com.joao.vitrify.outreach.queue.QueueSelector.Candidate;
 import com.joao.vitrify.outreach.queue.QueueSelector.Pick;
 import com.joao.vitrify.settings.AppSettings;
+import com.joao.vitrify.settings.FirstContactMode;
 import com.joao.vitrify.settings.SettingsService;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.showcase.Showcase;
+import com.joao.vitrify.showcase.ShowcaseMapper;
+import com.joao.vitrify.showcase.video.VideoRequests;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -61,11 +64,12 @@ public class QueueService {
     private final FirstContactGuard guard;
     private final ContactService contacts;
     private final ContactAttemptRepository attempts;
+    private final VideoRequests videos;
     private final Clock clock;
 
     QueueService(DailyQueueRepository queues, QueueItemRepository items, PoolQueries pool, ClientRepository clients,
                  SettingsService settings, FirstContactGuard guard, ContactService contacts,
-                 ContactAttemptRepository attempts, Clock clock) {
+                 ContactAttemptRepository attempts, VideoRequests videos, Clock clock) {
         this.queues = queues;
         this.items = items;
         this.pool = pool;
@@ -74,6 +78,7 @@ public class QueueService {
         this.guard = guard;
         this.contacts = contacts;
         this.attempts = attempts;
+        this.videos = videos;
         this.clock = clock;
     }
 
@@ -123,6 +128,7 @@ public class QueueService {
         if (queues.findByQueueDate(ctx.date()).isPresent()) {
             DailyQueue queue = lockToday(ctx);
             tick(queue, ctx);
+            ensureVideos(queue, ctx);
             return queue;
         }
         if (!ctx.isGenerationTime()) {
@@ -131,6 +137,17 @@ public class QueueService {
         DailyQueue queue = lockOrCreate(ctx);
         fill(queue, ctx);
         return queue;
+    }
+
+    /**
+     * Primeiro contato com vídeo: quem está esperando a vez precisa do vídeo pronto na hora do envio.
+     * O {@link #add} já pede ao entrar; isto cobre trocar o jeito em Configurações com a fila
+     * montada, e uma vitrine nova gerada depois (a mensagem vai com a mais nova).
+     */
+    private void ensureVideos(DailyQueue queue, Ctx ctx) {
+        if (queue.isOpen() && ctx.settings().getFirstContactMode() == FirstContactMode.VIDEO) {
+            pending(queue).forEach(item -> videos.requestForFirstContact(item.getClientId()));
+        }
     }
 
     /** "Gerar fila": cria a de hoje ou completa as vagas que sobraram (depois de pular alguém). */
@@ -294,6 +311,7 @@ public class QueueService {
                     postponesOf(history)));
         }
         client.markQueued();
+        requestVideo(client, ctx);
         pending.addFirst(item);
         renumber(pending);
         items.flush();
@@ -304,7 +322,8 @@ public class QueueService {
 
     /**
      * "Abrir WhatsApp": revalida a trava inteira com a fila travada, registra o envio e
-     * devolve o link da conversa (WhatsApp Web) + o PNG. Recusa com 409 e o motivo.
+     * devolve o link da conversa (WhatsApp Web) + a mídia do jeito escolhido (o PNG ou o vídeo).
+     * Recusa com 409 e o motivo (no jeito com vídeo, também enquanto o vídeo não está pronto).
      */
     @Transactional
     public QueueDtos.Opened open(UUID itemId) {
@@ -332,11 +351,13 @@ public class QueueService {
         }
         ContactAttempt attempt = contacts.recordFirstContact(client, preview, item.getId());
         item.markSent(preview.showcase().getId(), ctx.now());
+        FirstContactMode mode = attempt.getFirstContactMode();
         return new QueueDtos.Opened(attempt.getId(), item.getId(),
                 WhatsAppLinks.chat(client.getPhoneE164(), preview.message()),
-                preview.textOnly() ? null : pngUrl(preview.showcase().getId()),
+                pngUrl(preview.showcase().getId(), mode),
+                mode == FirstContactMode.VIDEO ? ShowcaseMapper.sendVideoUrl(preview.showcase()) : null,
                 preview.message(), preview.locale(), attempt.getSentAt(), attempt.undoDeadline(),
-                attempt.getFollowUpMessage(), attempt.isTextOnly());
+                attempt.getFollowUpMessage(), mode);
     }
 
     /** "Desfazer" (até 10 s): o envio deixa de contar e o item volta a ser a vez dele. */
@@ -426,6 +447,14 @@ public class QueueService {
         items.save(new QueueItem(queue.getId(), candidate.clientId(), showcase.getId(), position, candidate.score(),
                 reason, candidate.postponeCount()));
         client.markQueued();
+        requestVideo(client, ctx);
+    }
+
+    /** Primeiro contato com vídeo: pede o vídeo de quem entra na fila (gera um por vez, na ordem da fila). */
+    private void requestVideo(Client client, Ctx ctx) {
+        if (ctx.settings().getFirstContactMode() == FirstContactMode.VIDEO) {
+            videos.requestForFirstContact(client.getId());
+        }
     }
 
     /**
@@ -534,35 +563,47 @@ public class QueueService {
 
         String message = null;
         String followUp = null;
-        boolean textOnly = false;
+        FirstContactMode mode = ctx.settings().getFirstContactMode();
         UUID showcaseId = item.getShowcaseId();
+        String videoUrl = null;
+        String videoPosterUrl = null;
         List<String> blockers = List.of();
         ContactAttempt sent = null;
         if (item.isPending()) {
             ContactService.Draft draft = contacts.firstContactDraft(client, ctx.settings());
             message = draft.message();
             followUp = draft.followUp();
-            textOnly = draft.textOnly();
+            mode = draft.mode();
             if (draft.showcase() != null) {
                 showcaseId = draft.showcase().getId();
             }
+            if (mode == FirstContactMode.VIDEO) {
+                videoUrl = ShowcaseMapper.sendVideoUrl(draft.showcase());
+                videoPosterUrl = ShowcaseMapper.videoPosterUrl(draft.showcase());
+            }
             List<String> all = new ArrayList<>(guard.clientBlockers(client, ctx.settings()));
             all.addAll(draft.problems());
+            all.addAll(draft.videoWait());
             blockers = List.copyOf(all);
         } else if (item.getStatus() == QueueItem.Status.ENVIADO) {
             sent = attempts.findFirstByQueueItemIdAndUndoneFalseOrderBySentAtDesc(item.getId()).orElse(null);
             message = sent == null ? null : sent.getMessageRendered();
             followUp = sent == null ? null : sent.getFollowUpMessage();
-            textOnly = sent != null && sent.isTextOnly();
+            mode = sent == null ? null : sent.getFirstContactMode();
+            if (mode == FirstContactMode.VIDEO && showcaseId != null) {
+                // O que saiu: o vídeo daquela vitrine (o envio guarda qual foi).
+                videoUrl = "/api/showcases/" + showcaseId + "/video?variant=envio";
+                videoPosterUrl = "/api/showcases/" + showcaseId + "/video?variant=poster";
+            }
         }
         return new QueueDtos.Item(item.getId(), client.getId(), client.getBusinessName(), client.getCategory(),
                 client.getCity(), client.getCountryCode(), client.getLocale(), clientZone.getId(), item.getStatus(),
                 item.getSelectionReason(), item.getPosition(), item.getPostponeCount(), item.getPriorityScore(),
                 item.getReleasedAt(), item.getSentAt(), item.getSkipReason(), message, showcaseId,
-                textOnly ? null : pngUrl(showcaseId), open.isPresent(),
+                pngUrl(showcaseId, mode), videoUrl, videoPosterUrl, open.isPresent(),
                 open.map(SendWindows.Interval::end).orElse(null), opensAt, windows.fromOpeningHours(),
                 blockers, sent == null ? null : sent.getId(), sent == null ? null : sent.undoDeadline(),
-                followUp, textOnly);
+                followUp, mode);
     }
 
     /** "Próximo em 2:13": quando o próximo deve ser liberado (intervalo e janela). */
@@ -679,7 +720,9 @@ public class QueueService {
         return guard.windowsOf(client, ctx.settings());
     }
 
-    private static String pngUrl(UUID showcaseId) {
-        return showcaseId == null ? null : "/api/showcases/" + showcaseId + "/png?device=mobile";
+    /** A imagem só vai no jeito com imagem. */
+    private static String pngUrl(UUID showcaseId, FirstContactMode mode) {
+        return showcaseId == null || mode != FirstContactMode.IMAGEM ? null
+                : "/api/showcases/" + showcaseId + "/png?device=mobile";
     }
 }

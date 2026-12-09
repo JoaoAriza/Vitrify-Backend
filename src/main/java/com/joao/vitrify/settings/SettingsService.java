@@ -51,8 +51,8 @@ public class SettingsService {
         if (request.noResponseDays() != null) {
             current.updateNoResponseDays(request.noResponseDays());
         }
-        if (request.firstContactTextOnly() != null) {
-            current.updateFirstContact(request.firstContactTextOnly());
+        if (request.firstContactMode() != null) {
+            current.updateFirstContact(request.firstContactMode());
         }
         return current;
     }

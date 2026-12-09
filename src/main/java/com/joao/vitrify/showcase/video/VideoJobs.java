@@ -122,6 +122,26 @@ class VideoJobs {
         return chosen;
     }
 
+    /**
+     * O pedido da Fila do dia (primeiro contato com vídeo): como {@link #request}, mas só quando
+     * nenhum modelo da versão mais nova tem vídeo, e sem lançar — a fila não pode cair por causa
+     * de um vídeo. Falso se não pediu: já tem vídeo, a vitrine não é da versão mais nova, ou sumiu.
+     */
+    @Transactional
+    boolean requestIfMissing(UUID showcaseId) {
+        Client client = showcases.findClientId(showcaseId).flatMap(clients::findByIdForUpdate).orElse(null);
+        if (client == null) {
+            return false;
+        }
+        List<Showcase> latest = showcases.findByClientIdAndVersion(client.getId(), showcases.maxVersion(client.getId()));
+        Showcase chosen = latest.stream().filter(s -> s.getId().equals(showcaseId)).findFirst().orElse(null);
+        if (chosen == null || latest.stream().anyMatch(Showcase::hasVideo)) {
+            return false;
+        }
+        chosen.requestVideo();
+        return true;
+    }
+
     /** No boot (§4.4.1): interrompidos viram ERRO e voltam com PENDENTE/ERRO de menos de 3 tentativas. */
     @Transactional
     List<UUID> resumable() {

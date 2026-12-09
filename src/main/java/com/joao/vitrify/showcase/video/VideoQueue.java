@@ -19,10 +19,12 @@ import org.springframework.stereotype.Component;
 
 /**
  * Fila de vídeo (HANDOFF §4.4.1): executor de 1 thread — Chromium + FFmpeg pesam, e o
- * Playwright não é thread-safe. Só entra a vitrine que o dono escolheu ("Gerar vídeo"); ao
+ * Playwright não é thread-safe. Entra a vitrine que o dono escolheu ("Gerar vídeo") e, no primeiro
+ * contato com vídeo, a de quem entra na Fila do dia (VideoRequests); ao
  * subir o app, retoma as PENDENTE e ERRO com menos de 3 tentativas.
  *
- * <p>Gerar não é enviar: o vídeo só vai para o cliente depois de AMOSTRA_ACEITA (regra 10).
+ * <p>Gerar não é enviar: o vídeo vai para o cliente no primeiro contato só no jeito com vídeo
+ * (Configurações); nos outros, só depois de AMOSTRA_ACEITA (regra 10).
  */
 @Component
 class VideoQueue implements DisposableBean {

@@ -1,5 +1,6 @@
 package com.joao.vitrify.outreach.queue;
 
+import com.joao.vitrify.settings.FirstContactMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -38,17 +39,20 @@ final class QueueDtos {
     }
 
     /**
-     * Um item da fila, com a prévia do que sai (mensagem + PNG) e a janela do cliente.
+     * Um item da fila, com a prévia do que sai (mensagem + a mídia) e a janela do cliente.
      *
-     * @param pngUrl         a imagem que vai junto (null quando vai só texto)
-     * @param windowOpen     a janela do cliente está aberta agora (e eu disponível)
-     * @param windowClosesAt quando a janela aberta agora fecha
-     * @param windowOpensAt  se fechada: a próxima abertura (null = nenhuma na próxima semana)
-     * @param openingHours   a janela é o horário de funcionamento do cadastro (false = a janela padrão)
-     * @param blockers       o que impede o envio deste cliente (além do limite/intervalo do dia)
-     * @param contactId      envio registrado (ENVIADO), para o "desfazer"
-     * @param followUp       frase de benefícios para depois da imagem (null sem template ou só texto)
-     * @param textOnly       primeiro contato sem imagem: a mensagem pede para mandar o vídeo
+     * @param pngUrl           a imagem que vai junto (só no jeito com imagem)
+     * @param videoUrl         o vídeo que vai junto (só no jeito com vídeo, e com ele pronto)
+     * @param videoPosterUrl   a miniatura desse vídeo
+     * @param windowOpen       a janela do cliente está aberta agora (e eu disponível)
+     * @param windowClosesAt   quando a janela aberta agora fecha
+     * @param windowOpensAt    se fechada: a próxima abertura (null = nenhuma na próxima semana)
+     * @param openingHours     a janela é o horário de funcionamento do cadastro (false = a janela padrão)
+     * @param blockers         o que impede o envio deste cliente (além do limite/intervalo do dia); no
+     *                         jeito com vídeo, também o vídeo ainda sendo gerado ou que falhou
+     * @param contactId        envio registrado (ENVIADO), para o "desfazer"
+     * @param followUp         frase de benefícios para depois da mídia (null sem template ou só texto)
+     * @param firstContactMode de que jeito sai (ou saiu, se ENVIADO) o primeiro contato
      */
     record Item(
             UUID id,
@@ -70,6 +74,8 @@ final class QueueDtos {
             String message,
             UUID showcaseId,
             String pngUrl,
+            String videoUrl,
+            String videoPosterUrl,
             boolean windowOpen,
             Instant windowClosesAt,
             Instant windowOpensAt,
@@ -78,7 +84,7 @@ final class QueueDtos {
             UUID contactId,
             Instant undoUntil,
             String followUp,
-            boolean textOnly) {
+            FirstContactMode firstContactMode) {
     }
 
     /** Adiado 3 vezes: saiu da seleção automática; só volta se eu fixar. */
@@ -86,20 +92,22 @@ final class QueueDtos {
     }
 
     /**
-     * POST /api/queue/items/{id}/open: abrir waUrl, colar o PNG, "desfazer" até undoUntil; depois
-     * da imagem, copiar followUp (a frase de benefícios; null sem template). Só texto: sem PNG e sem frase.
+     * POST /api/queue/items/{id}/open: abrir waUrl, colar o PNG (jeito com imagem) ou anexar o vídeo
+     * baixado de videoUrl (jeito com vídeo), "desfazer" até undoUntil; depois da mídia, copiar followUp
+     * (a frase de benefícios; null sem template). Só texto: sem mídia e sem frase.
      */
     record Opened(
             UUID contactId,
             UUID itemId,
             String waUrl,
             String pngUrl,
+            String videoUrl,
             String message,
             String locale,
             Instant sentAt,
             Instant undoUntil,
             String followUp,
-            boolean textOnly) {
+            FirstContactMode firstContactMode) {
     }
 
     record SkipRequest(String reason) {

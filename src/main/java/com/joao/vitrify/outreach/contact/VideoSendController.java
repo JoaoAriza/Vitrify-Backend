@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Vídeo depois do aceite (HANDOFF §4.9), fora do limite diário:
  * GET  /api/videos/pending — painel "Vídeos a enviar": quem aceitou a amostra e ainda não recebeu o vídeo
+ *      (quem recebeu o primeiro contato com vídeo já tem: fica de fora)
  * POST /api/clients/{id}/send-video → {waUrl, videoUrl}: baixa o envio.mp4, abre a conversa, eu anexo e envio
  */
 @RestController
@@ -54,6 +55,9 @@ class VideoSendController {
                               and s.version = (select max(l.version) from showcase l where l.client_id = c.id)
                             limit 1) v on true
                         where c.status = 'AMOSTRA_ACEITA'
+                          and not exists (select 1 from contact_attempt a
+                                          where a.client_id = c.id and a.kind = 'AMOSTRA' and not a.undone
+                                            and a.first_contact_mode = 'VIDEO')
                         order by accepted_at nulls last, c.business_name""")
                 .query((rs, n) -> {
                     String status = rs.getString("video_status");

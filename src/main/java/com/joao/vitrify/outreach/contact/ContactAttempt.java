@@ -1,5 +1,6 @@
 package com.joao.vitrify.outreach.contact;
 
+import com.joao.vitrify.settings.FirstContactMode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -64,9 +65,10 @@ public class ContactAttempt {
     @Column(name = "follow_up_message", updatable = false)
     private String followUpMessage;
 
-    /** Primeiro contato que saiu sem a imagem (TemplatePurpose.CONVITE). */
-    @Column(name = "text_only", nullable = false, updatable = false)
-    private boolean textOnly;
+    /** De que jeito saiu o primeiro contato (imagem, só texto ou vídeo); nulo nos outros envios. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "first_contact_mode", updatable = false)
+    private FirstContactMode firstContactMode;
 
     /* O que foi proposto; só em PROPOSTA. */
     @Column(name = "proposal_tier", updatable = false)
@@ -118,8 +120,8 @@ public class ContactAttempt {
     }
 
     /** De que jeito saiu o primeiro contato; só antes de gravar. */
-    ContactAttempt textOnly(boolean textOnly) {
-        this.textOnly = textOnly;
+    ContactAttempt withFirstContactMode(FirstContactMode mode) {
+        this.firstContactMode = mode;
         return this;
     }
 
@@ -190,8 +192,8 @@ public class ContactAttempt {
         return followUpMessage;
     }
 
-    public boolean isTextOnly() {
-        return textOnly;
+    public FirstContactMode getFirstContactMode() {
+        return firstContactMode;
     }
 
     public Instant getSentAt() {

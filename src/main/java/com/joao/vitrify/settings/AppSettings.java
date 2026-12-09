@@ -2,6 +2,8 @@ package com.joao.vitrify.settings;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -106,8 +108,9 @@ public class AppSettings {
     @Column(name = "brake_block_count", nullable = false)
     private int brakeBlockCount;
 
-    @Column(name = "first_contact_text_only", nullable = false)
-    private boolean firstContactTextOnly;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "first_contact_mode", nullable = false)
+    private FirstContactMode firstContactMode;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
@@ -132,9 +135,9 @@ public class AppSettings {
         this.minSendIntervalS = Math.max(0, minSendIntervalS);
     }
 
-    /** Primeiro contato: só texto pedindo para mandar o vídeo, ou (padrão) texto + imagem. */
-    public void updateFirstContact(boolean textOnly) {
-        this.firstContactTextOnly = textOnly;
+    /** Primeiro contato: texto + imagem (padrão), só texto pedindo para mandar o vídeo, ou texto + vídeo. */
+    public void updateFirstContact(FirstContactMode mode) {
+        this.firstContactMode = mode;
     }
 
     /** Fila do dia (§4.8): já validado pelo SettingsService. */
@@ -222,8 +225,8 @@ public class AppSettings {
         this.exaMonthlyLimit = Math.max(0, limit);
     }
 
-    public boolean isFirstContactTextOnly() {
-        return firstContactTextOnly;
+    public FirstContactMode getFirstContactMode() {
+        return firstContactMode;
     }
 
     public int getNoResponseDays() {

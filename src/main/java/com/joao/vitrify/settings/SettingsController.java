@@ -36,8 +36,9 @@ class SettingsController {
             /* null = mantém (telas antigas não mandam) */
             @Min(value = 1, message = "No mínimo 1 dia.") @Max(value = 90, message = "No máximo 90 dias.")
             Integer noResponseDays,
-            /* true = só texto pedindo para mandar o vídeo; false = texto + imagem; null = mantém */
-            Boolean firstContactTextOnly) {
+            /* IMAGEM = texto + imagem; TEXTO = só texto pedindo para mandar o vídeo; VIDEO = texto + vídeo;
+               null = mantém */
+            FirstContactMode firstContactMode) {
     }
 
     /**
@@ -69,7 +70,7 @@ class SettingsController {
             int exaMonthlyLimit,
             int exaHardLimit,
             int noResponseDays,
-            boolean firstContactTextOnly) {
+            FirstContactMode firstContactMode) {
 
         static SettingsResponse of(AppSettings s, SettingsService.HardLimits hard) {
             return new SettingsResponse(s.getSenderName(), s.getSenderCompany(), s.getSignature(),
@@ -81,7 +82,7 @@ class SettingsController {
                     Math.min(s.getMapsMonthlyLimitDetails(), hard.details()), hard.details(),
                     Math.min(s.getWebSearchMonthlyLimit(), hard.webSearch()), hard.webSearch(),
                     Math.min(s.getExaMonthlyLimit(), hard.exa()), hard.exa(),
-                    s.getNoResponseDays(), s.isFirstContactTextOnly());
+                    s.getNoResponseDays(), s.getFirstContactMode());
         }
     }
 

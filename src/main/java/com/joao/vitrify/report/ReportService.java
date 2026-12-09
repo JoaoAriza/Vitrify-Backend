@@ -41,7 +41,7 @@ public class ReportService {
 
     /** Um cliente da coorte: o primeiro contato e o que veio depois. */
     record Lead(UUID clientId, String country, String city, String category, UUID searchId, Instant sentAt,
-                String template, boolean textOnly, Instant respondedAt, Instant acceptedAt, Instant closedAt,
+                String template, String firstContactMode, Instant respondedAt, Instant acceptedAt, Instant closedAt,
                 String lastResult, String refusalReason) {
 
         boolean responded() {
@@ -144,7 +144,10 @@ public class ReportService {
 
     // ── Por dimensão, recusas, série temporal, quando abordar ───────────────
 
-    /** message = de que jeito saiu o primeiro contato: "TEXTO" (só texto) ou "IMAGEM" (texto + imagem). */
+    /**
+     * message = de que jeito saiu o primeiro contato: "IMAGEM" (texto + imagem), "TEXTO" (só texto)
+     * ou "VIDEO" (texto + vídeo).
+     */
     public enum Dimension { country, city, category, template, message }
 
     @Transactional(readOnly = true)
@@ -154,7 +157,7 @@ public class ReportService {
             case city -> lead -> lead.city() == null ? "—" : lead.city().trim();
             case category -> lead -> lead.category() == null ? "—" : lead.category().trim();
             case template -> lead -> lead.template() == null ? "—" : lead.template();
-            case message -> lead -> lead.textOnly() ? "TEXTO" : "IMAGEM";
+            case message -> Lead::firstContactMode;
         };
         Map<String, List<Lead>> groups = cohort(f).stream()
                 .collect(Collectors.groupingBy(lead -> normalizeKey(key.apply(lead)), LinkedHashMap::new,
@@ -332,12 +335,12 @@ public class ReportService {
         }
         JdbcClient.StatementSpec spec = jdbc.sql("""
                 with fc as (
-                    select distinct on (a.client_id) a.client_id, a.sent_at, a.text_only, s.template_code
+                    select distinct on (a.client_id) a.client_id, a.sent_at, a.first_contact_mode, s.template_code
                     from contact_attempt a left join showcase s on s.id = a.showcase_id
                     where a.kind = 'AMOSTRA' and not a.undone
                     order by a.client_id, a.sent_at
                 )
-                select c.id, c.country_code, c.city, c.category, c.search_id, fc.sent_at, fc.template_code, fc.text_only,
+                select c.id, c.country_code, c.city, c.category, c.search_id, fc.sent_at, fc.template_code, fc.first_contact_mode,
                        (select min(x.at) from (
                             select e.at from client_event e where e.client_id = c.id and e.kind = 'RESPONDEU'
                             union all
@@ -452,7 +455,7 @@ public class ReportService {
     private static Lead lead(ResultSet rs, int n) throws SQLException {
         return new Lead(rs.getObject("id", UUID.class), rs.getString("country_code"), rs.getString("city"),
                 rs.getString("category"), rs.getObject("search_id", UUID.class), instant(rs, "sent_at"),
-                rs.getString("template_code"), rs.getBoolean("text_only"), instant(rs, "responded_at"),
+                rs.getString("template_code"), rs.getString("first_contact_mode"), instant(rs, "responded_at"),
                 instant(rs, "accepted_at"), instant(rs, "closed_at"), rs.getString("last_result"),
                 rs.getString("refusal_reason"));
     }

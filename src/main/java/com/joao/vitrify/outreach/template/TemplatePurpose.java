@@ -1,17 +1,19 @@
 package com.joao.vitrify.outreach.template;
 
 /**
- * AMOSTRA = primeiro contato com a imagem (vai com o PNG); CONVITE = primeiro contato só com texto,
- * que pede para mandar o vídeo (em Configurações escolhe-se qual dos dois sai).
- * VIDEO = texto curto do envio do vídeo.
+ * O primeiro contato tem um texto para cada jeito de sair (em Configurações escolhe-se qual):
+ * AMOSTRA = com a imagem (vai com o PNG); CONVITE = só texto, que pede para mandar o vídeo;
+ * AMOSTRA_VIDEO = com o vídeo já no primeiro contato.
+ * VIDEO = texto curto do envio do vídeo, depois do aceite.
  * BENEFICIOS_* = a frase com os motivos para ter o site, que vai depois da mídia: curta depois
- * da imagem do primeiro contato, completa depois do vídeo. Opcionais: sem template, só não há
- * frase para copiar (nada é bloqueado).
+ * da imagem ou do vídeo do primeiro contato (BENEFICIOS_AMOSTRA), completa depois do vídeo do
+ * aceite (BENEFICIOS_VIDEO). Opcionais: sem template, só não há frase para copiar (nada é bloqueado).
  * PROPOSTA = nível, o que inclui e preço; tem variáveis só dela ({{pacote}}, {{itens}}, {{valores}}).
  */
 public enum TemplatePurpose {
     AMOSTRA,
     CONVITE,
+    AMOSTRA_VIDEO,
     VIDEO,
     BENEFICIOS_AMOSTRA,
     BENEFICIOS_VIDEO,
