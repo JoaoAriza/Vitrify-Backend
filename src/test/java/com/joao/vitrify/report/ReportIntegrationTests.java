@@ -94,8 +94,9 @@ class ReportIntegrationTests extends LoggedInIntegrationTest {
 
     private void contact(String clientId, String showcaseId, String at, boolean undone) {
         jdbc.update("""
-                insert into contact_attempt (client_id, showcase_id, kind, phone_e164, locale, message_rendered, sent_at, undone)
-                values (?::uuid, ?::uuid, 'AMOSTRA', '+5544999990000', 'pt-BR', 'Olá', ?, ?)""",
+                insert into contact_attempt (client_id, showcase_id, kind, first_contact_mode, phone_e164, locale,
+                                             message_rendered, sent_at, undone)
+                values (?::uuid, ?::uuid, 'AMOSTRA', 'IMAGEM', '+5544999990000', 'pt-BR', 'Olá', ?, ?)""",
                 clientId, showcaseId, ts(at), undone);
     }
 
@@ -236,13 +237,15 @@ class ReportIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
-    void comparaPrimeiroContatoSoTextoComOQueLevaImagem() {
-        jdbc.update("update contact_attempt set text_only = true where client_id = ?::uuid", a);
+    void comparaOsTresJeitosDoPrimeiroContato() {
+        jdbc.update("update contact_attempt set first_contact_mode = 'TEXTO' where client_id = ?::uuid", a);
+        jdbc.update("update contact_attempt set first_contact_mode = 'VIDEO' "
+                + "where client_id = (select id from client where business_name = 'Barbearia C')");
 
         List<Map<String, Object>> rows = JsonPath.read(get("/api/reports/by-dimension?dim=message&" + NOVEMBER), "$");
 
         assertThat(rows).extracting(m -> m.get("key") + ":" + m.get("sent") + ":" + m.get("responded") + ":" + m.get("closed"))
-                .containsExactly("IMAGEM:3:2:0", "TEXTO:1:1:1");
+                .containsExactly("IMAGEM:2:2:0", "TEXTO:1:1:1", "VIDEO:1:0:0");
     }
 
     @Test

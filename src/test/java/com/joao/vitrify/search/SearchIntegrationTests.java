@@ -738,8 +738,8 @@ class SearchIntegrationTests extends LoggedInIntegrationTest {
         String imported = JsonPath.read(api.post("/api/searches/" + first + "/results/"
                 + result(firstResults, "Padaria Vila Nova").get("id") + "/import", "").body(), "$.clientId");
         jdbc.update("""
-                insert into contact_attempt (client_id, kind, phone_e164, locale, message_rendered, sent_at)
-                values (?::uuid, 'AMOSTRA', '+5544997774444', 'pt-BR', 'oi', now())""", imported);
+                insert into contact_attempt (client_id, kind, first_contact_mode, phone_e164, locale, message_rendered, sent_at)
+                values (?::uuid, 'AMOSTRA', 'IMAGEM', '+5544997774444', 'pt-BR', 'oi', now())""", imported);
         jdbc.update("update known_place set last_status = 'CONTATADO', client_id = ?::uuid "
                 + "where place_id = 'ChIJ-teste-vila-nova'", imported);
         api.post("/api/search-results/" + result(firstResults, "Padaria Central").get("id") + "/discard", "");

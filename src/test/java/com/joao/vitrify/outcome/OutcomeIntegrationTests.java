@@ -390,6 +390,24 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void quemRecebeuOVideoNoPrimeiroContatoNaoVoltaParaVideosAEnviar() {
+        String withImage = contacted("Padaria da Vila", "(44) 99999-0001");
+        jdbc.update("update app_settings set first_contact_mode = 'VIDEO'");
+        String withVideo = client("Padaria Nova", "BR", "(44) 99999-0002", "Maringá");
+        String itemId = JsonPath.read(api.post("/api/queue/pin/" + withVideo, "").body(), "$.id");
+        videoReady(withVideo);
+        HttpResponse<String> opened = api.post("/api/queue/items/" + itemId + "/open", "");
+        assertThat(opened.statusCode()).as(opened.body()).isEqualTo(200);
+
+        outcome(withImage, "{\"result\":\"AMOSTRA_ACEITA\"}");
+        outcome(withVideo, "{\"result\":\"AMOSTRA_ACEITA\"}");
+
+        List<String> pending = JsonPath.read(api.get("/api/videos/pending").body(), "$[*].businessName");
+        assertThat(pending).containsExactly("Padaria da Vila");
+        assertThat(status(withVideo)).isEqualTo("AMOSTRA_ACEITA");
+    }
+
+    @Test
     void depoisDoVideoAFraseDeBeneficiosCompletaFicaProntaParaCopiar() {
         String id = contacted("Padaria da Vila", "(44) 99999-0001");
         outcome(id, "{\"result\":\"AMOSTRA_ACEITA\"}");

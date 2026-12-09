@@ -52,8 +52,8 @@ class ProposalIntegrationTests extends LoggedInIntegrationTest {
         // Primeiro contato direto no banco: a janela de horário de cada país não é o assunto aqui.
         // Pela fila ele só sai para número com WhatsApp (o "11 2345-6789" de Buenos Aires parece fixo).
         jdbc.update("""
-                insert into contact_attempt (client_id, kind, phone_e164, locale, message_rendered, sent_at)
-                select id, 'AMOSTRA', phone_e164, locale, 'Olá', ? from client where id = ?::uuid""",
+                insert into contact_attempt (client_id, kind, first_contact_mode, phone_e164, locale, message_rendered, sent_at)
+                select id, 'AMOSTRA', 'IMAGEM', phone_e164, locale, 'Olá', ? from client where id = ?::uuid""",
                 java.sql.Timestamp.from(clock.instant()), id);
         jdbc.update("update client set status = 'ENVIADO', whatsapp_enabled = true where id = ?::uuid", id);
         return id;

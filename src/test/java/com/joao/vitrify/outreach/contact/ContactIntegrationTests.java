@@ -403,7 +403,7 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
 
     @Test
     void soTextoPedeParaMandarOVideoSemImagemESemFraseDeBeneficios() {
-        textOnly(true);
+        firstContactMode("TEXTO");
         String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
 
         String preview = api.get("/api/clients/" + a + "/contact-preview?kind=AMOSTRA").body();
@@ -411,14 +411,15 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         HttpResponse<String> sent = api.post("/api/queue/items/" + JsonPath.read(queueItem, "$.id") + "/open", "");
 
         assertThat((Boolean) JsonPath.read(preview, "$.canSend")).as(preview).isTrue();
-        assertThat((Boolean) JsonPath.read(preview, "$.textOnly")).isTrue();
+        assertThat((String) JsonPath.read(preview, "$.firstContactMode")).isEqualTo("TEXTO");
         assertThat((String) JsonPath.read(preview, "$.templateName")).isEqualTo("Primeiro contato só texto");
         assertThat((Object) JsonPath.read(preview, "$.followUp")).isNull();
-        assertThat((Boolean) JsonPath.read(queueItem, "$.textOnly")).isTrue();
+        assertThat((String) JsonPath.read(queueItem, "$.firstContactMode")).isEqualTo("TEXTO");
         assertThat((Object) JsonPath.read(queueItem, "$.pngUrl")).isNull();
 
         assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
-        assertThat((Boolean) JsonPath.read(sent.body(), "$.textOnly")).isTrue();
+        assertThat((String) JsonPath.read(sent.body(), "$.firstContactMode")).isEqualTo("TEXTO");
+        assertThat((Object) JsonPath.read(sent.body(), "$.videoUrl")).isNull();
         assertThat((Object) JsonPath.read(sent.body(), "$.pngUrl")).isNull();
         assertThat((Object) JsonPath.read(sent.body(), "$.followUp")).isNull();
         assertThat(decodedText(JsonPath.read(sent.body(), "$.waUrl")))
@@ -427,18 +428,19 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
                         "não mando mais mensagens")
                 .doesNotContain("imagem").doesNotContain("http");
         // Continua sendo o primeiro contato: conta no limite, anda o funil e guarda a vitrine oferecida.
-        assertThat(jdbc.queryForMap("select kind, text_only, follow_up_message, showcase_id is not null as showcase "
+        assertThat(jdbc.queryForMap("select kind, first_contact_mode, follow_up_message, showcase_id is not null as showcase "
                 + "from contact_attempt where client_id = ?::uuid", a))
-                .containsEntry("kind", "AMOSTRA").containsEntry("text_only", true)
+                .containsEntry("kind", "AMOSTRA").containsEntry("first_contact_mode", "TEXTO")
                 .containsEntry("follow_up_message", null).containsEntry("showcase", true);
         String client = api.get("/api/clients/" + a).body();
         assertThat((String) JsonPath.read(client, "$.status")).isEqualTo("ENVIADO");
-        assertThat((Boolean) JsonPath.read(api.get("/api/clients/" + a + "/contacts").body(), "$[0].textOnly")).isTrue();
+        assertThat((String) JsonPath.read(api.get("/api/clients/" + a + "/contacts").body(), "$[0].firstContactMode"))
+                .isEqualTo("TEXTO");
     }
 
     @Test
     void soTextoSaiNoIdiomaDoCliente() {
-        textOnly(true);
+        firstContactMode("TEXTO");
         String pl = client("Piekarnia Kowalski", "PL", "512 345 678", "Kraków");
         String us = client("Joe's Diner", "US", "(212) 736-5000", "New York");
 
@@ -454,22 +456,24 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
         String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
         sendFirst(a);
-        textOnly(true);
+        firstContactMode("TEXTO");
         sendFirst(b);
 
         String today = api.get("/api/queue/today").body();
 
-        assertThat((List<Boolean>) JsonPath.read(today, "$.items[?(@.businessName == 'Padaria A')].textOnly"))
-                .containsExactly(false);
+        assertThat((List<String>) JsonPath.read(today, "$.items[?(@.businessName == 'Padaria A')].firstContactMode"))
+                .containsExactly("IMAGEM");
+        assertThat((List<String>) JsonPath.read(today, "$.items[?(@.businessName == 'Padaria A')].pngUrl"))
+                .singleElement().asString().endsWith("/png?device=mobile");
         assertThat((List<String>) JsonPath.read(today, "$.items[?(@.businessName == 'Padaria A')].followUp"))
                 .singleElement().asString().startsWith("Um site próprio");
-        assertThat((List<Boolean>) JsonPath.read(today, "$.items[?(@.businessName == 'Padaria B')].textOnly"))
-                .containsExactly(true);
+        assertThat((List<String>) JsonPath.read(today, "$.items[?(@.businessName == 'Padaria B')].firstContactMode"))
+                .containsExactly("TEXTO");
     }
 
     @Test
     void soTextoExigeOTemplateDeleEAVitrinePronta() {
-        textOnly(true);
+        firstContactMode("TEXTO");
         jdbc.update("update message_template set is_default = false where locale = 'pt-BR' and purpose = 'CONVITE'");
         try {
             String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
@@ -485,13 +489,149 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
         }
     }
 
-    /** Pela tela de Configurações, como o dono faz. */
-    private void textOnly(boolean textOnly) {
+    // ── Primeiro contato com vídeo ────────────────────────────────────────────
+
+    @Test
+    void comVideoAFilaPedeOVideoESoLiberaOEnvioComElePronto() {
+        firstContactMode("VIDEO");
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+
+        String queueItem = api.post("/api/queue/pin/" + a, "").body();
+        String itemId = JsonPath.read(queueItem, "$.id");
+        HttpResponse<String> notReady = api.post("/api/queue/items/" + itemId + "/open", "");
+
+        // Entrou na fila: o vídeo foi pedido (nos testes a thread de vídeo fica desligada).
+        assertThat(jdbc.queryForList("select video_status from showcase where client_id = ?::uuid "
+                + "and video_status is not null", String.class, a)).containsExactly("PENDENTE");
+        assertThat((String) JsonPath.read(queueItem, "$.firstContactMode")).isEqualTo("VIDEO");
+        assertThat((Object) JsonPath.read(queueItem, "$.pngUrl")).isNull();
+        assertThat((Object) JsonPath.read(queueItem, "$.videoUrl")).isNull();
+        assertThat((List<String>) JsonPath.read(queueItem, "$.blockers"))
+                .containsExactly("O vídeo ainda está sendo gerado (pendente). Volte em alguns minutos.");
+        assertThat(notReady.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(notReady.body(), "$.detail")).contains("O vídeo ainda está sendo gerado");
+        assertThat(jdbc.queryForObject("select count(*) from contact_attempt", Integer.class)).isZero();
+
+        videoReady(a);
+        String today = api.get("/api/queue/today").body();
+        HttpResponse<String> sent = api.post("/api/queue/items/" + itemId + "/open", "");
+
+        String video = "/api/showcases/" + jdbc.queryForObject("select id::text from showcase where client_id = ?::uuid "
+                + "and video_status = 'PRONTO'", String.class, a) + "/video?variant=";
+        assertThat((List<String>) JsonPath.read(today, "$.items[0].blockers")).isEmpty();
+        assertThat((String) JsonPath.read(today, "$.items[0].videoUrl")).isEqualTo(video + "envio");
+        assertThat((String) JsonPath.read(today, "$.items[0].videoPosterUrl")).isEqualTo(video + "poster");
+        assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
+        assertThat((String) JsonPath.read(sent.body(), "$.firstContactMode")).isEqualTo("VIDEO");
+        assertThat((String) JsonPath.read(sent.body(), "$.videoUrl")).isEqualTo(video + "envio");
+        assertThat((Object) JsonPath.read(sent.body(), "$.pngUrl")).isNull();
+        // A frase de benefícios é a mesma da imagem: entre os dois jeitos, só a mídia muda.
+        assertThat((String) JsonPath.read(sent.body(), "$.followUp")).startsWith("Um site próprio ajuda Padaria A");
+        assertThat(decodedText(JsonPath.read(sent.body(), "$.waUrl")))
+                .startsWith("Olá, tudo bem? Aqui é João, eu faço sites para negócios locais.\n\nVi Padaria A no Google Maps")
+                .contains("Segue um vídeo curto mostrando como ele fica no celular.", "É só uma amostra",
+                        "O que acharam? Se tiverem interesse, me respondam que eu explico como funciona.",
+                        "não mando mais mensagens")
+                .doesNotContain("imagem").doesNotContain("Posso mandar").doesNotContain("http");
+        assertThat(jdbc.queryForMap("select kind, first_contact_mode from contact_attempt where client_id = ?::uuid", a))
+                .containsEntry("kind", "AMOSTRA").containsEntry("first_contact_mode", "VIDEO");
+        assertThat((String) JsonPath.read(api.get("/api/clients/" + a + "/contacts").body(), "$[0].firstContactMode"))
+                .isEqualTo("VIDEO");
+        assertThat((String) JsonPath.read(api.get("/api/queue/today").body(), "$.items[0].videoUrl"))
+                .isEqualTo(video + "envio");
+    }
+
+    @Test
+    void trocarParaVideoComAFilaMontadaPedeOsVideosDeQuemEspera() {
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        api.post("/api/queue/pin/" + a, "");
+        assertThat(jdbc.queryForObject("select count(*) from showcase where video_status is not null", Integer.class))
+                .isZero();
+
+        firstContactMode("VIDEO");
+        String today = api.get("/api/queue/today").body();
+
+        assertThat(jdbc.queryForList("select video_status from showcase where client_id = ?::uuid "
+                + "and video_status is not null", String.class, a)).containsExactly("PENDENTE");
+        assertThat((String) JsonPath.read(today, "$.items[0].firstContactMode")).isEqualTo("VIDEO");
+        assertThat((String) JsonPath.read(today, "$.items[0].message")).contains("Segue um vídeo curto");
+    }
+
+    @Test
+    void comVideoUsaOVideoQueJaExisteEPedeDeNovoSoQuemNaoTem() {
+        firstContactMode("VIDEO");
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        // O dono já tinha gerado o vídeo de outro modelo: é ele que vai, sem pedir outro.
+        String chosen = jdbc.queryForObject("select id::text from showcase where client_id = ?::uuid "
+                + "and template_code = 'classico'", String.class, a);
+        assertThat(api.post("/api/showcases/" + chosen + "/video", "").statusCode()).isEqualTo(202);
+
+        api.post("/api/queue/pin/" + a, "");
+
+        assertThat(jdbc.queryForList("select id::text from showcase where client_id = ?::uuid "
+                + "and video_status is not null", String.class, a)).containsExactly(chosen);
+    }
+
+    @Test
+    void comVideoSaiNoIdiomaDoCliente() {
+        firstContactMode("VIDEO");
+        String pl = client("Piekarnia Kowalski", "PL", "512 345 678", "Kraków");
+        String us = client("Joe's Diner", "US", "(212) 736-5000", "New York");
+
+        String plPreview = api.get("/api/clients/" + pl + "/contact-preview").body();
+        assertThat((String) JsonPath.read(plPreview, "$.message"))
+                .startsWith("Dzień dobry! Nazywam się João").contains("W krótkim filmie widać", "Jak się Państwu podoba?");
+        assertThat((String) JsonPath.read(plPreview, "$.templateName")).isEqualTo("Primeiro contato com vídeo");
+        assertThat((String) JsonPath.read(api.get("/api/clients/" + us + "/contact-preview").body(), "$.message"))
+                .startsWith("Hi, I'm João").contains("Here's a short video of how it looks on a phone.",
+                        "What do you think?");
+    }
+
+    @Test
+    void comVideoExigeOTemplateDele() {
+        firstContactMode("VIDEO");
+        jdbc.update("update message_template set is_default = false where locale = 'pt-BR' and purpose = 'AMOSTRA_VIDEO'");
+        try {
+            String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+
+            List<String> blockers = JsonPath.read(api.get("/api/clients/" + a + "/contact-preview").body(), "$.blockers");
+            HttpResponse<String> pinned = api.post("/api/queue/pin/" + a, "");
+
+            assertThat(blockers).anySatisfy(b -> assertThat(b).contains("template de primeiro contato com vídeo padrão em pt-BR"));
+            assertThat(pinned.statusCode()).isEqualTo(409);
+            // Sem template não entra na fila, e nenhum vídeo é gerado à toa.
+            assertThat(jdbc.queryForObject("select count(*) from showcase where video_status is not null", Integer.class))
+                    .isZero();
+        } finally {
+            jdbc.update("update message_template set is_default = true where locale = 'pt-BR' "
+                    + "and purpose = 'AMOSTRA_VIDEO'");
+        }
+    }
+
+    @Test
+    void osTresJeitosTemTextoNosOitoIdiomas() {
+        assertThat(jdbc.queryForList("""
+                        select purpose || ' ' || locale from message_template
+                        where is_default and purpose in ('AMOSTRA', 'CONVITE', 'AMOSTRA_VIDEO')
+                          and body like '%{{meuNome}}%' and body like '%{{estabelecimento}}%'
+                        order by 1""", String.class))
+                .filteredOn(row -> row.startsWith("AMOSTRA_VIDEO "))
+                .containsExactly("AMOSTRA_VIDEO de", "AMOSTRA_VIDEO en", "AMOSTRA_VIDEO es", "AMOSTRA_VIDEO fr",
+                        "AMOSTRA_VIDEO it", "AMOSTRA_VIDEO pl", "AMOSTRA_VIDEO pt-BR", "AMOSTRA_VIDEO pt-PT");
+    }
+
+    /** O jeito de sair o primeiro contato, pela tela de Configurações, como o dono faz. */
+    private void firstContactMode(String mode) {
         HttpResponse<String> saved = api.put("/api/settings", """
-                {"senderName":"João","dailySendCap":20,"minSendIntervalMinutes":8,"firstContactTextOnly":%s}"""
-                .formatted(textOnly));
+                {"senderName":"João","dailySendCap":20,"minSendIntervalMinutes":8,"firstContactMode":"%s"}"""
+                .formatted(mode));
         assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
-        assertThat((Boolean) JsonPath.read(saved.body(), "$.firstContactTextOnly")).isEqualTo(textOnly);
+        assertThat((String) JsonPath.read(saved.body(), "$.firstContactMode")).isEqualTo(mode);
+    }
+
+    private void videoReady(String clientId) {
+        jdbc.update("update showcase set video_status = 'PRONTO', video_send_path = 'videos/x/v1/envio.mp4' "
+                + "where client_id = ?::uuid and video_status is not null", clientId);
     }
 
     @Test

@@ -143,8 +143,8 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
         api.post("/api/clients/" + dnc + "/do-not-contact", "{\"reason\":\"pediu\"}");
         String contacted = client("Já contatado", "(44) 99999-0004");
         jdbc.update("""
-                insert into contact_attempt (client_id, kind, phone_e164, locale, message_rendered, sent_at)
-                values (?::uuid, 'AMOSTRA', '+5544999990004', 'pt-BR', 'oi', now() - interval '2 days')""", contacted);
+                insert into contact_attempt (client_id, kind, first_contact_mode, phone_e164, locale, message_rendered, sent_at)
+                values (?::uuid, 'AMOSTRA', 'IMAGEM', '+5544999990004', 'pt-BR', 'oi', now() - interval '2 days')""", contacted);
         client("Outro cadastro do mesmo número", "(44) 99999-0004");
         jdbc.update("update message_template set is_default = false where locale = 'fr' and purpose = 'AMOSTRA'");
         client("Boulangerie sem template", "Padaria", "FR", "Paris", "06 12 34 56 78", "Europe/Paris", true);
@@ -566,7 +566,7 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
 
     @Test
     void comSoTextoAFilaOlhaOTemplateSoTexto() {
-        jdbc.update("update app_settings set first_contact_text_only = true");
+        jdbc.update("update app_settings set first_contact_mode = 'TEXTO'");
         client("Padaria da Vila", "(44) 99999-0001");
         client("Trattoria Roma", "Restaurante", "IT", "Roma", "347 123 4567", "Europe/Rome", true);
         // Sem o template do primeiro contato com imagem, o italiano ainda entra: é o só texto que vale.
