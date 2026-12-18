@@ -27,6 +27,8 @@ import org.springframework.stereotype.Component;
  *       de qualidade ligado), no fuso do dono; número que ficou "WhatsApp não disponível" devolve
  *       a vaga;</li>
  *   <li>intervalo mínimo entre primeiros contatos (padrão 3 min);</li>
+ *   <li>limite por hora (padrão 5; 0 = sem): em qualquer janela de 60 minutos, com a mesma conta do
+ *       limite diário — o dia se espalha em vez de sair todo de uma vez;</li>
  *   <li>janela do cliente (no fuso dele) aberta agora e dentro da minha disponibilidade: o horário
  *       de funcionamento do cadastro; sem ele, a janela padrão das Configurações.</li>
  * </ol>
@@ -43,11 +45,12 @@ public class FirstContactGuard {
             DateTimeFormatter.ofPattern("EEE HH:mm", Locale.of("pt", "BR"));
     /** Até onde procurar a próxima janela (uma semana cobre fim de semana e feriado longo). */
     public static final Duration WINDOW_HORIZON = Duration.ofDays(8);
+    private static final Duration HOUR_WINDOW = Duration.ofHours(1);
 
     /**
      * Resultado da checagem: blockers vazio = pode enviar.
      *
-     * @param nextAllowedAt  quando o intervalo mínimo libera (null = já liberou)
+     * @param nextAllowedAt  quando o intervalo mínimo e o limite por hora liberam (null = já liberaram)
      * @param windowOpensAt  próxima abertura da janela (null = aberta agora ou nenhuma à vista)
      * @param windowClosesAt quando a janela aberta agora fecha (null = fechada)
      */
@@ -59,8 +62,14 @@ public class FirstContactGuard {
         }
     }
 
-    /** Só o limite do dia, para a tela da fila. */
-    public record DailyCount(long sentToday, int dailyCap, Instant nextAllowedAt, QualityBrake.Status brake) {
+    /**
+     * Só os limites, para a tela da fila.
+     *
+     * @param nextAllowedAt quando sai o próximo: o mais tarde entre o intervalo mínimo e o limite por hora
+     * @param hourlyLimited quem segura é o limite por hora (e não o intervalo)
+     */
+    public record DailyCount(long sentToday, int dailyCap, Instant nextAllowedAt, boolean hourlyLimited,
+                             QualityBrake.Status brake) {
     }
 
     private final ContactAttemptRepository attempts;
@@ -85,7 +94,10 @@ public class FirstContactGuard {
             blockers.add("Limite de " + count.dailyCap() + " primeiros contatos por dia atingido ("
                     + count.sentToday() + " hoje). Libera amanhã.");
         }
-        if (count.nextAllowedAt() != null) {
+        if (count.hourlyLimited()) {
+            blockers.add("Limite de " + settings.getHourlySendCap() + " primeiros contatos por hora atingido: "
+                    + "o próximo libera às " + TIME.format(count.nextAllowedAt().atZone(ownerZone)) + ".");
+        } else if (count.nextAllowedAt() != null) {
             blockers.add("Intervalo mínimo de " + Math.round(settings.getMinSendIntervalS() / 60.0)
                     + " min entre primeiros contatos: o próximo libera às "
                     + TIME.format(count.nextAllowedAt().atZone(ownerZone)) + ".");
@@ -129,7 +141,7 @@ public class FirstContactGuard {
         return blockers;
     }
 
-    /** Envios de hoje × limite (com o freio) e quando o intervalo mínimo libera o próximo. */
+    /** Envios de hoje × limite (com o freio) e quando o intervalo mínimo e o limite por hora liberam o próximo. */
     public DailyCount dailyCount(AppSettings settings, Instant now) {
         ZoneId zone = settings.ownerZone();
         // "Hoje" é o dia no fuso do dono (HANDOFF §4.9), não o dia em UTC.
@@ -139,15 +151,35 @@ public class FirstContactGuard {
         QualityBrake.Status brakeStatus = brake.status(settings, now);
         int cap = brakeStatus.apply(settings.effectiveDailyCap());
 
-        Instant nextAllowedAt = null;
-        if (settings.getMinSendIntervalS() > 0) {
-            Optional<ContactAttempt> last = attempts.findFirstByKindAndUndoneFalseOrderBySentAtDesc(ContactKind.AMOSTRA);
-            if (last.isPresent()) {
-                Instant next = last.get().getSentAt().plus(Duration.ofSeconds(settings.getMinSendIntervalS()));
-                nextAllowedAt = next.isAfter(now) ? next : null;
-            }
+        Instant interval = intervalFreesAt(settings, now);
+        Instant hourly = hourlyFreesAt(settings, now);
+        boolean hourlyLimited = hourly != null && (interval == null || hourly.isAfter(interval));
+        return new DailyCount(sentToday, cap, hourlyLimited ? hourly : interval, hourlyLimited, brakeStatus);
+    }
+
+    /** Quando o intervalo mínimo libera o próximo (null = já liberou). */
+    private Instant intervalFreesAt(AppSettings settings, Instant now) {
+        if (settings.getMinSendIntervalS() <= 0) {
+            return null;
         }
-        return new DailyCount(sentToday, cap, nextAllowedAt, brakeStatus);
+        return attempts.findFirstByKindAndUndoneFalseOrderBySentAtDesc(ContactKind.AMOSTRA)
+                .map(last -> last.getSentAt().plus(Duration.ofSeconds(settings.getMinSendIntervalS())))
+                .filter(next -> next.isAfter(now))
+                .orElse(null);
+    }
+
+    /**
+     * Quando o limite por hora libera o próximo (null = há vaga). A janela é corrida, não a hora do
+     * relógio: com a hora cheia caberiam 5 às 9:55 e mais 5 às 10:00. A vaga abre quando o N-ésimo
+     * envio mais recente completa uma hora.
+     */
+    private Instant hourlyFreesAt(AppSettings settings, Instant now) {
+        int cap = settings.getHourlySendCap();
+        if (cap <= 0) {
+            return null;
+        }
+        List<Instant> lastHour = attempts.firstContactTimesTakingSlot(now.minus(HOUR_WINDOW));
+        return lastHour.size() < cap ? null : lastHour.get(cap - 1).plus(HOUR_WINDOW);
     }
 
     /**

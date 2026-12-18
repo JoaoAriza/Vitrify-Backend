@@ -82,6 +82,10 @@ public class AppSettings {
     @Column(name = "min_send_interval_s", nullable = false)
     private int minSendIntervalS;
 
+    /** Primeiros contatos em qualquer janela de 60 minutos (0 = sem limite por hora). */
+    @Column(name = "hourly_send_cap", nullable = false)
+    private int hourlySendCap;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "client_window", nullable = false)
     private ClientWindow clientWindow;
@@ -133,6 +137,11 @@ public class AppSettings {
     public void updateSendLimits(int dailySendCap, int minSendIntervalS) {
         this.dailySendCap = Math.clamp(dailySendCap, 1, HARD_DAILY_CAP);
         this.minSendIntervalS = Math.max(0, minSendIntervalS);
+    }
+
+    /** Limite por hora (0 = sem; o banco também recusa > 50). */
+    public void updateHourlySendCap(int cap) {
+        this.hourlySendCap = Math.clamp(cap, 0, HARD_DAILY_CAP);
     }
 
     /** Primeiro contato: texto + imagem (padrão), só texto pedindo para mandar o vídeo, ou texto + vídeo. */
@@ -243,6 +252,10 @@ public class AppSettings {
 
     public int getMinSendIntervalS() {
         return minSendIntervalS;
+    }
+
+    public int getHourlySendCap() {
+        return hourlySendCap;
     }
 
     public ClientWindow getClientWindow() {

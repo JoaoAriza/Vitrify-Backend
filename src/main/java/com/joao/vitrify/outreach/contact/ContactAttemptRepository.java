@@ -22,6 +22,19 @@ public interface ContactAttemptRepository extends JpaRepository<ContactAttempt, 
                                      where cl.status = com.joao.vitrify.client.ClientStatus.SEM_WHATSAPP)""")
     long countFirstContactsTakingSlot(@Param("since") Instant since);
 
+    /**
+     * Quando saíram os primeiros contatos depois de "after", do mais recente para o mais antigo, com a
+     * mesma conta do limite do dia. É a janela corrida do limite por hora.
+     */
+    @Query("""
+            select c.sentAt from ContactAttempt c
+            where c.kind = com.joao.vitrify.outreach.contact.ContactKind.AMOSTRA and c.undone = false
+              and c.sentAt > :after
+              and c.clientId not in (select cl.id from Client cl
+                                     where cl.status = com.joao.vitrify.client.ClientStatus.SEM_WHATSAPP)
+            order by c.sentAt desc""")
+    List<Instant> firstContactTimesTakingSlot(@Param("after") Instant after);
+
     Optional<ContactAttempt> findFirstByKindAndUndoneFalseOrderBySentAtDesc(ContactKind kind);
 
     List<ContactAttempt> findByClientIdOrderBySentAtDesc(UUID clientId);

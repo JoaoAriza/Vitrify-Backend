@@ -17,7 +17,9 @@ final class QueueDtos {
      * GET /api/queue/today.
      *
      * @param status        null = a fila de hoje ainda não foi gerada (sai às generatesAt)
-     * @param nextAllowedAt quando o intervalo mínimo libera o próximo primeiro contato
+     * @param nextAllowedAt quando o intervalo mínimo e o limite por hora liberam o próximo primeiro contato
+     * @param hourlyCap     limite por hora (0 = sem)
+     * @param hourlyLimited quem segura o próximo é o limite por hora, não o intervalo
      * @param nextReleaseAt quando o próximo item deve ser liberado ("próximo em 2:13")
      */
     record Today(
@@ -33,6 +35,8 @@ final class QueueDtos {
             boolean brakeActive,
             String brakeReason,
             Instant nextAllowedAt,
+            int hourlyCap,
+            boolean hourlyLimited,
             Instant nextReleaseAt,
             List<Item> items,
             List<Review> review) {

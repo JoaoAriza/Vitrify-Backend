@@ -48,6 +48,9 @@ public class SettingsService {
         current.updateSender(blankToNull(request.senderName()), blankToNull(request.senderCompany()),
                 blankToNull(request.signature()));
         current.updateSendLimits(request.dailySendCap(), request.minSendIntervalMinutes() * 60);
+        if (request.hourlySendCap() != null) {
+            current.updateHourlySendCap(request.hourlySendCap());
+        }
         if (request.noResponseDays() != null) {
             current.updateNoResponseDays(request.noResponseDays());
         }

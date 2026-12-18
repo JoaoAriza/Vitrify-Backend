@@ -33,6 +33,10 @@ class SettingsController {
             int dailySendCap,
             @Min(value = 0, message = "Não pode ser negativo.") @Max(value = 120, message = "No máximo 120 minutos.")
             int minSendIntervalMinutes,
+            /* 0 = sem limite por hora; null = mantém (telas antigas não mandam) */
+            @Min(value = 0, message = "Não pode ser negativo.")
+            @Max(value = AppSettings.HARD_DAILY_CAP, message = "No máximo " + AppSettings.HARD_DAILY_CAP + " por hora.")
+            Integer hourlySendCap,
             /* null = mantém (telas antigas não mandam) */
             @Min(value = 1, message = "No mínimo 1 dia.") @Max(value = 90, message = "No máximo 90 dias.")
             Integer noResponseDays,
@@ -51,6 +55,7 @@ class SettingsController {
             String signature,
             int dailySendCap,
             int minSendIntervalMinutes,
+            int hourlySendCap,
             int hardDailyCap,
             String ownerTimeZone,
             AppSettings.ClientWindow clientWindow,
@@ -74,8 +79,8 @@ class SettingsController {
 
         static SettingsResponse of(AppSettings s, SettingsService.HardLimits hard) {
             return new SettingsResponse(s.getSenderName(), s.getSenderCompany(), s.getSignature(),
-                    s.effectiveDailyCap(), s.getMinSendIntervalS() / 60, AppSettings.HARD_DAILY_CAP,
-                    s.ownerZone().getId(), s.getClientWindow(), s.getOwnerAvailability(),
+                    s.effectiveDailyCap(), s.getMinSendIntervalS() / 60, s.getHourlySendCap(),
+                    AppSettings.HARD_DAILY_CAP, s.ownerZone().getId(), s.getClientWindow(), s.getOwnerAvailability(),
                     HH_MM.format(s.getQueueGenerationTime()), s.getDiversityMaxPct(), s.getBrakeRefusalPct(),
                     s.getBrakeBlockCount(), Math.min(s.getMapsMonthlyLimitEnterprise(), hard.search()), hard.search(),
                     Math.min(s.getMapsMonthlyLimitEssentials(), hard.geocoding()), hard.geocoding(),

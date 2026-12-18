@@ -551,7 +551,8 @@ public class QueueService {
                 queue == null ? null : queue.getGeneratedAt(), queue == null ? null : queue.getStartedAt(),
                 ctx.settings().getQueueGenerationTime(), ctx.zone().getId(), count.sentToday(), count.dailyCap(),
                 ctx.settings().effectiveDailyCap(), count.brake().active(), count.brake().reason(),
-                count.nextAllowedAt(), nextReleaseAt, views, review(queue, ctx));
+                count.nextAllowedAt(), ctx.settings().getHourlySendCap(), count.hourlyLimited(), nextReleaseAt, views,
+                review(queue, ctx));
     }
 
     private QueueDtos.Item itemView(QueueItem item, Client client, Ctx ctx) {
@@ -606,7 +607,7 @@ public class QueueService {
                 followUp, mode);
     }
 
-    /** "Próximo em 2:13": quando o próximo deve ser liberado (intervalo e janela). */
+    /** "Próximo em 2:13": quando o próximo deve ser liberado (intervalo, limite por hora e janela). */
     private static Instant nextRelease(DailyQueue queue, List<QueueDtos.Item> views,
                                        FirstContactGuard.DailyCount count, Instant now) {
         if (queue.getStatus() != DailyQueue.Status.EM_ANDAMENTO || count.sentToday() >= count.dailyCap()
