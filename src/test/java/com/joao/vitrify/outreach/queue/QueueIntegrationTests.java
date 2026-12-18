@@ -269,11 +269,39 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
         assertThat(names(back, "NA_FILA")).hasSize(1);
     }
 
+    @Test
+    void limitePorHoraSeguraALiberacaoEATelaSabeOMotivo() {
+        jdbc.update("update app_settings set hourly_send_cap = 2");
+        clock.set(Instant.parse("2026-12-02T17:00:00Z")); // 14:00 em SP
+        client("Padaria A", "(44) 99999-0001");
+        client("Padaria B", "(44) 99999-0002");
+        client("Padaria C", "(44) 99999-0003");
+        String started = post("/api/queue/today/start");
+        assertThat(open(itemId(started, "Padaria A")).statusCode()).isEqualTo(200);
+        String interval = today();
+        clock.advance(Duration.ofMinutes(3));
+        assertThat(open(itemId(today(), "Padaria B")).statusCode()).isEqualTo(200);
+
+        clock.advance(Duration.ofMinutes(3)); // o intervalo já passou; a hora, não
+        String held = today();
+        clock.set(Instant.parse("2026-12-02T18:00:00Z"));
+        String back = today();
+
+        assertThat((Boolean) JsonPath.read(interval, "$.hourlyLimited")).as("aqui quem segura é o intervalo").isFalse();
+        assertThat(names(held, "LIBERADO")).isEmpty();
+        assertThat((Boolean) JsonPath.read(held, "$.hourlyLimited")).isTrue();
+        assertThat((Integer) JsonPath.read(held, "$.hourlyCap")).isEqualTo(2);
+        assertThat((String) JsonPath.read(held, "$.nextReleaseAt")).isEqualTo("2026-12-02T18:00:00Z");
+        assertThat(names(back, "LIBERADO")).containsExactly("Padaria C");
+        assertThat((Boolean) JsonPath.read(back, "$.hourlyLimited")).isFalse();
+    }
+
     // ── Trava ─────────────────────────────────────────────────────────────────
 
     @Test
     void vigesimoPrimeiroEnvioBloqueadoComLimite20() {
         noInterval();
+        jdbc.update("update app_settings set hourly_send_cap = 0");
         clock.set(Instant.parse("2026-12-02T17:00:00Z"));
         for (int i = 1; i <= 21; i++) {
             client("Loja %02d".formatted(i), "Categoria %02d".formatted(i), "BR", "Maringá",

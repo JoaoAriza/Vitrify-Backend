@@ -42,6 +42,7 @@ public abstract class LoggedInIntegrationTest {
         jdbc.update("delete from known_place");
         jdbc.update("""
                 update app_settings set daily_send_cap = default, min_send_interval_s = default,
+                       hourly_send_cap = default,
                        client_window = default, owner_availability = default, queue_generation_time = default,
                        diversity_max_pct = default, brake_refusal_pct = default, brake_block_count = default,
                        maps_monthly_limit_enterprise = default, maps_monthly_limit_essentials = default,

@@ -169,6 +169,54 @@ class ContactIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void limitePorHoraEhUmaJanelaCorridaDe60Minutos() {
+        noInterval();
+        jdbc.update("update app_settings set hourly_send_cap = 2");
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
+        String c = client("Padaria C", "BR", "(44) 99999-0003", "Maringá");
+        String d = client("Padaria D", "BR", "(44) 99999-0004", "Maringá");
+        Instant start = clock.instant();
+        assertThat(sendFirst(a).statusCode()).isEqualTo(200);
+        clock.advance(Duration.ofMinutes(20));
+        assertThat(sendFirst(b).statusCode()).isEqualTo(200);
+
+        clock.advance(Duration.ofMinutes(39)); // 59 min depois do primeiro
+        HttpResponse<String> third = sendFirst(c);
+        assertThat(third.statusCode()).isEqualTo(409);
+        assertThat((String) JsonPath.read(third.body(), "$.detail"))
+                .contains("Limite de 2 primeiros contatos por hora");
+        String preview = api.get("/api/clients/" + c + "/contact-preview").body();
+        assertThat(Instant.parse(JsonPath.read(preview, "$.nextAllowedAt"))).isEqualTo(start.plus(Duration.ofHours(1)));
+
+        // Completou a hora do primeiro: abre uma vaga só; a seguinte espera a hora do segundo.
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(sendFirst(c).statusCode()).isEqualTo(200);
+        assertThat(sendFirst(d).statusCode()).isEqualTo(409);
+        clock.advance(Duration.ofMinutes(20));
+        assertThat(sendFirst(d).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void numeroSemWhatsAppNaoOcupaVagaDaHoraEZeroDesligaOLimite() {
+        noInterval();
+        jdbc.update("update app_settings set hourly_send_cap = 1");
+        String a = client("Padaria A", "BR", "(44) 99999-0001", "Maringá");
+        String b = client("Padaria B", "BR", "(44) 99999-0002", "Maringá");
+        String c = client("Padaria C", "BR", "(44) 99999-0003", "Maringá");
+        assertThat(sendFirst(a).statusCode()).isEqualTo(200);
+        assertThat(sendFirst(b).statusCode()).isEqualTo(409);
+
+        assertThat(api.put("/api/clients/" + a + "/outcome", "{\"result\":\"SEM_WHATSAPP\"}").statusCode())
+                .isEqualTo(200);
+        assertThat(sendFirst(b).statusCode()).as("a mensagem não saiu").isEqualTo(200);
+        assertThat(sendFirst(c).statusCode()).isEqualTo(409);
+
+        jdbc.update("update app_settings set hourly_send_cap = 0");
+        assertThat(sendFirst(c).statusCode()).isEqualTo(200);
+    }
+
+    @Test
     void limiteDiarioBloqueiaOProximoEConversaNaoConta() {
         noInterval();
         jdbc.update("update app_settings set daily_send_cap = 2");

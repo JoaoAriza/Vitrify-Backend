@@ -52,6 +52,25 @@ class TemplatesSettingsDncIntegrationTests extends LoggedInIntegrationTest {
         assertThat((String) JsonPath.read(response.body(), "$.errors.dailySendCap")).contains("50");
     }
 
+    @Test
+    void limitePorHoraSalvaZeroEhSemLimiteETelaAntigaNaoMexe() {
+        String body = "{\"senderName\":\"Maria\",\"dailySendCap\":20,\"minSendIntervalMinutes\":3%s}";
+        assertThat((Integer) JsonPath.read(api.get("/api/settings").body(), "$.hourlySendCap")).isEqualTo(5);
+
+        String eight = api.put("/api/settings", body.formatted(",\"hourlySendCap\":8")).body();
+        String untouched = api.put("/api/settings", body.formatted("")).body();
+        String none = api.put("/api/settings", body.formatted(",\"hourlySendCap\":0")).body();
+
+        assertThat((Integer) JsonPath.read(eight, "$.hourlySendCap")).isEqualTo(8);
+        assertThat((Integer) JsonPath.read(untouched, "$.hourlySendCap")).isEqualTo(8);
+        assertThat((Integer) JsonPath.read(none, "$.hourlySendCap")).isZero();
+        for (String invalid : List.of("-1", "51")) {
+            HttpResponse<String> response = api.put("/api/settings", body.formatted(",\"hourlySendCap\":" + invalid));
+            assertThat(response.statusCode()).isEqualTo(400);
+            assertThat((String) JsonPath.read(response.body(), "$.errors.hourlySendCap")).isNotBlank();
+        }
+    }
+
     // ── Templates ─────────────────────────────────────────────────────────────
 
     @Test

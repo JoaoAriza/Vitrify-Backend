@@ -61,9 +61,11 @@ class VitrifyApplicationTests {
     @Test
     void configuracaoUnicaNasceComOsPadroesDoHandoff() {
         var settings = jdbc.queryForMap(
-                "select daily_send_cap, min_send_interval_s, no_response_days, diversity_max_pct from app_settings");
+                "select daily_send_cap, hourly_send_cap, min_send_interval_s, no_response_days, diversity_max_pct "
+                        + "from app_settings");
         assertThat(settings)
                 .containsEntry("daily_send_cap", 20)
+                .containsEntry("hourly_send_cap", 5)
                 .containsEntry("min_send_interval_s", 180)
                 .containsEntry("no_response_days", 7)
                 .containsEntry("diversity_max_pct", 50);
