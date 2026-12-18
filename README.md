@@ -256,7 +256,7 @@ colada à mão).
 | `POST /api/contacts/{id}/undo` | desfaz um envio em até 10 s |
 | `GET /api/clients/{id}/contacts` | histórico de envios do cliente |
 | `GET /api/clients/{id}/whatsapp-link` | link da conversa sem texto (409 antes do primeiro contato) |
-| `GET` · `PUT /api/settings` | remetente (nome, empresa, assinatura), limite diário, intervalo mínimo e como é o primeiro contato (`firstContactTextOnly`) |
+| `GET` · `PUT /api/settings` | remetente (nome, empresa, assinatura), limite diário, intervalo mínimo, limite por hora e como é o primeiro contato (`firstContactTextOnly`) |
 | `PUT /api/settings/queue` | Fila do dia: janela do cliente, minha disponibilidade, horário de geração, diversificação e freio |
 | `GET` · `POST /api/message-templates`, `PUT` · `DELETE /api/message-templates/{id}` | templates por idioma e finalidade (primeiro contato com imagem / só texto / com vídeo / vídeo depois do aceite / benefícios após o primeiro contato / benefícios após o vídeo do aceite / proposta) |
 | `POST /api/message-templates/preview` | `{body, purpose?}` → prévia com dados de exemplo e variáveis desconhecidas |
@@ -284,7 +284,8 @@ colada à mão).
   travada (`SELECT … FOR UPDATE`), então dois cliques ao mesmo tempo não furam o limite:
   não contatar · telefone sem WhatsApp · telefone/`place_id` que já recebeu amostra em outro
   cadastro · limite diário (padrão 20, teto fixo 50 no código e no banco; metade com o freio) ·
-  intervalo mínimo entre primeiros contatos (padrão 3 min) · janela do cliente aberta agora e
+  intervalo mínimo entre primeiros contatos (padrão 3 min) · limite por hora (padrão 5 em qualquer
+  janela de 60 minutos, 0 = sem; V31) · janela do cliente aberta agora e
   dentro da minha disponibilidade. "Hoje" é o dia no fuso do dono (`America/Sao_Paulo`).
 - **Templates**: variáveis `{{estabelecimento}}`, `{{cidade}}`, `{{meuNome}}`,
   `{{minhaEmpresa}}`, `{{link}}`; variável desconhecida é recusada ao salvar. Seeds em pt-BR,
@@ -357,7 +358,7 @@ clico e envio (HANDOFF §4.9).
   primeiro) → score do lead → mais antigo. Diversificação: no máximo 50% do limite para a mesma
   categoria na mesma cidade. Nunca passa do limite do dia (já descontando os enviados).
 - **Liberação**: depois de "Iniciar dia", **um por vez** — entre os de janela aberta agora, o que
-  fecha a janela mais cedo; empate, a ordem da fila. Respeita limite e intervalo. Quem virou
+  fecha a janela mais cedo; empate, a ordem da fila. Respeita os limites e o intervalo. Quem virou
   "não contatar" (ou foi contatado por outro cadastro) depois da geração sai sozinho.
 - **Janelas** (`SendWindows`): janela do cliente (padrão seg–sex, 09:00–11:30 e 14:00–17:30) no
   fuso dele, cruzada com a minha disponibilidade (padrão seg–sex, 08:00–19:00 em

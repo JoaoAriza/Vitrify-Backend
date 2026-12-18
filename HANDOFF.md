@@ -410,7 +410,7 @@ Filtros globais: período, país, cidade, categoria, modelo, busca.
 
 Meu nome, minha empresa, assinatura, templates de mensagem, limites de cota, dias para
 "sem resposta", idioma fallback, lista "não contatar", troca de senha. Fila do dia:
-limite diário (1–50), intervalo mínimo, janela do cliente, minha disponibilidade, horário de
+limite diário (1–50), intervalo mínimo, limite por hora, janela do cliente, minha disponibilidade, horário de
 geração, diversificação por categoria/cidade e parâmetros do freio de qualidade.
 
 ### 4.9 Fila do dia — envio assistido com trava de limite
@@ -479,9 +479,14 @@ envio. Cloud API da Meta descartada (custo por mensagem + política exige opt-in
   número que ficou "WhatsApp não disponível" não conta (a mensagem não saiu; decisão do dono em
   05/12/2026): a vaga volta, e "Completar fila" traz mais um. Também não conta na diversidade.
 - **Intervalo mínimo** entre primeiros contatos: padrão **3 min**.
+- **Limite por hora** (dez/2026, V31): padrão **5**, de 0 (sem limite) a 50 em Configurações. Vale
+  para qualquer janela de 60 minutos, não para a hora do relógio, com a mesma conta do limite
+  diário. Com 3 min de intervalo cabiam 20 conversas novas numa hora, e o WhatsApp do dono começou
+  a ser restringido (18 em uma hora em 17/12). O total do dia não muda, só se espalha; o freio de
+  qualidade não mexe nele.
 - Conta todo primeiro contato (`kind = AMOSTRA`), de qualquer tela. **Não contam**: resposta para
   quem já respondeu, envio do vídeo, mensagens de negociação.
-- O endpoint que gera o link revalida tudo (limite, intervalo, janelas, "não contatar", já
+- O endpoint que gera o link revalida tudo (limites, intervalo, janelas, "não contatar", já
   contatado) numa transação com `SELECT … FOR UPDATE` na linha da fila do dia → duas abas ou
   chamada direta à API não furam a trava. Recusa com `409` e o motivo.
 - "Desfazer" (10 s) devolve a vaga; depois disso o envio conta.
@@ -615,7 +620,7 @@ Erros no padrão `ProblemDetail` (RFC 9457).
 - [ ] Templates escapando tudo (teste com `<script>` no nome do estabelecimento).
 - [ ] Logs sem PII sensível e sem chave (mascarar telefone em log).
 - [ ] `gitleaks` no pre-commit; `.env` fora do git.
-- [ ] Trava de envio validada **no backend** (limite, intervalo, janelas, já contatado) com lock
+- [ ] Trava de envio validada **no backend** (limites, intervalo, janelas, já contatado) com lock
       transacional — duas abas ou chamada direta à API não furam o limite.
 - [ ] Teto de 50 primeiros contatos/dia fixo no código (não configurável pela UI).
 
@@ -635,7 +640,7 @@ Erros no padrão `ProblemDetail` (RFC 9457).
 - **Fila do dia**: elegibilidade (um caso que exclui para cada regra); prioridade (adiado >
   score > antiguidade); diversificação ≤ 50%; geração nunca passa do limite; liberação por
   janela (cliente em PT liberado antes do BR; cliente sem sobreposição fica fora); intervalo
-  mínimo; 21º `open` com limite 20 → 409; duas chamadas simultâneas no último slot → só uma
+  mínimo; limite por hora em janela corrida; 21º `open` com limite 20 → 409; duas chamadas simultâneas no último slot → só uma
   passa; `undo` devolve a vaga; virada do dia no meu fuso adia os não enviados; 3º adiamento
   sai da seleção; freio reduz o limite pela metade; vídeo não consome limite; "não contatar"
   adicionado depois da geração bloqueia o item; app "desligado" 3 h → volta liberando um por vez.

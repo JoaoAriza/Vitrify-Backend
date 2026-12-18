@@ -45,7 +45,7 @@ C:\Projetos\Vitrify\           (pasta comum — NÃO é repositório)
 
 | Parte | Tecnologia |
 |---|---|
-| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V30, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
+| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V31, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
 | Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query 5, axios, react-hook-form + zod, Recharts, CSS Modules, Vitest |
 | QA | REST Assured + JUnit, Playwright Java (E2E), WireMock (Google simulado) |
 
@@ -161,6 +161,7 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Primeiro contato novo** (06/12, ele pediu): nos 8 idiomas, com imagem e só texto. Parágrafos curtos; o que já está pronto; aviso de que é **só uma amostra** feita com as informações públicas e que dá para personalizar com fotos, logo, textos, serviços e preços que o cliente mandar; uma pergunta (posso mandar o vídeo?); e a saída educada também no modo com imagem. O antigo ficou como "(anterior)", fora do padrão; a troca só pegou padrão nunca editado | V27, `ContactIntegrationTests`, `VitrifyApplicationTests` |
 | **Primeiro contato com vídeo** (09/12, ele pediu: dos 96 com imagem só 5 responderam, e a imagem do site inteiro chega no WhatsApp como uma tira fina). O jeito do primeiro contato virou um de três em Configurações: texto + imagem (padrão), só texto, **texto + vídeo**. Cada envio guarda o seu, e o relatório (`dim=message`) compara os três. No jeito com vídeo a Fila pede o vídeo de quem entra nela (gerar, fixar, completar e a cada atualização) e só libera o envio com o `envio.mp4` pronto; o clique baixa o vídeo e abre a conversa. Texto novo nos 8 idiomas ("O que acharam?"); a frase de benefícios é a mesma da imagem. Quem recebeu o vídeo de primeira não aparece em "Vídeos a enviar" | V29, `settings/FirstContactMode`, `showcase/video/VideoRequests`, `VideoJobs.requestIfMissing`, `QueueService.ensureVideos`, `ContactService.Draft`, `Frontend contact/sendFlow`, `FirstContactPanel`, `QueuePage` |
 | **Limpeza dos vídeos** (09/12, ele pediu: com o primeiro contato com vídeo são ~20 vídeos por dia, ~23 MB cada). O master.mp4 é apagado assim que o envio e a capa passam na validação (a prévia da tela toca o envio). De quem saiu do funil (recusou, sem resposta, sem WhatsApp, "não contatar") há mais de 1 dia, o vídeo sai do disco e a vitrine volta a "sem vídeo", com a data na tela; "Gerar vídeo" refaz igual. O vídeo sendo gerado fica | V30 `showcase.video_discarded_at`, `showcase/video/VideoCleanup`, `VideoGenerator`, `Frontend showcases/VideoPanel` |
+| **Limite por hora** (18/12, ele pediu: o WhatsApp começou a restringir a conta e ele não queria aumentar os 3 min; em 17/12 saíram 18 primeiros contatos em uma hora). No máximo 5 em qualquer janela de 60 minutos, ajustável em Configurações (0 = sem). Entra no mesmo "próximo em" do intervalo, e a tela diz quando quem segura é ele. Não muda o limite do dia nem o freio | V31 `app_settings.hourly_send_cap`, `FirstContactGuard.hourlyFreesAt`, `Frontend queue/format`, `SenderSettingsForm` |
 | Correções: 502 em todas as telas (a JVM caía: ver §9, threads virtuais), 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
 
 **Situação real:** a chave do Google está configurada no PC do dono (faturamento do Google Cloud
@@ -319,7 +320,7 @@ tema, `Amenity`, `AmenityController`) · `showcase` (vitrines, `render/` com tem
 `queue/` Fila do dia, não contatar) · `proposal` (níveis, preços por país, proposta) · `search` (busca, `places/` cliente do Google, `grid/`
 grade + Geocoding, `web/` verificação na web, `quota/MapsQuota`, `CityMatch`, `SearchImporter`) · `outcome` (resultado,
 funil, "sem resposta") · `report` (relatórios, CSV) · `settings` · `shared` (erros, storage,
-relógio). Migrações em `src/main/resources/db/migration` (V1–V30).
+relógio). Migrações em `src/main/resources/db/migration` (V1–V31).
 
 **Frontend** (`src/`): `pages/` (uma por rota: `/`, `/buscas`, `/buscas/:id`, `/clientes`,
 `/clientes/:id` + `/vitrines` `/contato` `/historico`, `/fila`, `/relatorios`, `/configuracoes`),
