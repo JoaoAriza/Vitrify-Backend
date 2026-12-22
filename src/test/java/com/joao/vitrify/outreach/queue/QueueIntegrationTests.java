@@ -491,7 +491,28 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
+    void recusaEducadaNaoLigaOFreioSoBloqueioOuDenuncia() {
+        jdbc.update("update app_settings set daily_send_cap = 4");
+        Instant yesterday = WED_10H.minus(Duration.ofDays(1));
+        for (String reason : List.of("SEM_INTERESSE", "SEM_INTERESSE", "RECEBE_MUITAS_OFERTAS", "FAZ_COM_IA",
+                "SEM_INTERESSE", "SEM_INTERESSE")) {
+            outcome("RECUSOU", reason, yesterday);
+        }
+        outcome("RECUSOU", "BLOQUEOU_OU_DENUNCIOU", yesterday);
+
+        String polite = today();
+        assertThat((Boolean) JsonPath.read(polite, "$.brakeActive")).as("6 recusas e só 1 bloqueio").isFalse();
+        assertThat((Integer) JsonPath.read(polite, "$.dailyCap")).isEqualTo(4);
+
+        outcome("RECUSOU", "BLOQUEOU_OU_DENUNCIOU", yesterday);
+        String blocked = today();
+        assertThat((String) JsonPath.read(blocked, "$.brakeReason")).startsWith("Freio de qualidade: 2 bloqueios/denúncias");
+        assertThat((Integer) JsonPath.read(blocked, "$.dailyCap")).isEqualTo(2);
+    }
+
+    @Test
     void freioPorPercentualPrecisaDeAmostraEDuraSeteDias() {
+        jdbc.update("update app_settings set brake_refusal_pct = 30");
         Instant yesterday = WED_10H.minus(Duration.ofDays(1));
         outcome("RECUSOU", "SEM_INTERESSE", yesterday);
         outcome("RECUSOU", "SEM_INTERESSE", yesterday);
@@ -612,12 +633,13 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
                 {"clientWindow":{"days":[],"slots":[{"start":"11:30","end":"09:00"}]},
                  "ownerAvailability":{"timeZone":"Marte/Base","days":["MON"],"slots":[{"start":"08:00","end":"12:00"},
                                       {"start":"11:00","end":"19:00"}]},
-                 "queueGenerationTime":"7h","diversityMaxPct":0,"brakeRefusalPct":30,"brakeBlockCount":2}""");
+                 "queueGenerationTime":"7h","diversityMaxPct":0,"brakeRefusalPct":101,"brakeBlockCount":0}""");
 
         assertThat(invalid.statusCode()).isEqualTo(400);
         assertThat((Map<String, String>) JsonPath.read(invalid.body(), "$.errors")).containsOnlyKeys(
                 "clientWindow.days", "clientWindow.slots", "ownerAvailability.timeZone", "ownerAvailability.slots",
-                "queueGenerationTime", "diversityMaxPct");
+                "queueGenerationTime", "diversityMaxPct", "brakeRefusalPct", "brakeBlockCount");
+        assertThat((String) JsonPath.read(invalid.body(), "$.errors.brakeRefusalPct")).isEqualTo("Entre 0 e 100.");
 
         HttpResponse<String> valid = api.put("/api/settings/queue", """
                 {"clientWindow":{"days":["FRI","MON"],"slots":[{"start":"14:00","end":"17:30"},{"start":"09:00","end":"11:30"}]},
@@ -631,5 +653,20 @@ class QueueIntegrationTests extends LoggedInIntegrationTest {
         assertThat((String) JsonPath.read(settings, "$.ownerTimeZone")).isEqualTo("Europe/Lisbon");
         assertThat((String) JsonPath.read(settings, "$.queueGenerationTime")).isEqualTo("06:45");
         assertThat((Integer) JsonPath.read(settings, "$.diversityMaxPct")).isEqualTo(40);
+        assertThat((Integer) JsonPath.read(settings, "$.brakeRefusalPct")).isEqualTo(25);
+    }
+
+    @Test
+    void percentualDoFreioVemZeradoEAceitaZeroMasNaoVazio() {
+        assertThat((Integer) JsonPath.read(api.get("/api/settings").body(), "$.brakeRefusalPct")).as("padrão").isZero();
+
+        String body = """
+                {"clientWindow":{"days":["MON"],"slots":[{"start":"09:00","end":"11:30"}]},
+                 "ownerAvailability":{"timeZone":"America/Sao_Paulo","days":["MON"],"slots":[{"start":"08:00","end":"18:00"}]},
+                 "queueGenerationTime":"07:00","diversityMaxPct":50,"brakeRefusalPct":%s,"brakeBlockCount":2}""";
+
+        assertThat(api.put("/api/settings/queue", body.formatted("0")).statusCode()).isEqualTo(200);
+        assertThat(api.put("/api/settings/queue", body.formatted("null")).statusCode()).isEqualTo(400);
+        assertThat(api.put("/api/settings/queue", body.formatted("-1")).statusCode()).isEqualTo(400);
     }
 }

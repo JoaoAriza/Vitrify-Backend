@@ -495,10 +495,11 @@ envio. Cloud API da Meta descartada (custo por mensagem + política exige opt-in
 - Botão **"Pausar envios de hoje"**.
 
 **Freio automático por qualidade**
-- Se nos últimos 7 dias **≥ 30% dos contatos com resultado** forem recusa explícita
-  (`SEM_INTERESSE`, `RECEBE_MUITAS_OFERTAS` ou `FAZ_COM_IA`) **ou** eu marcar **2 ou mais** `BLOQUEOU_OU_DENUNCIOU` → o limite cai pela
-  metade por 7 dias e aparece um alerta para revisar mensagem/segmentação. Parâmetros
-  configuráveis; os valores iniciais são estimativa a calibrar (confiança baixa).
+- Se nos últimos 7 dias eu marcar **2 ou mais** `BLOQUEOU_OU_DENUNCIOU` → o limite cai pela
+  metade por 7 dias e aparece um alerta para revisar mensagem/segmentação.
+- **Recusa educada não conta** (V34, decisão de 22/12): responder "não" não ameaça o número. Com um
+  percentual acima de 0 nas Configurações (era 30%), `SEM_INTERESSE`, `RECEBE_MUITAS_OFERTAS` e
+  `FAZ_COM_IA` voltam a ligar o freio, a partir de 5 respostas na semana.
 
 **Vídeo depois do aceite (fora do limite)**
 - Painel **"Vídeos a enviar"**: clientes em `AMOSTRA_ACEITA` com `envio.mp4` pronto.
@@ -524,7 +525,7 @@ app_settings      id (=1), sender_name, sender_company, signature, no_response_d
                   fallback_locale, maps_monthly_limit_enterprise, maps_monthly_limit_essentials,
                   daily_send_cap (1–50), min_send_interval_s, client_window jsonb,
                   owner_availability jsonb, queue_generation_time, diversity_max_pct,
-                  brake_refusal_pct, brake_block_count
+                  brake_refusal_pct (0 = recusa não conta, V34), brake_block_count
 country_locale    country_code char(2) pk, default_locale, alt_locales text[], currency char(3)
 search            id, country_code, region, city, district, category_label, places_type,
                   text_query, filters jsonb, status, requests_used, results_count, error,

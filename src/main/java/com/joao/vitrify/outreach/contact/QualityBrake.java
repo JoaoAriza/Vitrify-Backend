@@ -11,9 +11,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * Freio automático por qualidade (HANDOFF §4.9): se nos últimos 7 dias ≥ 30% das respostas
- * forem "sem interesse" (ou os dois motivos que nasceram dele, {@link #NOT_INTERESTED}), ou se eu
- * marcar 2+ "bloqueou/denunciou", o limite diário cai pela metade por 7 dias.
+ * Freio automático por qualidade (HANDOFF §4.9): se nos últimos 7 dias eu marcar 2+
+ * "bloqueou/denunciou", o limite diário cai pela metade por 7 dias. Recusa educada
+ * ({@link #NOT_INTERESTED}) não conta, a não ser que eu ponha um percentual nas Configurações.
  *
  * <p>Sem estado guardado: o freio está ativo hoje se disparou em algum dos últimos 7 dias,
  * olhando para trás a partir dos resultados registrados. De cada cliente vale só o último:
@@ -22,12 +22,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class QualityBrake {
 
+    /** Com isso no percentual, as recusas ficam fora do freio (o padrão, V34). */
+    private static final int REFUSALS_OFF = 0;
     /** Abaixo disso o percentual não diz nada (1 recusa em 1 resposta = 100%). */
     public static final int MIN_RESPONSES_FOR_PERCENT = 5;
     static final int WINDOW_DAYS = 7;
     /**
-     * "Recebe muitas ofertas" e "faz com IA" eram registrados como "sem interesse": contam igual, para os
-     * motivos novos não afrouxarem o freio sem eu decidir.
+     * As recusas educadas: respondeu que não quer. "Recebe muitas ofertas" e "faz com IA" eram registrados
+     * como "sem interesse", então contam (ou não contam) junto com ele.
      */
     static final Set<String> NOT_INTERESTED = Set.of("SEM_INTERESSE", "RECEBE_MUITAS_OFERTAS", "FAZ_COM_IA");
     /** Até onde olhar disparos antigos (um disparo há 20 dias pode ter adiado o seguinte). */
@@ -119,11 +121,12 @@ public class QualityBrake {
         if (blocked >= settings.getBrakeBlockCount()) {
             return "Freio de qualidade: " + blocked + " bloqueios/denúncias em 7 dias.";
         }
-        if (responses >= MIN_RESPONSES_FOR_PERCENT
-                && notInterested * 100 >= settings.getBrakeRefusalPct() * responses) {
+        int limit = settings.getBrakeRefusalPct();
+        if (limit != REFUSALS_OFF && responses >= MIN_RESPONSES_FOR_PERCENT
+                && notInterested * 100 >= limit * responses) {
             return "Freio de qualidade: " + notInterested + " de " + responses
                     + " respostas em 7 dias foram \"sem interesse\", \"recebe muitas ofertas\" ou \"faz com IA\""
-                    + " (limite " + settings.getBrakeRefusalPct() + "%).";
+                    + " (limite " + limit + "%).";
         }
         return null;
     }

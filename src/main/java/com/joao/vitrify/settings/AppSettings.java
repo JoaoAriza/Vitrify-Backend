@@ -106,6 +106,7 @@ public class AppSettings {
     @Column(name = "diversity_max_pct", nullable = false)
     private int diversityMaxPct;
 
+    /** % de recusas em 7 dias que liga o freio (0 = recusa não conta). */
     @Column(name = "brake_refusal_pct", nullable = false)
     private int brakeRefusalPct;
 

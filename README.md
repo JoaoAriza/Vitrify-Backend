@@ -374,10 +374,11 @@ clico e envio (HANDOFF §4.9).
   `America/Sao_Paulo`). Fuso do cliente: o do cadastro → o padrão do país → o meu.
 - **Virada do dia** (meia-noite no meu fuso): o que não saiu vira `ADIADO` e volta amanhã com
   prioridade; no 3º adiamento sai da seleção automática e vai para "revisar" (só volta se fixar).
-- **Freio de qualidade** (`QualityBrake`): em 7 dias, ≥ 30% das respostas "sem interesse" (com
-  pelo menos 5 respostas; "sem resposta" não conta) ou 2+ "bloqueou/denunciou" → o limite cai
-  pela metade por 7 dias. "Recebe muitas ofertas" e "faz com IA" contam como "sem interesse". Calculado dos resultados registrados (sem estado guardado); cada cliente
-  conta uma vez, pelo último resultado, então corrigir um clique errado desfaz o freio.
+- **Freio de qualidade** (`QualityBrake`): 2+ "bloqueou/denunciou" em 7 dias → o limite cai pela
+  metade por 7 dias. Recusa educada não conta (V34). Com o percentual das Configurações acima de 0,
+  "sem interesse", "recebe muitas ofertas" e "faz com IA" também ligam o freio (com pelo menos 5
+  respostas; "sem resposta" não conta). Calculado dos resultados registrados (sem estado guardado);
+  cada cliente conta uma vez, pelo último resultado, então corrigir um clique errado desfaz o freio.
 - **Agendador** (`app.queue.scheduler-enabled`, a cada 15 s): gera no horário, vira o dia e
   libera o próximo mesmo sem a tela aberta. Com o PC dormindo nada se perde — a próxima chamada
   faz o mesmo, liberando um por vez (nunca vários de uma vez).
@@ -602,8 +603,8 @@ clico e envio (HANDOFF §4.9).
   `VIDEO_ENVIADO`), vídeo `PRONTO` na versão mais nova, fora do "não contatar" e template de
   vídeo no idioma do cliente; não conta no limite diário; "desfazer" em 10 s volta para `AMOSTRA_ACEITA`.
   Quem já recebeu o vídeo no primeiro contato (jeito "texto + vídeo") não aparece em "Vídeos a enviar".
-- **Recusas** alimentam o freio de qualidade da Fila do dia; "bloqueou ou denunciou" com
-  `addToDoNotContact` põe o cliente no "não contatar" na hora. Moeda sem país mapeado: BRL.
+- **Bloqueio ou denúncia** alimenta o freio de qualidade da Fila do dia (recusa educada, só com o
+  percentual ligado); com `addToDoNotContact`, põe o cliente no "não contatar" na hora. Moeda sem país mapeado: BRL.
 - **Timeline**: cadastro (e a busca de origem), vitrines, Fila do dia (pulado/adiado), envios
   (desfeitos riscados), respostas, notas, resultados e "não contatar".
 
@@ -679,7 +680,8 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   lugar, V21 verificação na web (web_check + limite), V22 primeiro
                                   contato só com texto, V32 site fora do ar (search_result.site_dead,
                                   client.dead_website, template SITE_FORA_DO_AR), V33 registro
-                                  rápido de respostas (motivos novos + o que "desfazer" precisa)
+                                  rápido de respostas (motivos novos + o que "desfazer" precisa),
+                                  V34 recusa educada fora do freio
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```

@@ -82,7 +82,7 @@ public class SettingsService {
             errors.put("queueGenerationTime", "Use o formato HH:mm (ex.: 07:00).");
         }
         between(request.diversityMaxPct(), 1, 100, "diversityMaxPct", errors);
-        between(request.brakeRefusalPct(), 1, 100, "brakeRefusalPct", errors);
+        between(request.brakeRefusalPct(), 0, 100, "brakeRefusalPct", errors); // 0 = recusa não conta no freio
         between(request.brakeBlockCount(), 1, 20, "brakeBlockCount", errors);
         if (!errors.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Verifique os campos destacados.", errors);

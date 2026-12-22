@@ -213,7 +213,7 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
     @Test
     void noFreioCadaClienteContaUmaVezPeloUltimoResultado() {
         // O caso real: clicar errado e corrigir contou 3 respostas de um cliente só, e o limite caiu pela metade.
-        jdbc.update("update app_settings set daily_send_cap = 10");
+        jdbc.update("update app_settings set daily_send_cap = 10, brake_refusal_pct = 30");
         String notInterested = "{\"result\":\"RECUSOU\",\"refusalReason\":\"SEM_INTERESSE\"}";
         String other = "{\"result\":\"RECUSOU\",\"refusalReason\":\"OUTRO\",\"refusalNote\":\"Sem WhatsApp\"}";
         List<String> ids = new ArrayList<>();
@@ -241,7 +241,7 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
     @Test
     void whatsAppNaoDisponivelMarcaOTelefoneENaoContaComoRespostaNoFreio() {
         // O caso real: números sem WhatsApp registrados como "Recusou: outro" contavam como resposta.
-        jdbc.update("update app_settings set daily_send_cap = 10");
+        jdbc.update("update app_settings set daily_send_cap = 10, brake_refusal_pct = 30");
         String notInterested = "{\"result\":\"RECUSOU\",\"refusalReason\":\"SEM_INTERESSE\"}";
         List<String> ids = new ArrayList<>();
         for (int i = 1; i <= 5; i++) {

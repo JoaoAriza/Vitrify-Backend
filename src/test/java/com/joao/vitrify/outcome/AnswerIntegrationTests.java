@@ -110,8 +110,8 @@ class AnswerIntegrationTests extends LoggedInIntegrationTest {
     }
 
     @Test
-    void osMotivosNovosContamNoFreioComoSemInteresse() {
-        jdbc.update("update app_settings set daily_send_cap = 10");
+    void comPercentualLigadoOsMotivosNovosContamNoFreioComoSemInteresse() {
+        jdbc.update("update app_settings set daily_send_cap = 10, brake_refusal_pct = 30");
         List<String> reasons = List.of("PRECO", "JA_TEM_SITE", "SEM_TEMPO_AGORA", "RECEBE_MUITAS_OFERTAS");
         for (int i = 0; i < reasons.size(); i++) {
             outcome(contacted("Padaria " + i, "(44) 99999-000" + i), refused(reasons.get(i)));
