@@ -1,5 +1,6 @@
 package com.joao.vitrify.shared.web;
 
+import java.net.IDN;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
@@ -27,6 +28,38 @@ public final class Urls {
             return httpUrl(value);
         }
         return httpUrl("https://" + value);
+    }
+
+    /**
+     * Só o domínio, em minúsculas e sem "www." ("https://www.Padaria.com.br/loja?x=1" → "padaria.com.br").
+     * Não valida o resto do link: o Google manda alguns com caracteres que o URI do Java recusa.
+     */
+    public static Optional<String> host(String url) {
+        var authority = AUTHORITY.matcher(url.trim());
+        if (!authority.find()) {
+            return Optional.empty();
+        }
+        String host = authority.group(1).replaceFirst(":\\d*$", "");
+        try {
+            host = IDN.toASCII(host.substring(host.lastIndexOf('@') + 1)).toLowerCase(Locale.ROOT);
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+        host = host.startsWith("www.") ? host.substring(4) : host;
+        return DOMAIN.matcher(host).matches() ? Optional.of(host) : Optional.empty();
+    }
+
+    private static final Pattern AUTHORITY = Pattern.compile("^(?:[A-Za-z][A-Za-z0-9+.-]*://)?+([^/?#\\s]+)");
+    private static final Pattern DOMAIN = Pattern.compile("[a-z0-9_.-]+");
+
+    /** O domínio como a pessoa o escreve ("müller.de", não "xn--mller-kva.de"), para mostrar numa mensagem. */
+    public static Optional<String> displayHost(String url) {
+        return host(url).map(IDN::toUnicode);
+    }
+
+    /** Os dois links são do mesmo domínio, com ou sem "www." e caminho. */
+    public static boolean sameHost(String a, String b) {
+        return a != null && b != null && host(a).isPresent() && host(a).equals(host(b));
     }
 
     private static final Pattern SCHEME = Pattern.compile("^([A-Za-z][A-Za-z0-9+.-]*):");

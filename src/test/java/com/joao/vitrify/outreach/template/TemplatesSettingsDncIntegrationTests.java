@@ -77,8 +77,8 @@ class TemplatesSettingsDncIntegrationTests extends LoggedInIntegrationTest {
     void listaOsTemplatesDoSeedComUmPadraoPorIdiomaEFinalidade() {
         String list = api.get("/api/message-templates").body();
 
-        for (String purpose : List.of("AMOSTRA", "CONVITE", "VIDEO", "BENEFICIOS_AMOSTRA", "BENEFICIOS_VIDEO",
-                "PROPOSTA")) {
+        for (String purpose : List.of("AMOSTRA", "CONVITE", "AMOSTRA_VIDEO", "SITE_FORA_DO_AR", "VIDEO",
+                "BENEFICIOS_AMOSTRA", "BENEFICIOS_VIDEO", "PROPOSTA")) {
             assertThat((List<String>) JsonPath.read(list,
                     "$[?(@.isDefault == true && @.purpose == '" + purpose + "')].locale"))
                     .as(purpose)

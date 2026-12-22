@@ -69,6 +69,7 @@ class WebCheckIntegrationTests extends LoggedInIntegrationTest {
         webFinds("", NOTHING, 9);
         sites.pages.clear();
         sites.opened.clear();
+        sites.guessed.clear();
     }
 
     // ── Apoio ─────────────────────────────────────────────────────────────────
@@ -242,6 +243,57 @@ class WebCheckIntegrationTests extends LoggedInIntegrationTest {
         assertThat((Map<String, Object>) result(id, "Save H2O").get("web"))
                 .containsEntry("website", link("https://www.save-h2o.com", true));
         verifyWebCalls(2); // abrir o site não é consulta
+    }
+
+    /** Caso real (Azlan): a busca não mostrou o site, e ele está no endereço mais óbvio. */
+    @Test
+    void semSiteNaBuscaTentaOEnderecoPeloNome() {
+        googleFinds(place("save", "Save H2O Mobile Car Dry Cleaning", "+353 87 123 4567", null),
+                place("azlan", "Azlan Valeting", "+353 87 555 6666", null),
+                place("brennan", "Brennan Valeting", "+353 87 777 8888", null));
+        webFinds("Save H2O", SAVE_H2O, 1);
+        sites.pages.put("https://azlanvaleting.com", new Page("https://azlanvaleting.com", "Azlan Valeting",
+                "Call tel:+353875556666 https://www.instagram.com/azlan.cars/"));
+        sites.pages.put("https://brennanvaleting.ie", new Page("https://brennanvaleting.ie", "Brennan",
+                "Valeting in Galway. ".repeat(50)));
+
+        String id = runSearch();
+
+        assertThat(result(id, "Azlan")).containsEntry("websiteKind", "SITE").containsEntry("score", 30);
+        assertThat((Map<String, Object>) result(id, "Azlan").get("web"))
+                .containsEntry("website", link("https://azlanvaleting.com", true))
+                .containsEntry("instagram", link("https://www.instagram.com/azlan.cars", true));
+        // Existe, mas é de outro: nem o telefone nem a cidade estão lá.
+        assertThat(result(id, "Brennan")).containsEntry("websiteKind", "NONE");
+        assertThat((Map<String, Object>) result(id, "Brennan").get("web")).containsEntry("website", null);
+        // Quem a busca já resolveu não precisa de palpite, e palpite não é consulta.
+        assertThat(sites.guessed).contains("azlanvaleting.ie", "azlanvaleting.com").noneMatch(h -> h.startsWith("save"));
+        verifyWebCalls(3);
+    }
+
+    /** Caso real (TRAINwithBRAIN): na ficha do Google está o Linktree, e nele o site. */
+    @Test
+    void oLinktreeDaFichaLevaAoSiteEOImportadoFicaComOSite() {
+        googleFinds(place("train", "Train With Brain", "+353 87 123 4567", "https://linktr.ee/trainwithbrain"),
+                place("links", "Murphy Valeting", "+353 87 999 8888", "https://linktr.ee/murphyvaleting"));
+        sites.pages.put("https://linktr.ee/trainwithbrain", new Page("https://linktr.ee/trainwithbrain", "Linktree",
+                "https://trainwithbrain.lovable.app/ https://www.instagram.com/twb.dublin/ https://linktr.ee/s/about"));
+        sites.pages.put("https://trainwithbrain.lovable.app", new Page("https://trainwithbrain.lovable.app", "", ""));
+        sites.pages.put("https://linktr.ee/murphyvaleting", new Page("https://linktr.ee/murphyvaleting", "Linktree",
+                "https://www.instagram.com/murphyvaleting/ https://wa.me/353879998888"));
+
+        String id = runSearch();
+
+        assertThat(result(id, "Train")).containsEntry("websiteKind", "SITE");
+        assertThat((Map<String, Object>) result(id, "Train").get("web"))
+                .containsEntry("website", link("https://trainwithbrain.lovable.app", true))
+                .containsEntry("instagram", link("https://www.instagram.com/twb.dublin", true));
+        assertThat(result(id, "Murphy")).containsEntry("websiteKind", "SOCIAL"); // só links: continua um bom lead
+        assertThat((Map<String, Object>) result(id, "Murphy").get("web")).containsEntry("website", null)
+                .containsEntry("instagram", link("https://www.instagram.com/murphyvaleting", true));
+
+        assertThat((String) JsonPath.read(importOne(id, "Train"), "$.website")).isEqualTo("https://trainwithbrain.lovable.app");
+        assertThat((String) JsonPath.read(importOne(id, "Murphy"), "$.website")).isEqualTo("https://linktr.ee/murphyvaleting");
     }
 
     /** Com o país como preferência, a Tavily às vezes não devolve nada: pergunta de novo com ele no texto. */
@@ -637,6 +689,29 @@ class WebCheckIntegrationTests extends LoggedInIntegrationTest {
         assertThat(api.post("/api/clients/00000000-0000-0000-0000-000000000001/web-check", "").statusCode()).isEqualTo(404);
     }
 
+    /** Verificado há dias, antes de o site existir (ou de o app saber adivinhar): a nova tentativa é de graça. */
+    @Test
+    void noCadastroSemSiteCertoTentaDeNovoOEnderecoSemGastarConsulta() {
+        String body = """
+                {"businessName":"Azlan Valeting","category":"Lava-rápido","countryCode":"IE","city":"Dublin",
+                 "phone":"+353 87 123 4567","theme":{"primary":"#0f766e","mode":"light","fontPair":"moderna"}}""";
+        String client = JsonPath.read(api.post("/api/clients", body).body(), "$.id");
+        jdbc.update("update client set place_id = 'azlan' where id = ?::uuid", client);
+        api.post("/api/clients/" + client + "/web-check", "");
+        jdbc.update("update web_check set checked_at = now() - interval '10 days'");
+        sites.pages.put("https://azlanvaleting.ie", new Page("https://azlanvaleting.ie", "Azlan", "087 123 4567"));
+
+        HttpResponse<String> again = api.post("/api/clients/" + client + "/web-check", "");
+
+        verifyWebCalls(1);
+        assertThat((Boolean) JsonPath.read(again.body(), "$.reused")).isTrue();
+        assertThat((Map<String, Object>) JsonPath.read(again.body(), "$.website"))
+                .isEqualTo(link("https://azlanvaleting.ie", true));
+        // Continua com a idade da pergunta: daqui a 20 dias ela é feita de novo.
+        assertThat(jdbc.queryForObject("select count(*) from web_check where website_sure "
+                + "and checked_at < now() - interval '9 days'", Integer.class)).isEqualTo(1);
+    }
+
     // ── Guardar ───────────────────────────────────────────────────────────────
 
     @Test
@@ -662,5 +737,7 @@ class WebCheckIntegrationTests extends LoggedInIntegrationTest {
         assertThat(WebChecks.merge(sure, other, List.of())).isEqualTo(sure);
         assertThat(WebChecks.merge(doubt, other, List.of())).isEqualTo(other);
         assertThat(WebChecks.merge(null, other, List.of("https://b.ie"))).isNull();
+        // O recusado não volta por ter aparecido com "www." ou sem https.
+        assertThat(WebChecks.merge(null, other, List.of("http://www.b.ie"))).isNull();
     }
 }

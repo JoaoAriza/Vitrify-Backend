@@ -327,8 +327,11 @@ public class SearchService {
 
     private SearchDtos.SearchView view(Search s, WebChecker.Progress webCheck) {
         long imported = s.getId() == null ? 0 : results.countBySearchIdAndImportedClientIdIsNotNull(s.getId());
+        long deadSites = s.getId() == null ? 0 : results
+                .countBySearchIdAndWebsiteKindAndDiscardedFalseAndImportedClientIdIsNull(s.getId(),
+                        LeadScore.WebsiteKind.DEAD);
         return SearchDtos.SearchView.of(s, countries.find(s.getCountryCode()).map(CountryInfo::name).orElse(null),
-                imported, webCheck);
+                imported, deadSites, webCheck);
     }
 
     private static String trim(String value) {

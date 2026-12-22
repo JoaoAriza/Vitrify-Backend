@@ -3,6 +3,7 @@ package com.joao.vitrify.outreach.template;
 import com.joao.vitrify.client.Client;
 import com.joao.vitrify.settings.AppSettings;
 import com.joao.vitrify.shared.error.ApiException;
+import com.joao.vitrify.shared.web.Urls;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +17,7 @@ public class MessageComposer {
     /** Valores de exemplo para a prévia do editor (sem cliente escolhido). */
     static final String SAMPLE_BUSINESS = "Padaria da Vila";
     static final String SAMPLE_CITY = "Maringá";
+    static final String SAMPLE_DEAD_SITE = "padariadavila.com.br";
     private static final Map<String, String> SAMPLE_PROPOSAL = Map.of(
             MessageRenderer.PACOTE, "Site Vitrine",
             MessageRenderer.ITENS, "• Site feito para o celular\n• Botão direto para o WhatsApp",
@@ -23,7 +25,8 @@ public class MessageComposer {
 
     /**
      * @param link vazio enquanto as vitrines só existem em localhost (o PNG vai no lugar)
-     * @throws ApiException 409 se o template usa {{meuNome}}/{{minhaEmpresa}} e o campo está vazio
+     * @throws ApiException 409 se o template usa {{meuNome}}/{{minhaEmpresa}} e o campo está vazio, ou
+     *                      {{siteAntigo}} e o cliente não tem site fora do ar
      */
     public String compose(String body, Client client, AppSettings settings, String link) {
         return compose(body, client, settings, link, Map.of());
@@ -33,6 +36,12 @@ public class MessageComposer {
     public String compose(String body, Client client, AppSettings settings, String link, Map<String, String> extra) {
         requireSender(body, settings);
         Map<String, String> values = values(client.getBusinessName(), client.getCity(), settings, link);
+        String deadSite = deadSiteOf(client);
+        if (deadSite == null && MessageRenderer.variablesIn(body).contains(MessageRenderer.SITE_ANTIGO)) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "O template usa {{siteAntigo}}, e este cliente não tem site fora do ar no cadastro.");
+        }
+        values.put(MessageRenderer.SITE_ANTIGO, deadSite);
         values.putAll(extra);
         return MessageRenderer.render(body, values);
     }
@@ -42,10 +51,17 @@ public class MessageComposer {
         Map<String, String> values = client == null
                 ? values(SAMPLE_BUSINESS, SAMPLE_CITY, settings, "")
                 : values(client.getBusinessName(), client.getCity(), settings, "");
+        String deadSite = client == null ? null : deadSiteOf(client);
+        values.put(MessageRenderer.SITE_ANTIGO, deadSite == null ? SAMPLE_DEAD_SITE : deadSite);
         values.putAll(SAMPLE_PROPOSAL);
         values.putIfAbsent(MessageRenderer.MEU_NOME, "[seu nome]");
         values.putIfAbsent(MessageRenderer.MINHA_EMPRESA, "[sua empresa]");
         return MessageRenderer.render(body, values);
+    }
+
+    /** O domínio do site fora do ar, como vai na mensagem ("padaria.com.br"); null se não há o que avisar. */
+    public static String deadSiteOf(Client client) {
+        return client.hasDeadSite() ? Urls.displayHost(client.getDeadWebsite()).orElse(null) : null;
     }
 
     private static Map<String, String> values(String business, String city, AppSettings settings, String link) {

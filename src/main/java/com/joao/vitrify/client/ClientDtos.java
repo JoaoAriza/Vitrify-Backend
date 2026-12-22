@@ -59,7 +59,9 @@ public final class ClientDtos {
             /* razão social, CNPJ/NIF/VAT, registro: aparece no rodapé da vitrine */
             @Size(max = 300, message = "No máximo 300 caracteres.") String legalInfo,
             /* Vai até o cliente e não recebe ninguém no local; null = pelo ramo (eletricista, encanador) */
-            Boolean servesAtCustomer) {
+            Boolean servesAtCustomer,
+            /* o link do Google que leva a um domínio que não existe mais; null = não tem */
+            @Size(max = 2048) String deadWebsite) {
     }
 
     /** Foto ou vídeo do fundo do topo / da galeria (os arquivos já re-encodados). */
@@ -131,7 +133,8 @@ public final class ClientDtos {
             List<MediaItem> media,
             List<Testimonial> testimonials,
             String legalInfo,
-            boolean servesAtCustomer) {
+            boolean servesAtCustomer,
+            String deadWebsite) {
     }
 
     public record ClientSummary(

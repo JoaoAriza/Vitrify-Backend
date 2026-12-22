@@ -1,10 +1,10 @@
 package com.joao.vitrify.search;
 
 import com.joao.vitrify.client.ClientDtos.ClientResponse;
-import com.joao.vitrify.outreach.phone.PhoneInfo;
 import com.joao.vitrify.outreach.phone.PhoneNumbers;
 import com.joao.vitrify.search.web.SiteReader;
 import com.joao.vitrify.search.web.WebPresence;
+import com.joao.vitrify.search.web.WebPresence.Bio;
 import com.joao.vitrify.search.web.WebPresence.Business;
 import com.joao.vitrify.search.web.WebPresence.Found;
 import com.joao.vitrify.search.web.WebPresence.Page;
@@ -12,6 +12,7 @@ import com.joao.vitrify.search.web.WebSearchClient;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
 import com.joao.vitrify.shared.i18n.CountryInfo;
+import com.joao.vitrify.shared.web.SiteDns;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +36,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Verificação na web, depois de toda busca: quem parece não ter site na ficha do Google é pesquisado
  * na web pelo nome, porque muito negócio tem site ou Instagram e não ligou ao Maps. Achou o site com
  * certeza → o resultado passa a contar como "tem site" (sai do "só sem site" e perde os pontos).
+ *
+ * <p>O que a busca não mostra eu tento sem gastar consulta: o site no Linktree dele e os endereços que o site
+ * teria com o nome dele (azlandrivingschool.com), que só são certeza com o telefone dele na página.
+ *
+ * <p>Quem tem o site fora do ar ({@link DeadSites}) também entra: pode ter só trocado de endereço.
  *
  * <p>Uma consulta por negócio (duas se a primeira volta quase vazia), com a trava de cota; o que já foi
  * verificado há menos de 30 dias é reaproveitado. Se algo falha (chave, créditos, rede), para e mostra o motivo: a busca não é afetada.
@@ -82,6 +88,7 @@ class WebChecker {
     private final KnownPlaces known;
     private final WebSearchClient web;
     private final SiteReader sites;
+    private final SiteDns dns;
     private final PhoneNumbers phones;
     private final CountryCatalog countries;
     private final ApplicationEventPublisher events;
@@ -91,7 +98,7 @@ class WebChecker {
     private final Map<UUID, String> errors = new ConcurrentHashMap<>();
 
     WebChecker(SearchRepository searches, SearchResultRepository results, WebChecks checks, KnownPlaces known,
-               WebSearchClient web, SiteReader sites, PhoneNumbers phones,
+               WebSearchClient web, SiteReader sites, SiteDns dns, PhoneNumbers phones,
                CountryCatalog countries,
                ApplicationEventPublisher events, PlatformTransactionManager transactions) {
         this.searches = searches;
@@ -100,6 +107,7 @@ class WebChecker {
         this.known = known;
         this.web = web;
         this.sites = sites;
+        this.dns = dns;
         this.phones = phones;
         this.countries = countries;
         this.events = events;
@@ -208,7 +216,7 @@ class WebChecker {
         String query = query(business);
         Verified verified;
         try {
-            verified = find(business, query, search.getId());
+            verified = find(business, result.getWebsiteUri(), query, search.getId());
         } catch (WebSearchClient.WebSearchException e) {
             if (!e.onlyThisQuery()) {
                 throw e;
@@ -221,7 +229,7 @@ class WebChecker {
     }
 
     /**
-     * Quem vale uma consulta, do melhor para o pior: sem site no Google, com telefone (sem ele não dá
+     * Quem vale uma consulta, do melhor para o pior: sem site no Google (ou fora do ar), com telefone (sem ele não dá
      * para abordar), não descartado e que ainda não virou cliente.
      */
     private List<SearchResult> candidates(UUID searchId) {
@@ -259,7 +267,7 @@ class WebChecker {
     }
 
     private static boolean withoutSiteOnGoogle(SearchResult result) {
-        return LeadScore.classify(result.getWebsiteUri()) != LeadScore.WebsiteKind.SITE;
+        return result.googleKind() != LeadScore.WebsiteKind.SITE;
     }
 
     /** "É dele" / "Não é dele" num endereço que a verificação achou. */
@@ -271,7 +279,7 @@ class WebChecker {
         apply(result.getPlaceId(), check, countryCode);
     }
 
-    /** "Buscar site e redes na web" do cadastro. Com o mesmo nome e cidade há menos de 30 dias, reaproveita. */
+    /** "Buscar site e redes na web" do cadastro. Com o mesmo nome e cidade há menos de 30 dias, não gasta consulta. */
     ClientCheck checkClient(ClientResponse client) {
         Business business = new Business(client.businessName(), client.category(), cities(client.city(), null),
                 client.region(), client.countryCode(), phones.lastDigits(client.phoneE164(), client.countryCode()));
@@ -279,12 +287,17 @@ class WebChecker {
         String placeId = client.placeId();
         WebChecks.Check before = placeId == null ? null : checks.find(List.of(placeId)).get(placeId);
         if (checks.isFresh(before) && before.query().equals(query)) {
+            // Não repete a pergunta; sem site certo, tenta de novo só o que é grátis: abrir páginas.
+            if (!WebChecks.Check.isSure(before.website())) {
+                before = checks.add(placeId, before, look(business, client.website(), List.of()));
+                apply(placeId, before, client.countryCode());
+            }
             return new ClientCheck(before.website(), before.instagram(), before.facebook(), true);
         }
         requireOn();
         Verified verified;
         try {
-            verified = find(business, query, null);
+            verified = find(business, client.website(), query, null);
         } catch (WebSearchClient.WebSearchException e) {
             throw new ApiException(HttpStatus.BAD_GATEWAY, e.getMessage());
         }
@@ -303,23 +316,51 @@ class WebChecker {
     private record Verified(Found found, WebSearchClient.Provider provider) {
     }
 
-    /** Pergunta e, para ter prova, abre as páginas iniciais dos candidatos até um se confirmar. */
-    private Verified find(Business business, String query, UUID searchId) {
+    /** Pergunta à busca e confere o que ela mostrou e o que não mostrou. */
+    private Verified find(Business business, String onGoogle, String query, UUID searchId) {
         WebSearchClient.Answer answer = ask(business, query, searchId);
-        List<Page> pages = answer.pages();
-        Found found = WebPresence.find(business, pages);
+        return new Verified(look(business, onGoogle, answer.pages()), answer.provider());
+    }
+
+    /**
+     * Para ter prova, abre a página de links dele (Linktree) e as páginas iniciais dos candidatos, até um se
+     * confirmar. Nenhum: tenta os endereços que o site teria com o nome dele. Só abre página: não gasta cota.
+     *
+     * @param onGoogle o "site" da ficha do Google ou do cadastro, que pode ser o Linktree (null se não tem)
+     */
+    private Found look(Business business, String onGoogle, List<Page> pages) {
+        Bio bio = bio(business, onGoogle, pages);
+        Found found = WebPresence.find(business, pages, bio, List.of());
         for (String url : WebPresence.sitesToOpen(business, pages)) {
             Page opened = sites.open(url);
             if (opened == null) {
                 continue;
             }
             pages = WebPresence.withOpened(business, pages, opened);
-            found = WebPresence.find(business, pages);
+            found = WebPresence.find(business, pages, bio, List.of());
             if (WebChecks.Check.isSure(found.website())) {
                 break;
             }
         }
-        return new Verified(found, answer.provider());
+        return withLiveSite(WebChecks.Check.isSure(found.website()) ? found
+                : WebPresence.find(business, pages, bio, sites.openHomes(WebPresence.guesses(business))));
+    }
+
+    /** A busca na web lembra por meses de sites que já não existem. */
+    private Found withLiveSite(Found found) {
+        return found.website() != null && dns.check(found.website().url()) == SiteDns.Answer.GONE
+                ? new Found(null, found.instagram(), found.facebook()) : found;
+    }
+
+    private Bio bio(Business business, String onGoogle, List<Page> pages) {
+        for (String url : WebPresence.biosToOpen(business, onGoogle, pages)) {
+            Page page = sites.open(url);
+            if (page != null && WebPresence.isOwnBio(business, onGoogle, page)) {
+                return new Bio(page, WebPresence.sitesInBio(business, page).stream().map(sites::open)
+                        .filter(Objects::nonNull).toList());
+            }
+        }
+        return Bio.NONE;
     }
 
     /**
@@ -343,9 +384,7 @@ class WebChecker {
     private void apply(String placeId, WebChecks.Check check, String countryCode) {
         tx.executeWithoutResult(status -> {
             for (SearchResult r : results.findByPlaceId(placeId)) {
-                LeadScore.WebsiteKind kind = check.kindWith(LeadScore.classify(r.getWebsiteUri()));
-                PhoneInfo phone = phones.inspect(r.getPhoneInternational(), countryCode);
-                r.reclassify(kind, LeadScore.score(kind, phone.valid() && phone.whatsappLikely(), r.getRatingCount()));
+                r.classify(check, phones.inspect(r.getPhoneInternational(), countryCode));
             }
         });
     }

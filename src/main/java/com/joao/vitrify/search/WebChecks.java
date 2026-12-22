@@ -1,8 +1,10 @@
 package com.joao.vitrify.search;
 
+import com.joao.vitrify.search.web.WebPresence;
 import com.joao.vitrify.search.web.WebPresence.Found;
 import com.joao.vitrify.search.web.WebPresence.Link;
 import com.joao.vitrify.search.web.WebSearchClient.Provider;
+import com.joao.vitrify.shared.web.Urls;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -44,9 +46,15 @@ class WebChecks {
             };
         }
 
-        /** Como a ficha do Google fica com o que a web disse. O duvidoso não muda nada até eu conferir. */
-        LeadScore.WebsiteKind kindWith(LeadScore.WebsiteKind google) {
-            if (isSure(website)) {
+        /**
+         * Como a ficha do Google fica com o que a web disse. O duvidoso não muda nada até eu conferir. A busca
+         * lembra de sites que já saíram do ar: achar o mesmo endereço morto da ficha não é achar um site.
+         *
+         * @param onGoogle o link da ficha (null se não tem)
+         */
+        LeadScore.WebsiteKind kindWith(LeadScore.WebsiteKind google, String onGoogle) {
+            if (isSure(website)
+                    && !(google == LeadScore.WebsiteKind.DEAD && Urls.sameHost(website.url(), onGoogle))) {
                 return LeadScore.WebsiteKind.SITE;
             }
             return google == LeadScore.WebsiteKind.NONE && (isSure(instagram) || isSure(facebook))
@@ -85,11 +93,24 @@ class WebChecks {
     @Transactional
     Check save(String placeId, String query, Found found, Provider provider) {
         Check before = find(List.of(placeId)).get(placeId);
-        List<String> rejected = before == null ? List.of() : before.rejected();
-        return store(placeId, new Check(query, clock.instant(),
-                merge(before == null ? null : before.website(), found.website(), rejected),
-                merge(before == null ? null : before.instagram(), found.instagram(), rejected),
-                merge(before == null ? null : before.facebook(), found.facebook(), rejected), rejected, provider));
+        if (before == null) {
+            return store(placeId, new Check(query, clock.instant(), found.website(), found.instagram(), found.facebook(),
+                    List.of(), provider));
+        }
+        return store(placeId, merge(before, found, query, clock.instant(), provider));
+    }
+
+    /** O que achei só abrindo páginas, sem nova pergunta: ela, a data e quem respondeu continuam os de antes. */
+    @Transactional
+    Check add(String placeId, Check before, Found found) {
+        return store(placeId, merge(before, found, before.query(), before.checkedAt(), before.provider()));
+    }
+
+    private static Check merge(Check before, Found found, String query, Instant at, Provider provider) {
+        List<String> rejected = before.rejected();
+        return new Check(query, at, merge(before.website(), found.website(), rejected),
+                merge(before.instagram(), found.instagram(), rejected),
+                merge(before.facebook(), found.facebook(), rejected), rejected, provider);
     }
 
     /** "É dele" / "Não é dele". null se não há o que decidir (já decidido em outra aba). */
@@ -119,7 +140,7 @@ class WebChecks {
     }
 
     static Link merge(Link before, Link now, List<String> rejected) {
-        if (now == null || rejected.contains(now.url())) {
+        if (now == null || rejected.stream().anyMatch(url -> WebPresence.sameSite(url, now.url()))) {
             return before;
         }
         if (before == null) {

@@ -73,6 +73,8 @@ public final class SearchDtos {
             int requestsUsed,
             int resultsCount,
             long importedCount,
+            /* em aberto, com o link do Google levando a um domínio que não existe mais */
+            long deadSites,
             String error,
             Instant createdAt,
             Instant finishedAt,
@@ -89,11 +91,12 @@ public final class SearchDtos {
 
         private static final int OUTSIDE_SHOWN = 5;
 
-        static SearchView of(Search s, String countryName, long imported, WebChecker.Progress webCheck) {
+        static SearchView of(Search s, String countryName, long imported, long deadSites,
+                             WebChecker.Progress webCheck) {
             return new SearchView(s.getId(), s.getCountryCode(), countryName, s.getRegion(), s.getCity(),
                     s.getDistrict(), s.getCategoryLabel(), s.getPlacesType(), s.getTextQuery(), s.getFilters(),
-                    s.getStatus(), s.getRequestsUsed(), s.getResultsCount(), imported, s.getError(), s.getCreatedAt(),
-                    s.getFinishedAt(), s.getMode(), s.getRequestBudget(), s.getCellsPlanned(), s.getCellsDone(),
+                    s.getStatus(), s.getRequestsUsed(), s.getResultsCount(), imported, deadSites, s.getError(),
+                    s.getCreatedAt(), s.getFinishedAt(), s.getMode(), s.getRequestBudget(), s.getCellsPlanned(), s.getCellsDone(),
                     s.getCellsSplit(), s.getOutsideCity(), outsideCities(s), webCheck);
         }
 
@@ -158,7 +161,7 @@ public final class SearchDtos {
 
     /**
      * GET /api/searches/{id}/results?semSite=&comTelefone=&notaMin=&minAvaliacoes=&descartados=
-     * "Sem site" inclui quem só tem rede social (também precisa de site).
+     * "Sem site" inclui quem só tem rede social ou o site fora do ar (também precisa de site).
      */
     public record ResultFilters(Boolean semSite, Boolean comTelefone, Double notaMin, Integer minAvaliacoes,
                                 Boolean descartados) {

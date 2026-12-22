@@ -2,6 +2,7 @@ package com.joao.vitrify.search.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.joao.vitrify.search.web.WebPresence.Bio;
 import com.joao.vitrify.search.web.WebPresence.Business;
 import com.joao.vitrify.search.web.WebPresence.Found;
 import com.joao.vitrify.search.web.WebPresence.Link;
@@ -464,5 +465,184 @@ class WebPresenceTest {
             """)
     void aPerguntaEONomeSemOSloganComACidade(String name, String query) {
         assertThat(WebPresence.query(business(name, "Dublin", "IE", null))).isEqualTo(query);
+    }
+
+    /** A busca na web às vezes não mostra um site que existe: tento o endereço que ele teria. */
+    @Nested
+    class PeloNome {
+
+        /** O caso real: o site tem o telefone dele, e a busca não o mostrou. */
+        private static final Business AZLAN = new Business("Azlan driving school( Automatic)", "driving school",
+                List.of("Sheffield"), null, "GB", "92759102");
+
+        @Test
+        void tentaONomeInteiroEAsPrimeirasPalavrasComAsTerminacoesDoPais() {
+            assertThat(WebPresence.guesses(AZLAN))
+                    .contains("azlandrivingschool.co.uk", "azlandrivingschool.com", "azlan.co.uk", "azlan-driving.com")
+                    .hasSizeLessThanOrEqualTo(AddressGuess.MAX).doesNotHaveDuplicates();
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = ';', textBlock = """
+                Costurata - Arranjos e Costuras ; Lisboa   ; PT ; costurata.pt
+                Silva & Filhos Lda              ; Porto    ; PT ; silvaefilhos.pt
+                Sartoria Rossi & Figli S.r.l.   ; Torino   ; IT ; sartoriarossiefigli.it
+                Murphy's Plumbing & Heating Ltd ; Cork     ; IE ; murphysplumbingandheating.ie
+                Torres y Asociados              ; Santiago ; CL ; torresyasociados.cl
+                Auto Ščerba                     ; Wrocław  ; PL ; autoscerba.pl
+                """)
+        void escreveComoONegocioEscreveria(String name, String city, String country, String expected) {
+            assertThat(WebPresence.guesses(business(name, city, country, null))).contains(expected);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Dublin", "Ray", "洗车"})
+        void nomeCurtoOuSoACidadeNaoSeAdivinha(String name) {
+            assertThat(WebPresence.guesses(business(name, "Dublin", "IE", "71234567"))).isEmpty();
+        }
+
+        private static Found guess(Business business, Page... opened) {
+            return WebPresence.find(business, List.of(), Bio.NONE, List.of(opened));
+        }
+
+        @Test
+        void comOTelefoneDeleOPalpiteEDele() {
+            assertThat(guess(AZLAN, page("https://azlandrivingschool.com", "Azlan Driving School",
+                    "Call 07492 759102. https://www.instagram.com/azlan.cars/ " + LONG)))
+                    .isEqualTo(new Found(new Link("https://azlandrivingschool.com", true),
+                            new Link("https://www.instagram.com/azlan.cars", true), null));
+        }
+
+        /** O nome no endereço fui eu que escrevi: sozinho não prova, nem com a terminação do país. */
+        @Test
+        void semTelefoneNemCidadeEDeOutroComOMesmoNome() {
+            assertThat(guess(AZLAN, page("https://azlandrivingschool.co.uk", "Azlan Driving School", "Lessons in Leeds. " + LONG),
+                    page("https://azlan.co.uk", "Azlan", ""))).isEqualTo(Found.NOTHING);
+        }
+
+        /** Caso real: mauropereira.pt é de um consultor imobiliário, também de Lisboa. O massagista continua sem site. */
+        @Test
+        void comACidadeSemOTelefoneFicaParaConferir() {
+            Business mauro = new Business("Mauro Sá Pereira - Recovery | Massage Therapy", "Massagista", List.of("Lisboa"),
+                    "Lisboa", "PT", null);
+            Page other = page("https://mauropereira.pt", "Mauro Pereira | Consultor Imobiliário na Grande Lisboa", LONG);
+
+            assertThat(WebPresence.guesses(mauro)).contains("mauropereira.pt");
+            assertThat(guess(mauro, other).website()).isEqualTo(new Link("https://mauropereira.pt", false));
+        }
+
+        /** Casos reais: dundrum.ie é o shopping, e florista.pt entrega no Porto mas não é a Florista Luziflor. */
+        @ParameterizedTest
+        @CsvSource({"Dundrum Car Wash, https://dundrum.ie", "Burke Murphy Valeting, https://murphy.ie",
+                "Dublin Car Wash, https://dublincarwash.ie"})
+        void semONomeInteiroQueIdentificaSoOTelefoneServe(String name, String url) {
+            Business business = business(name, "Dublin", "IE", "71234567");
+
+            assertThat(guess(business, page(url, name, "We work in Dublin. " + LONG))).isEqualTo(Found.NOTHING);
+            assertThat(guess(business, page(url, name, "Dublin 087 123 4567. " + LONG)).website())
+                    .isEqualTo(new Link(url, true));
+        }
+
+        @Test
+        void oEnderecoQueLevaAoFacebookEUmFacebook() {
+            Found found = guess(AZLAN, page("https://www.facebook.com/azlandrivingschool", "Azlan driving school",
+                    "07492 759102 Sheffield"));
+
+            assertThat(found.website()).isNull();
+            assertThat(found.facebook()).isEqualTo(new Link("https://www.facebook.com/azlandrivingschool", true));
+        }
+
+        /** O que a busca mostrou com certeza vale mais; o duvidoso dela perde para o palpite com o telefone. */
+        @Test
+        void entreABuscaEOPalpiteFicaOMaisCerto() {
+            Page doubt = page("https://azlan.com", "Azlan", "Sheffield. " + LONG);
+            Page sure = page("https://azlandrivingschool.com", "Azlan", "07492 759102");
+
+            assertThat(WebPresence.find(AZLAN, List.of(doubt), Bio.NONE, List.of(sure)).website())
+                    .isEqualTo(new Link("https://azlandrivingschool.com", true));
+            assertThat(WebPresence.find(AZLAN, List.of(sure), Bio.NONE, List.of(doubt)).website())
+                    .isEqualTo(new Link("https://azlandrivingschool.com", true));
+        }
+    }
+
+    /** linktr.ee: não é site, mas o dono costuma pôr ali o link do site de verdade. */
+    @Nested
+    class PaginaDeLinks {
+
+        private static final String LINKTREE = "https://linktr.ee/trainwithbrainpt";
+        /** O caso real: o "site" da ficha do Google é o Linktree, e o site dele está lá dentro. */
+        private static final Business TRAIN = new Business("TRAINwithBRAIN EUL", "personal trainer", List.of("Lisboa"),
+                null, "PT", "12056115");
+
+        private static Page linktree(String links) {
+            return page(LINKTREE, "TRAINwithBRAIN | Linktree", links + " https://linktr.ee/s/about https://linktr.ee/privacy");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"https://linktr.ee/x,true", "https://www.beacons.ai/x,true", "https://bio.site/x,true",
+                "https://taplink.cc/x,true", "https://linktree-dele.com,false", "https://instagram.com/x,false", ",false"})
+        void reconheceAPaginaDeLinks(String url, boolean expected) {
+            assertThat(WebPresence.isBioLink(url)).isEqualTo(expected);
+        }
+
+        @Test
+        void abreADaFichaDoGoogleEDepoisADaBuscaComONomeDele() {
+            List<Page> pages = List.of(page("https://linktr.ee/outrapessoa", "", ""),
+                    page("https://beacons.ai/trainwithbrain", "", ""), page("https://trainwithbrain.pt", "", ""));
+
+            assertThat(WebPresence.biosToOpen(TRAIN, LINKTREE, pages))
+                    .containsExactly(LINKTREE, "https://beacons.ai/trainwithbrain");
+            assertThat(WebPresence.biosToOpen(TRAIN, "https://trainwithbrain.pt", List.of())).isEmpty();
+            assertThat(WebPresence.biosToOpen(TRAIN, null, List.of())).isEmpty();
+        }
+
+        /** A da busca pode ser de um xará: só serve com o telefone dele, quase sempre no botão do WhatsApp. */
+        @Test
+        void aDaBuscaSoEDeleComOTelefone() {
+            Page whatsapp = linktree("https://wa.me/351912056115");
+
+            assertThat(WebPresence.isOwnBio(TRAIN, LINKTREE, linktree(""))).isTrue();
+            assertThat(WebPresence.isOwnBio(TRAIN, null, linktree(""))).isFalse();
+            assertThat(WebPresence.isOwnBio(TRAIN, null, whatsapp)).isTrue();
+        }
+
+        @Test
+        void soOsLinksQuePodemSerSiteComOsDoNomeNaFrente() {
+            assertThat(WebPresence.sitesInBio(TRAIN, linktree("https://www.instagram.com/x/ https://wa.me/351912056115 "
+                    + "https://booksy.com/pt-pt/1_x https://schema.org https://bit.ly/3x https://parceiro.pt/loja https://trainwithbrainpt.lovable.app/?utm=linktree")))
+                    .containsExactly("https://trainwithbrainpt.lovable.app", "https://parceiro.pt");
+        }
+
+        /** Página montada por script, sem texto nenhum: o link na página dele já é a prova. */
+        @Test
+        void comONomeNoEnderecoOSiteEDeleSemOutraProva() {
+            Bio bio = new Bio(linktree("https://trainwithbrainpt.lovable.app https://www.instagram.com/twb.oficial/"),
+                    List.of(page("https://trainwithbrainpt.lovable.app", "", "")));
+
+            Found found = WebPresence.find(TRAIN, List.of(), bio, List.of());
+
+            assertThat(found.website()).isEqualTo(new Link("https://trainwithbrainpt.lovable.app", true));
+            assertThat(found.instagram()).isEqualTo(new Link("https://www.instagram.com/twb.oficial", true));
+        }
+
+        private static Found withSites(Page... sites) {
+            return WebPresence.find(TRAIN, List.of(), new Bio(linktree(""), List.of(sites)), List.of());
+        }
+
+        /** No Linktree também há link de parceiro, de loja, do curso que ele fez. */
+        @Test
+        void semONomeNoEnderecoPrecisaDeProva() {
+            Page partner = page("https://parceiro.pt", "Parceiro", "Loja de suplementos. " + LONG);
+            Page own = page("https://estudio27.pt", "TRAINwithBRAIN EUL", "Ligue +351 912 056 115. " + LONG);
+
+            assertThat(withSites(partner)).isEqualTo(Found.NOTHING);
+            assertThat(withSites(partner, own).website()).isEqualTo(new Link("https://estudio27.pt", true));
+        }
+
+        @Test
+        void dominioAVendaNoLinktreeNaoESite() {
+            assertThat(withSites(page("https://trainwithbrain.pt", "Domain for sale", "Buy this domain")))
+                    .isEqualTo(Found.NOTHING);
+        }
     }
 }

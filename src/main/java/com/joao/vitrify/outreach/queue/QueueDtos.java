@@ -57,6 +57,8 @@ final class QueueDtos {
      * @param contactId        envio registrado (ENVIADO), para o "desfazer"
      * @param followUp         frase de benefícios para depois da mídia (null sem template ou só texto)
      * @param firstContactMode de que jeito sai (ou saiu, se ENVIADO) o primeiro contato
+     * @param deadSite         a mensagem avisa que este site não abre mais ("padaria.com.br"; null = não é o caso)
+     * @param googleMapsUri    a ficha dele, para conferir antes de enviar (null = cadastrado à mão)
      */
     record Item(
             UUID id,
@@ -88,7 +90,9 @@ final class QueueDtos {
             UUID contactId,
             Instant undoUntil,
             String followUp,
-            FirstContactMode firstContactMode) {
+            FirstContactMode firstContactMode,
+            String deadSite,
+            String googleMapsUri) {
     }
 
     /** Adiado 3 vezes: saiu da seleção automática; só volta se eu fixar. */

@@ -2,6 +2,7 @@ package com.joao.vitrify.search;
 
 import com.joao.vitrify.client.TimeRange;
 import com.joao.vitrify.client.Weekday;
+import com.joao.vitrify.outreach.phone.PhoneInfo;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -85,6 +86,13 @@ public class SearchResult {
 
     private String region;
 
+    /** O DNS diz que o domínio do link do Google não existe mais ({@link DeadSites}). */
+    @Column(name = "site_dead", nullable = false)
+    private boolean siteDead;
+
+    @Column(name = "site_checked_at")
+    private Instant siteCheckedAt;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "opening_hours")
     private Map<Weekday, List<TimeRange>> openingHours;
@@ -121,10 +129,33 @@ public class SearchResult {
         this.importedClientId = clientId;
     }
 
-    /** A verificação na web achou (ou eu desmenti) um site: muda a classificação e os pontos. */
-    void reclassify(LeadScore.WebsiteKind kind, int score) {
-        this.websiteKind = kind;
-        this.score = (short) score;
+    /** O que a ficha do Google diz do site, sem a verificação na web. */
+    LeadScore.WebsiteKind googleKind() {
+        LeadScore.WebsiteKind kind = LeadScore.classify(websiteUri);
+        return kind == LeadScore.WebsiteKind.SITE && siteDead ? LeadScore.WebsiteKind.DEAD : kind;
+    }
+
+    /** @return se mudou (saiu do ar ou voltou): aí é preciso classificar de novo */
+    boolean siteChecked(boolean dead, Instant now) {
+        boolean changed = siteDead != dead;
+        this.siteDead = dead;
+        this.siteCheckedAt = now;
+        return changed;
+    }
+
+    /** O link que a ficha do Google tem agora (null = tiraram). */
+    void linkOnGoogle(String uri) {
+        this.websiteUri = SearchWriter.cut(uri, 2048);
+    }
+
+    /**
+     * Junta tudo o que se sabe do site (o link do Google, o DNS e a verificação na web) e refaz os pontos.
+     *
+     * @param check o que a verificação na web achou deste lugar (null = nada ainda)
+     */
+    void classify(WebChecks.Check check, PhoneInfo phone) {
+        this.websiteKind = check == null ? googleKind() : check.kindWith(googleKind(), websiteUri);
+        this.score = (short) LeadScore.score(websiteKind, phone.valid() && phone.whatsappLikely(), ratingCount);
     }
 
     void setDiscarded(boolean discarded) {
@@ -161,6 +192,10 @@ public class SearchResult {
 
     public LeadScore.WebsiteKind getWebsiteKind() {
         return websiteKind;
+    }
+
+    public boolean isSiteDead() {
+        return siteDead;
     }
 
     public String getPrimaryType() {

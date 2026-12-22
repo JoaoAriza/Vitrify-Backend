@@ -49,6 +49,9 @@ final class BusinessName {
     private static final Set<String> GENERIC = new HashSet<>();
     /** Artigos, preposições e formas jurídicas: o endereço costuma pular. */
     private static final Set<String> DROPPABLE = new HashSet<>();
+    /** As do bloco "Formas jurídicas" que não são também palavra de nome ("company", "sa", "ev"…). */
+    private static final Set<String> LEGAL_FORMS = Set.of("ltd", "limited", "llc", "inc", "plc", "gmbh", "sarl", "srl",
+            "srls", "snc", "lda", "unipessoal", "ltda", "mei", "eireli", "epp", "sp", "zoo", "pty");
     /** "Lane", "rua": o nome da rua precisa dela, mas ela sozinha é de qualquer um. */
     private static final Set<String> STREET = new HashSet<>();
 
@@ -144,6 +147,16 @@ final class BusinessName {
     /** Duas palavras que identificam: difícil haver outro com o mesmo nome. */
     boolean isDistinctive() {
         return Long.bitCount(identifying) >= 2;
+    }
+
+    /** "ltd", "lda": ninguém põe no endereço. */
+    static boolean isLegalForm(String word) {
+        return LEGAL_FORMS.contains(word);
+    }
+
+    /** Artigo, preposição ou forma jurídica: o endereço costuma pular. */
+    static boolean isDroppable(String word) {
+        return DROPPABLE.contains(word);
     }
 
     /**

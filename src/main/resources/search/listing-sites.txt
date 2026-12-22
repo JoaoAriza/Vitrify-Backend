@@ -46,5 +46,9 @@ google.com goo.gl bing.com apple.com waze.com mapquest.com openstreetmap.org wik
 reddit.com quora.com medium.com pinterest.com pinterest.co.uk pinterest.ie threads.net threads.com snapchat.com
 t.me telegram.me spotify.com soundcloud.com vimeo.com issuu.com slideshare.net
 
+# ── O que aparece numa página de links (Linktree) e não é site dele: encurtadores, formulários, pedidos ──
+schema.org bit.ly tinyurl.com share.google g.page wa.link w.app forms.app forms.gle order.store bolt.eu remax.pt
+zappysoftware.com buk.pt
+
 # ── Fora do ar desde 2024 (os sites do Perfil da Empresa no Google) ──
 business.site negocio.site

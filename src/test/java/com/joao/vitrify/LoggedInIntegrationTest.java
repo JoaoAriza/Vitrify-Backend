@@ -28,6 +28,9 @@ public abstract class LoggedInIntegrationTest {
     @Autowired
     protected TestClock clock;
 
+    @Autowired
+    protected PlacesMockConfiguration.FakeDns dns;
+
     protected ApiClient api;
 
     @BeforeEach
@@ -35,6 +38,7 @@ public abstract class LoggedInIntegrationTest {
         // Relógio real e Fila do dia zerada com as configurações padrão da V1: um teste que
         // parou o tempo ou mexeu nas janelas não vaza para o próximo.
         clock.reset();
+        dns.answers.clear();
         jdbc.update("delete from daily_queue");
         jdbc.update("delete from outcome");
         jdbc.update("delete from search");

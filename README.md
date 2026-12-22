@@ -277,6 +277,14 @@ colada à mão).
 
   A vitrine continua obrigatória nos três: a mensagem fala de um exemplo pronto. Cada envio guarda
   de que jeito saiu (`contact_attempt.first_contact_mode`), e os relatórios comparam (`dim=message`).
+- **Site fora do ar** (V32): quem tem `dead_website` e não tem `website` recebe outro texto, o template
+  `SITE_FORA_DO_AR`: avisa que o link do Google leva a `{{siteAntigo}}`, que dá para só tirar o link, e pergunta
+  se quer ver o exemplo. Sai sempre **só texto**, qualquer que seja o jeito em Configurações (a pergunta não
+  faria sentido com o vídeo junto) e sem mudar esse ajuste; conta como `TEXTO` nos relatórios. No jeito
+  `VIDEO` o vídeo é gerado do mesmo jeito, para estar pronto se a pessoa disser que quer ver. Na fila e na hora
+  de enviar o DNS é perguntado de novo: se o domínio voltou, o envio é bloqueado com o motivo e a fila pula o
+  cliente. Apagar "Site fora do ar" no cadastro volta à mensagem normal. O link da ficha não é relido no dia do
+  envio (custaria uma consulta): a tela tem o link do Maps para conferir.
 - **Tipos**: `AMOSTRA` (primeiro contato: com a imagem, só texto ou com o vídeo), `TEXTO` (conversa depois
   dele, não conta no limite), `VIDEO` — só com o cliente em `AMOSTRA_ACEITA` (regra 10; ver
   "Histórico e resultado") — e `PROPOSTA` (ver "Níveis, preços e proposta").
@@ -288,7 +296,8 @@ colada à mão).
   janela de 60 minutos, 0 = sem; V31) · janela do cliente aberta agora e
   dentro da minha disponibilidade. "Hoje" é o dia no fuso do dono (`America/Sao_Paulo`).
 - **Templates**: variáveis `{{estabelecimento}}`, `{{cidade}}`, `{{meuNome}}`,
-  `{{minhaEmpresa}}`, `{{link}}`; variável desconhecida é recusada ao salvar. Seeds em pt-BR,
+  `{{minhaEmpresa}}`, `{{link}}` (e `{{siteAntigo}}`, só no do site fora do ar); variável desconhecida é
+  recusada ao salvar. Seeds em pt-BR,
   pt-PT, es, en, fr, de, it (V3), pl (V10), as frases de benefícios (V11) e o primeiro contato só
   texto (V22). Cada idioma + finalidade tem exatamente um padrão.
 - **Frase de benefícios** (V11): os motivos para ter o site, numa mensagem à parte depois da
@@ -421,8 +430,23 @@ clico e envio (HANDOFF §4.9).
   e não muda de preço).
   Se nada da 1ª página é da cidade, a busca **para nela** em vez de gastar mais 2 consultas, e avisa.
 - **Resultados**: só `OPERATIONAL`; o mesmo lugar em duas páginas entra uma vez. Site
-  classificado em `NONE`/`SOCIAL`/`SITE` (Instagram, Facebook, Linktree, wa.me… contam como rede
-  social). Score: sem site +40, só rede social +30, celular +20, 20+ avaliações +10.
+  classificado em `NONE`/`SOCIAL`/`DEAD`/`SITE` (Instagram, Facebook, Linktree, wa.me… contam como rede
+  social). Score: site fora do ar +50, sem site +40, só rede social +30, celular +20, 20+ avaliações +10.
+- **Site fora do ar** (`DEAD`, V32; `search/DeadSites`, `shared/web/SiteDns`): o Google tem o link, mas o
+  domínio não existe mais. Contava como "tem site" e sumia da lista; agora aparece em "Só sem site", com o
+  maior score, e a tela diz quantos são.
+  - **Como se sabe**: só pelo DNS, grátis e sem abrir a página. Fora do ar é quando os dois servidores
+    (`app.site-dns.servers`: 1.1.1.1 e 8.8.8.8) respondem que o domínio **não existe**, com e sem `www.`. Página
+    com erro, certificado vencido, demora ou falta de resposta **não** contam: na dúvida, fica "tem site".
+    Domínio que hoje é de outra pessoa também não aparece (ele existe). Vazio desliga (vitrify-qa).
+  - **Quando**: no fim de cada busca; e os guardados que ainda não importei, a cada 3 dias
+    (`DeadSites.scheduled`, 75 s depois de subir e a cada 6 h). Quem renovou o domínio volta a "tem site".
+  - **Verificação na web**: quem está com o site fora do ar também é verificado. Site novo achado com certeza →
+    "tem site"; o mesmo endereço morto, que a busca ainda lembra, não conta como site.
+  - **Ao importar**, confere de novo o domínio e o link que o Google mostra hoje (vem nos detalhes do lugar,
+    sem custo a mais): tiraram o link → importa como sem site; outro site, ou o domínio voltou → 409 com o
+    motivo, e o resultado passa a "tem site". O endereço morto vai para `client.dead_website`, nunca para
+    `website` (que vira link na vitrine).
 - **Importar**: nome, endereço, cidade/UF (dos componentes do endereço), telefone,
   site/Instagram/Facebook e horário de funcionamento vêm do resultado; o tema começa neutro.
   Mesmo `place_id` já cadastrado → liga ao cadastro existente. Sem telefone ou na lista "não
@@ -468,6 +492,22 @@ clico e envio (HANDOFF §4.9).
   confere de novo a cada redirecionamento; sem isso, um resultado poderia apontar para a rede de casa.
   São 10 s e 2 MB no máximo, sem executar nada. `app.web-search.open-sites=false` desliga (vitrify-qa).
 
+  **O que a busca não mostra** (18/12/2026), também grátis, só abrindo páginas:
+  - **página de links** (Linktree, Beacons, bio.site, Taplink…): se é o "site" da ficha do Google, ou se a
+    busca a achou com o nome e o telefone dele, o app abre e segue até 3 links. Site com o nome dele, ali, é
+    certo sem outra prova, porque foi ele quem pôs; sem o nome, precisa do telefone. Ela também diz qual é o
+    Instagram dele. Ao importar, o site certo entra no lugar do Linktree;
+  - **endereço óbvio** (`AddressGuess`): sem site certo até aí, tenta até 12 endereços montados com o nome e
+    as terminações do país (`azlandrivingschool.com`), todos ao mesmo tempo, com 5 s no total. Só é certo com
+    o **telefone** dele na página; o nome inteiro com a cidade fica em "Confira"; menos que isso é ignorado.
+
+  Os jeitos de montar o endereço saíram dos 4.300 negócios do banco com site no Google: o endereço certo está
+  entre os palpites em 52% deles. Medido abrindo de verdade: em 150 desses, 53 saíram certos (todos com o
+  telefone na página) e 8 corretos para conferir, nenhum errado; em 150 sem site no Google, 3 tinham site e
+  apareceram como certos, sem nenhum palpite errado. O nome e a cidade não bastam: `mauropereira.pt` é de um
+  consultor imobiliário xará do massagista, também de Lisboa. Custa uns 3 s por negócio sem site, então uma
+  busca com 60 leva uns 3 minutos a mais.
+
   Medido com a Tavily de verdade em 04/12/2026, com 21 negócios de site conhecido: 16 saíram certos, 2
   corretos para conferir, 1 errado para conferir, 1 não foi achado e 1 só tem página de agendamento; nenhum
   "certo" errado. As regras foram ajustadas com essa mesma amostra, então espere um pouco menos. O que a
@@ -480,7 +520,9 @@ clico e envio (HANDOFF §4.9).
   não é verificado.
 
   O resultado fica em `web_check` por lugar e vale 30 dias (o mesmo lugar em duas buscas não gasta
-  duas vezes; a retenção apaga com 60, menos os recusados). Para a Tavily só vão o nome e a cidade.
+  duas vezes; a retenção apaga com 60, menos os recusados). O botão do cadastro, dentro dos 30 dias e sem
+  site certo, tenta de novo só a parte grátis (o Linktree e o endereço óbvio). Para a Tavily só vão o nome
+  e a cidade.
   Trava própria (`sku = WEB_SEARCH`, limite em Configurações, teto `WEB_SEARCH_MONTHLY_LIMIT`,
   padrão 900; 0 = desligada), antes de cada tentativa. Sem chave ou com erro, a busca segue igual e
   a tela diz o motivo. A Custom Search do Google não serve (fechada para clientes novos) e ler a
@@ -627,7 +669,8 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   V17 nomes das cidades na busca, V18 dados legais no cadastro,
                                   V19 pasta do cliente com o nome dele, V20 limite dos detalhes do
                                   lugar, V21 verificação na web (web_check + limite), V22 primeiro
-                                  contato só com texto
+                                  contato só com texto, V32 site fora do ar (search_result.site_dead,
+                                  client.dead_website, template SITE_FORA_DO_AR)
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```

@@ -528,14 +528,15 @@ search            id, country_code, region, city, district, category_label, plac
                   text_query, filters jsonb, status, requests_used, results_count, error,
                   created_at, finished_at
 search_result     id, search_id fk, place_id, display_name, formatted_address,
-                  phone_international, website_uri, website_kind (NONE|SOCIAL|SITE),
+                  phone_international, website_uri, website_kind (NONE|SOCIAL|DEAD|SITE),
+                  site_dead, site_checked_at (V32: o domínio não existe mais, pelo DNS),
                   primary_type, rating, rating_count, business_status, google_maps_uri,
                   score, imported_client_id fk null, discarded, fetched_at, expires_at
                   unique(search_id, place_id)
 known_place       place_id pk, first_seen_at, last_status, client_id null
 client            id, source (MAPS|MANUAL), place_id null, search_id null, business_name,
                   category, country_code, region, city, address, phone_e164, phone_type,
-                  whatsapp_enabled, email, website, instagram, facebook, tagline, about,
+                  whatsapp_enabled, email, website, dead_website (V32), instagram, facebook, tagline, about,
                   services jsonb, opening_hours jsonb, locale, theme jsonb, preferred_template,
                   photo_path null, time_zone, notes, status, created_at, updated_at
 showcase          id, client_id fk, template_code, version, slug unique, data_snapshot jsonb,
@@ -628,7 +629,7 @@ Erros no padrão `ProblemDetail` (RFC 9457).
 
 ## 8. Testes
 
-- **Unitários**: score do lead, classificação de site (NONE/SOCIAL/SITE), parse de telefone
+- **Unitários**: score do lead, classificação de site (NONE/SOCIAL/DEAD/SITE), parse de telefone
   por país (tabela de casos BR fixo/celular, PT, US, DE…), mapeamento país→idioma, montagem do
   link wa.me (encoding), substituição de variáveis do template, contraste de cores.
 - **Integração** (Testcontainers + WireMock): busca com 3 páginas e `nextPageToken`; field mask

@@ -8,9 +8,11 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -172,6 +174,39 @@ class SiteReaderTest {
 
             assertThat(open("/lento")).isNull();
             assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+        }
+
+        /** Só "http://" e sem "www.": aqui não há certificado, e "www.127.0.0.1" iria para o DNS de verdade. */
+        private List<Page> openHomes(String... hosts) {
+            return new SiteReader(true, uri -> uri.getScheme().equals("http") && !uri.getHost().startsWith("www.")
+                    && !uri.getPath().startsWith("/proibido"), Duration.ofSeconds(2)).openHomes(List.of(hosts));
+        }
+
+        /** Palpite de domínio: quem não responde não segura os outros, e vale o endereço aonde ele leva. */
+        @Test
+        void palpitesAoMesmoTempoComOEnderecoFinal() throws IOException {
+            serve("/", 301, "Location", "/inicio", new byte[0]);
+            html("/inicio", "<title>Azlan</title><p>Sheffield");
+            String host = base.substring("http://".length());
+
+            try (ServerSocket silent = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+                long start = System.nanoTime();
+
+                assertThat(openHomes("127.0.0.1:" + silent.getLocalPort(), host, "127.0.0.1:1"))
+                        .containsExactly(new Page(base + "/inicio", "Azlan", "Sheffield"));
+                assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+            }
+        }
+
+        @Test
+        void palpiteTambemNaoEntraEmEnderecoProibido() {
+            serve("/", 302, "Location", "/proibido", new byte[0]);
+            html("/proibido", "segredo");
+
+            assertThat(openHomes(base.substring("http://".length()))).isEmpty();
+            assertThat(requests).hasValue(1);
+            assertThat(openHomes()).isEmpty();
+            assertThat(new SiteReader(false, uri -> true, Duration.ofSeconds(2)).openHomes(List.of("x.pt"))).isEmpty();
         }
     }
 }

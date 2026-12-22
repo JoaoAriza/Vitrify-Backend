@@ -2,9 +2,11 @@ package com.joao.vitrify.outreach.contact;
 
 import com.joao.vitrify.client.Client;
 import com.joao.vitrify.outreach.dnc.DoNotContactService;
+import com.joao.vitrify.outreach.template.MessageComposer;
 import com.joao.vitrify.settings.AppSettings;
 import com.joao.vitrify.shared.i18n.CountryCatalog;
 import com.joao.vitrify.shared.i18n.CountryInfo;
+import com.joao.vitrify.shared.web.SiteDns;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,6 +25,7 @@ import org.springframework.stereotype.Component;
  *   <li>fora da lista "não contatar" (telefone e place_id);</li>
  *   <li>telefone com WhatsApp;</li>
  *   <li>nunca recebeu primeiro contato — nem o mesmo telefone ou place_id em outro cadastro;</li>
+ *   <li>se a mensagem diz que o site dele não abre, o domínio continua sem existir hoje;</li>
  *   <li>limite diário de primeiros contatos (padrão 20, teto 50 no código; metade com o freio
  *       de qualidade ligado), no fuso do dono; número que ficou "WhatsApp não disponível" devolve
  *       a vaga;</li>
@@ -76,13 +79,15 @@ public class FirstContactGuard {
     private final DoNotContactService doNotContact;
     private final QualityBrake brake;
     private final CountryCatalog countries;
+    private final SiteDns dns;
 
     FirstContactGuard(ContactAttemptRepository attempts, DoNotContactService doNotContact, QualityBrake brake,
-                      CountryCatalog countries) {
+                      CountryCatalog countries, SiteDns dns) {
         this.attempts = attempts;
         this.doNotContact = doNotContact;
         this.brake = brake;
         this.countries = countries;
+        this.dns = dns;
     }
 
     public Result check(Client client, AppSettings settings, Instant now) {
@@ -134,11 +139,21 @@ public class FirstContactGuard {
             blockers.add("O telefone está marcado sem WhatsApp (provável fixo). Se o número tem WhatsApp, "
                     + "ajuste no cadastro.");
         }
+        if (oldSiteIsBack(client)) {
+            blockers.add("O endereço do site antigo (" + MessageComposer.deadSiteOf(client) + ") voltou a existir: a "
+                    + "mensagem de site fora do ar já não vale. Abra o link; se não for mais dele, apague o campo "
+                    + "\"Site fora do ar\" no cadastro para usar a mensagem normal.");
+        }
         previousFirstContact(client).ifPresent(previous -> blockers.add(
                 "Este número já recebeu o primeiro contato em "
                         + DAY.format(previous.getSentAt().atZone(settings.ownerZone()))
                         + (previous.getClientId().equals(client.getId()) ? "." : " (em outro cadastro).")));
         return blockers;
+    }
+
+    /** O DNS sem resposta não segura o envio: na importação o domínio já não existia. */
+    public boolean oldSiteIsBack(Client client) {
+        return client.hasDeadSite() && dns.recent(client.getDeadWebsite()) == SiteDns.Answer.EXISTS;
     }
 
     /** Envios de hoje × limite (com o freio) e quando o intervalo mínimo e o limite por hora liberam o próximo. */

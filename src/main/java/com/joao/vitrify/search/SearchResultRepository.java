@@ -25,6 +25,17 @@ interface SearchResultRepository extends JpaRepository<SearchResult, UUID> {
     /** O mesmo lugar em todas as buscas em que apareceu. */
     List<SearchResult> findByPlaceId(String placeId);
 
+    long countBySearchIdAndWebsiteKindAndDiscardedFalseAndImportedClientIdIsNull(UUID searchId,
+                                                                                LeadScore.WebsiteKind kind);
+
+    /** Com link de site no Google, em aberto, e que o DNS ainda não conferiu desde a data. */
+    @Query("""
+            select r from SearchResult r
+            where r.importedClientId is null and not r.discarded and r.websiteUri is not null
+              and (r.siteCheckedAt is null or r.siteCheckedAt < :before)
+            order by r.siteCheckedAt nulls first""")
+    List<SearchResult> findSitesToCheck(@Param("before") Instant before);
+
     /** Retenção (termos do Google, §9): não importado com mais de 30 dias sai. */
     @Modifying
     @Query("delete from SearchResult r where r.importedClientId is null and r.expiresAt < :now")

@@ -19,7 +19,9 @@ import com.joao.vitrify.client.theme.ThemeMode;
 import com.joao.vitrify.outreach.dnc.DoNotContactService;
 import com.joao.vitrify.outreach.phone.PhoneInfo;
 import com.joao.vitrify.outreach.phone.PhoneNumbers;
+import com.joao.vitrify.search.web.WebPresence;
 import com.joao.vitrify.shared.error.ApiException;
+import com.joao.vitrify.shared.web.Urls;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -57,11 +59,12 @@ class SearchImporter {
     private final KnownPlaces known;
     private final WebChecks webChecks;
     private final PlacesClient places;
+    private final DeadSites deadSites;
     private final TransactionTemplate tx;
 
     SearchImporter(SearchRepository searches, SearchResultRepository results, ClientRepository clients,
                    ClientService clientService, DoNotContactService doNotContact, PhoneNumbers phones,
-                   KnownPlaces known, WebChecks webChecks, PlacesClient places,
+                   KnownPlaces known, WebChecks webChecks, PlacesClient places, DeadSites deadSites,
                    PlatformTransactionManager transactions) {
         this.searches = searches;
         this.results = results;
@@ -72,6 +75,7 @@ class SearchImporter {
         this.known = known;
         this.webChecks = webChecks;
         this.places = places;
+        this.deadSites = deadSites;
         this.tx = new TransactionTemplate(transactions);
     }
 
@@ -96,6 +100,7 @@ class SearchImporter {
         // Fora da transação: a chamada ao Google não segura conexão do banco.
         PlaceDetails details = detailsIfNew(searchId, resultId);
         try {
+            recheckDeadSite(searchId, resultId, details);
             return tx.execute(status -> importInTransaction(searchId, resultId, details));
         } catch (ApiException e) {
             String name = results.findById(resultId).map(SearchResult::getDisplayName).orElse(null);
@@ -127,6 +132,27 @@ class SearchImporter {
             log.warn("Importação sem os detalhes do lugar (comodidades e nota): {}", e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * O resultado pode ter semanas, e a mensagem vai dizer que o site dele não abre. Confere o link que o
+     * Google tem agora e o DNS: se tiraram o link, segue como sem site; se há um site que existe, para aqui e
+     * diz por quê (importar de novo cria o cadastro como o de quem tem site).
+     */
+    private void recheckDeadSite(UUID searchId, UUID resultId, PlaceDetails details) {
+        SearchResult result = results.findById(resultId).filter(r -> r.getSearchId().equals(searchId)).orElse(null);
+        if (result == null || !result.isSiteDead() || clients.findFirstByPlaceId(result.getPlaceId()).isPresent()) {
+            return;
+        }
+        String before = result.getWebsiteUri();
+        String now = details == null ? before : details.websiteUri();
+        if (deadSites.recheck(resultId, now) != LeadScore.WebsiteKind.SITE) {
+            return;
+        }
+        String host = Urls.displayHost(now).orElse(now);
+        throw conflict(Urls.sameHost(before, now)
+                ? "O endereço do site (" + host + ") voltou a existir. Abra o link antes de falar com este negócio."
+                : "O Google agora mostra outro site (" + host + "): este negócio parece já ter resolvido.");
     }
 
     private Outcome importInTransaction(UUID searchId, UUID resultId, PlaceDetails details) {
@@ -184,10 +210,12 @@ class SearchImporter {
     /**
      * O cadastro pré-preenchido: o que o Google deu, o que a busca sabe (país, categoria) e, no que o
      * Google não tem, o site e as redes que a verificação na web achou com certeza. O que ficou para
-     * conferir não entra: iria parar na vitrine o link de outro negócio.
+     * conferir não entra: iria parar na vitrine o link de outro negócio. O link de um site fora do ar também
+     * não vai para a vitrine: fica à parte, para a mensagem.
      */
     static ClientRequest requestFrom(Search search, SearchResult result, PlaceDetails details, WebChecks.Check web) {
         String website = null;
+        String deadWebsite = null;
         String instagram = null;
         String facebook = null;
         if (result.getWebsiteUri() != null) {
@@ -197,13 +225,17 @@ class SearchImporter {
             } else if (host != null && (host.equals("facebook.com") || host.endsWith(".facebook.com")
                     || host.equals("fb.com") || host.equals("fb.me"))) {
                 facebook = result.getWebsiteUri();
+            } else if (result.googleKind() == LeadScore.WebsiteKind.DEAD) {
+                deadWebsite = result.getWebsiteUri();
             } else if (!LeadScore.isWhatsapp(host)) {
                 // Um wa.me no lugar do site não é site: o WhatsApp já é o botão principal da vitrine.
                 website = result.getWebsiteUri();
             }
         }
         if (web != null) {
-            website = website != null ? website : sureUrl(web.website());
+            // O Linktree da ficha só fica se ele não tiver um site de verdade.
+            String site = Urls.sameHost(sureUrl(web.website()), deadWebsite) ? null : sureUrl(web.website());
+            website = website == null || site != null && WebPresence.isBioLink(website) ? site : website;
             instagram = instagram != null ? instagram : sureUrl(web.instagram());
             facebook = facebook != null ? facebook : sureUrl(web.facebook());
         }
@@ -218,7 +250,7 @@ class SearchImporter {
                 null, null, website, instagram, facebook, null, null, List.of(),
                 result.getOpeningHours(), null, null, DEFAULT_THEME, null, null,
                 details == null ? List.of() : details.amenities(), null, null, null, null, null, null,
-                servesAtCustomer(details));
+                servesAtCustomer(details), deadWebsite);
     }
 
     /**

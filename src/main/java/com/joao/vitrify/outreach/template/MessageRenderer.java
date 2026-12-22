@@ -20,6 +20,9 @@ public final class MessageRenderer {
     public static final String MINHA_EMPRESA = "minhaEmpresa";
     public static final String LINK = "link";
 
+    /* só no primeiro contato de quem tem o site fora do ar: o domínio antigo */
+    public static final String SITE_ANTIGO = "siteAntigo";
+
     /* só na proposta: o nome do nível, o que ele inclui e os valores, no idioma do cliente */
     public static final String PACOTE = "pacote";
     public static final String ITENS = "itens";
@@ -27,6 +30,8 @@ public final class MessageRenderer {
 
     /** As dos templates em geral (a proposta troca o link pelas três dela). */
     public static final List<String> VARIABLES = List.of(ESTABELECIMENTO, CIDADE, MEU_NOME, MINHA_EMPRESA, LINK);
+    private static final List<String> DEAD_SITE_VARIABLES = List.of(ESTABELECIMENTO, CIDADE, SITE_ANTIGO, MEU_NOME,
+            MINHA_EMPRESA, LINK);
     private static final List<String> PROPOSAL_VARIABLES = List.of(ESTABELECIMENTO, CIDADE, PACOTE, ITENS, VALORES,
             MEU_NOME, MINHA_EMPRESA);
 
@@ -47,7 +52,11 @@ public final class MessageRenderer {
 
     /** As que valem nesta finalidade (nula = as comuns). */
     public static List<String> variablesFor(TemplatePurpose purpose) {
-        return purpose == TemplatePurpose.PROPOSTA ? PROPOSAL_VARIABLES : VARIABLES;
+        return switch (purpose) {
+            case PROPOSTA -> PROPOSAL_VARIABLES;
+            case SITE_FORA_DO_AR -> DEAD_SITE_VARIABLES;
+            case null, default -> VARIABLES;
+        };
     }
 
     public static List<String> unknownVariables(String body, TemplatePurpose purpose) {
@@ -71,7 +80,7 @@ public final class MessageRenderer {
         StringBuilder out = new StringBuilder();
         while (m.find()) {
             String name = m.group(1);
-            boolean known = VARIABLES.contains(name) || PROPOSAL_VARIABLES.contains(name);
+            boolean known = DEAD_SITE_VARIABLES.contains(name) || PROPOSAL_VARIABLES.contains(name);
             String value = known ? values.getOrDefault(name, "") : m.group();
             m.appendReplacement(out, Matcher.quoteReplacement(value == null ? "" : value));
         }

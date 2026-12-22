@@ -2,6 +2,7 @@ package com.joao.vitrify.shared.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -24,6 +25,34 @@ class UrlsTest {
         "ftp://padaria.com.br", "localhost:8080", "padaria", "https://"})
     void esquemaPerigosoOuLinkSemDominioEhRecusado(String raw) {
         assertThat(Urls.website(raw)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "https://www.Padaria.com.br/loja?x=1, padaria.com.br",
+        "http://padaria.com.br:8080, padaria.com.br",
+        "padaria.com.br/cardapio, padaria.com.br",
+        "https://loja.padaria.com.br/a?utm=a|b, loja.padaria.com.br",
+        "https://minha_loja.wixsite.com/x, minha_loja.wixsite.com",
+        "https://eu@padaria.pt/, padaria.pt",
+        "https://müller-bau.de/, xn--mller-bau-q9a.de",
+    })
+    void dominioDoLink(String url, String expected) {
+        assertThat(Urls.host(url)).hasValue(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "https://", "http://[::1]/"})
+    void linkSemDominioLegivelNaoTemDominio(String url) {
+        assertThat(Urls.host(url)).isEmpty();
+    }
+
+    @Test
+    void dominioParaMostrarEhODigitadoPelaPessoa() {
+        assertThat(Urls.displayHost("https://xn--mller-bau-q9a.de/")).hasValue("müller-bau.de");
+        assertThat(Urls.sameHost("http://www.padaria.pt/x", "https://padaria.pt")).isTrue();
+        assertThat(Urls.sameHost("https://padaria.pt", "https://outra.pt")).isFalse();
+        assertThat(Urls.sameHost(null, null)).isFalse();
     }
 
     @ParameterizedTest

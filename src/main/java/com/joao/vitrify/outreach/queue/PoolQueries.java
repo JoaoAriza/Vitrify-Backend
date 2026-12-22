@@ -36,7 +36,8 @@ class PoolQueries {
      * cadastro), com template padrão no idioma dele e que ainda não está na fila de hoje.
      * O PNG sai da vitrine na hora do envio (é gerado quando pedido).
      *
-     * @param purpose o template do primeiro contato em uso (com a imagem, só texto ou com o vídeo)
+     * @param purpose o template do primeiro contato em uso (com a imagem, só texto ou com o vídeo); quem tem o
+     *                site fora do ar usa o dele (Client.hasDeadSite)
      */
     List<PoolClient> eligible(UUID queueId, TemplatePurpose purpose) {
         return jdbc.sql("""
@@ -56,7 +57,9 @@ class PoolQueries {
                                           select 1 from contact_attempt a join client o on o.id = a.client_id
                                           where a.kind = 'AMOSTRA' and not a.undone and o.place_id = c.place_id))
                           and exists (select 1 from message_template t
-                                      where t.locale = c.locale and t.purpose = :purpose and t.is_default)
+                                      where t.locale = c.locale and t.is_default
+                                        and t.purpose = case when c.dead_website is not null and c.website is null
+                                                             then 'SITE_FORA_DO_AR' else :purpose end)
                           and not exists (select 1 from daily_queue_item i
                                           where i.queue_id = :queueId and i.client_id = c.id)""")
                 .param("queueId", queueId)

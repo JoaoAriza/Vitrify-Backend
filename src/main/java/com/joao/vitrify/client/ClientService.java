@@ -154,6 +154,8 @@ public class ClientService {
 
         String website = optionalUrl(r.website(), Urls::website, "website",
                 "Link inválido. Use o endereço do site (http ou https).", errors);
+        String deadWebsite = optionalUrl(r.deadWebsite(), Urls::website, "deadWebsite",
+                "Link inválido. Use o endereço do site (http ou https).", errors);
         String instagram = optionalUrl(r.instagram(), Urls::instagram, "instagram",
                 "Informe o @ ou o link do perfil no Instagram.", errors);
         String facebook = optionalUrl(r.facebook(), Urls::facebook, "facebook",
@@ -209,7 +211,8 @@ public class ClientService {
                 blankToNull(r.legalInfo()),
                 // Sem a resposta (telas antigas, importação sem o sinal do Google), decide o ramo.
                 r.servesAtCustomer() != null ? r.servesAtCustomer()
-                        : Amenity.Family.of(r.category()) == Amenity.Family.HOME_SERVICES);
+                        : Amenity.Family.of(r.category()) == Amenity.Family.HOME_SERVICES,
+                deadWebsite);
     }
 
     /**
@@ -330,7 +333,8 @@ public class ClientService {
                 media.findForClient(c.getId()).stream().map(ClientDtos.MediaItem::of).toList(),
                 c.getTestimonials(),
                 c.getLegalInfo(),
-                c.isServesAtCustomer());
+                c.isServesAtCustomer(),
+                c.getDeadWebsite());
     }
 
     private ClientSummary toSummary(Client c) {

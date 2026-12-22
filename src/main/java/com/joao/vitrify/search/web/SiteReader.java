@@ -15,16 +15,22 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Flow;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +49,11 @@ import org.springframework.stereotype.Component;
 public class SiteReader {
 
     static final Duration TIMEOUT = Duration.ofSeconds(10);
+    /**
+     * Para os endereços que eu só imaginei: domínio morto que não responde é comum, e quem existe abriu em
+     * menos de 2 s nos testes com sites de verdade.
+     */
+    static final Duration GUESS_TIMEOUT = Duration.ofSeconds(5);
     static final int MAX_BYTES = 2 * 1024 * 1024;
     static final int MAX_REDIRECTS = 4;
 
@@ -74,10 +85,53 @@ public class SiteReader {
 
     /** @return a página, com o endereço pedido; null se não abriu (fora do ar, bloqueado, não é HTML) */
     public Page open(String url) {
-        if (!enabled) {
-            return null;
+        Page page = enabled ? read(url, System.nanoTime() + timeout.toNanos()) : null;
+        return page == null ? null : new Page(url, page.title(), page.text());
+    }
+
+    /**
+     * As páginas iniciais de domínios que podem nem existir, todas ao mesmo tempo (cada um é um servidor
+     * diferente); quem não respondeu no prazo fica de fora. Vêm com o endereço aonde o domínio leva: se
+     * redireciona para o Facebook, é um Facebook.
+     *
+     * @param hosts sem "https://" nem "www."
+     */
+    public List<Page> openHomes(List<String> hosts) {
+        if (!enabled || hosts.isEmpty()) {
+            return List.of();
         }
-        long deadline = System.nanoTime() + timeout.toNanos();
+        ExecutorService threads = Executors.newFixedThreadPool(hosts.size(), task -> {
+            Thread thread = new Thread(task, "palpite");
+            thread.setDaemon(true);
+            return thread;
+        });
+        try {
+            // O prazo é aqui também: a consulta de DNS de um domínio quebrado demora e não dá para interromper.
+            return threads.invokeAll(hosts.stream().map(host -> (Callable<Page>) () -> home(host)).toList(),
+                            guessTimeout().toMillis(), TimeUnit.MILLISECONDS).stream()
+                    .filter(page -> page.state() == Future.State.SUCCESS).map(Future::resultNow)
+                    .filter(Objects::nonNull).toList();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return List.of();
+        } finally {
+            threads.shutdownNow();
+        }
+    }
+
+    /** Há quem só responda com "www." ou sem https. O prazo é um só para as quatro tentativas. */
+    private Page home(String host) {
+        long deadline = System.nanoTime() + guessTimeout().toNanos();
+        return Stream.of("https://", "https://www.", "http://", "http://www.")
+                .map(start -> read(start + host, deadline)).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    private Duration guessTimeout() {
+        return timeout.compareTo(GUESS_TIMEOUT) < 0 ? timeout : GUESS_TIMEOUT;
+    }
+
+    /** @return a página, com o endereço em que ela estava depois dos redirecionamentos */
+    private Page read(String url, long deadline) {
         try {
             URI uri = URI.create(url);
             for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -91,7 +145,7 @@ public class SiteReader {
                     continue;
                 }
                 return response.statusCode() == 200 && isHtml(response.headers())
-                        ? HtmlPage.parse(url, decode(response)) : null;
+                        ? HtmlPage.parse(uri.toString(), decode(response)) : null;
             }
         } catch (IllegalArgumentException | ExecutionException | TimeoutException e) {
             log.debug("Não abri {} ({})", url, e.getClass().getSimpleName());

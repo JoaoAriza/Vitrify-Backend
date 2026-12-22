@@ -123,7 +123,7 @@ class VitrifyApplicationTests {
         List<String> bodies = jdbc.queryForList("select body from message_template", String.class);
         var variavel = Pattern.compile("\\{\\{(\\w+)}}");
         var conhecidas = List.of("estabelecimento", "cidade", "meuNome", "minhaEmpresa", "link",
-                "pacote", "itens", "valores");
+                "pacote", "itens", "valores", "siteAntigo");
         for (String body : bodies) {
             variavel.matcher(body).results()
                     .map(m -> m.group(1))

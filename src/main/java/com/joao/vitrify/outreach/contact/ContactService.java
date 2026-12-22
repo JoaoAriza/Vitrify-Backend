@@ -203,6 +203,14 @@ public class ContactService {
                         List<String> videoWait, String followUp, FirstContactMode mode) {
     }
 
+    /**
+     * O jeito escolhido em Configurações, menos para quem tem o site fora do ar: a mensagem desses pergunta se
+     * quer ver o exemplo, então vai sem ele.
+     */
+    private static FirstContactMode firstContactMode(Client client, AppSettings current) {
+        return client.hasDeadSite() ? FirstContactMode.TEXTO : current.getFirstContactMode();
+    }
+
     /** O template do jeito escolhido em Configurações: com imagem, só texto ou com vídeo. */
     public static TemplatePurpose firstContactPurpose(AppSettings current) {
         return switch (current.getFirstContactMode()) {
@@ -223,11 +231,12 @@ public class ContactService {
         if (showcase == null) {
             problems.add(SHOWCASE_FIRST);
         }
-        FirstContactMode mode = current.getFirstContactMode();
-        Optional<MessageTemplate> template = chooseTemplate(client.getLocale(), firstContactPurpose(current), templateId);
+        FirstContactMode mode = firstContactMode(client, current);
+        TemplatePurpose purpose = client.hasDeadSite() ? TemplatePurpose.SITE_FORA_DO_AR : firstContactPurpose(current);
+        Optional<MessageTemplate> template = chooseTemplate(client.getLocale(), purpose, templateId);
         String message = null;
         if (template.isEmpty()) {
-            String which = switch (mode) {
+            String which = purpose == TemplatePurpose.SITE_FORA_DO_AR ? "de site fora do ar " : switch (mode) {
                 case IMAGEM -> "";
                 case TEXTO -> "só texto ";
                 case VIDEO -> "com vídeo ";

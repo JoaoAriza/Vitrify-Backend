@@ -4,6 +4,7 @@ import com.joao.vitrify.client.Client;
 import com.joao.vitrify.client.ClientRepository;
 import com.joao.vitrify.outreach.contact.ContactService.Preview;
 import com.joao.vitrify.outreach.contact.ContactService.Sent;
+import com.joao.vitrify.outreach.template.MessageComposer;
 import com.joao.vitrify.settings.FirstContactMode;
 import com.joao.vitrify.shared.error.ApiException;
 import com.joao.vitrify.showcase.Showcase;
@@ -42,12 +43,16 @@ class ContactController {
         }
     }
 
-    /** firstContactMode: de que jeito sairia o primeiro contato (só em kind = AMOSTRA). */
+    /**
+     * Só em kind = AMOSTRA: firstContactMode, de que jeito sairia o primeiro contato; deadSite, o site que a
+     * mensagem diz que não abre mais (null = não é o caso). googleMapsUri: a ficha dele, para conferir.
+     */
     record PreviewResponse(ContactKind kind, String locale, String message, String url, boolean canSend,
                            List<String> blockers, UUID templateId, String templateName, ShowcaseRef showcase,
                            String phoneType, boolean whatsappEnabled, long sentToday, int dailyCap,
                            Instant nextAllowedAt, Instant windowOpensAt, Instant windowClosesAt,
-                           String brakeReason, String followUp, FirstContactMode firstContactMode) {
+                           String brakeReason, String followUp, FirstContactMode firstContactMode,
+                           String deadSite, String googleMapsUri) {
     }
 
     record WhatsappLinkResponse(String url, String message, String locale, String phoneType) {
@@ -89,7 +94,9 @@ class ContactController {
         return new PreviewResponse(p.kind(), p.locale(), p.message(), p.url(), p.canSend(), p.blockers(),
                 p.templateId(), p.templateName(), ShowcaseRef.of(p.showcase()), client.getPhoneType(),
                 client.isWhatsappEnabled(), p.sentToday(), p.dailyCap(), p.nextAllowedAt(), p.windowOpensAt(),
-                p.windowClosesAt(), p.brakeReason(), p.followUp(), p.firstContactMode());
+                p.windowClosesAt(), p.brakeReason(), p.followUp(), p.firstContactMode(),
+                p.kind() == ContactKind.AMOSTRA ? MessageComposer.deadSiteOf(client) : null,
+                client.getGoogleMapsUri());
     }
 
     /** Spec §6: link da conversa, só para quem já recebeu o primeiro contato (senão 409). */

@@ -18,6 +18,8 @@ class LeadScoreTest {
         "instagram.com/padaria, SOCIAL",
         "https://m.facebook.com/padaria, SOCIAL",
         "https://linktr.ee/padaria, SOCIAL",
+        "https://bio.site/padaria, SOCIAL",
+        "https://taplink.cc/padaria, SOCIAL",
         "https://wa.me/5544999998888, SOCIAL",
         "https://padaria.com.br, SITE",
         "https://instagram.com.padaria-falsa.com, SITE",
@@ -29,6 +31,7 @@ class LeadScoreTest {
 
     @Test
     void scoreSomaSemSiteCelularEAvaliacoes() {
+        assertThat(LeadScore.score(WebsiteKind.DEAD, true, 20)).isEqualTo(80);
         assertThat(LeadScore.score(WebsiteKind.NONE, true, 20)).isEqualTo(70);
         assertThat(LeadScore.score(WebsiteKind.SOCIAL, true, 19)).isEqualTo(50);
         assertThat(LeadScore.score(WebsiteKind.SITE, false, null)).isZero();

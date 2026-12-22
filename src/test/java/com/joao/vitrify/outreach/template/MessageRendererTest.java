@@ -53,6 +53,17 @@ class MessageRendererTest {
     }
 
     @Test
+    void oSiteAntigoSoExisteNaMensagemDeSiteForaDoAr() {
+        String body = "Il link porta a {{siteAntigo}}, che non si apre più.";
+
+        assertThat(MessageRenderer.unknownVariables(body, TemplatePurpose.SITE_FORA_DO_AR)).isEmpty();
+        assertThat(MessageRenderer.unknownVariables(body, TemplatePurpose.AMOSTRA)).containsExactly("siteAntigo");
+        assertThat(MessageRenderer.unknownVariables(body, null)).containsExactly("siteAntigo");
+        assertThat(MessageRenderer.render(body, Map.of("siteAntigo", "sartoria.it")))
+                .isEqualTo("Il link porta a sartoria.it, che non si apre più.");
+    }
+
+    @Test
     void variaveisDaPropostaSoExistemNaProposta() {
         String body = "{{pacote}} {{itens}} {{valores}} {{estabelecimento}}";
 

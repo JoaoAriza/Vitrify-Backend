@@ -72,6 +72,14 @@ public class Client {
 
     private String email;
     private String website;
+
+    /**
+     * O link do Google leva a um domínio que não existe mais (V32). Separado do {@link #website}, que vira link
+     * na vitrine: aqui só serve para a mensagem do primeiro contato.
+     */
+    @Column(name = "dead_website")
+    private String deadWebsite;
+
     private String instagram;
     private String facebook;
     private String tagline;
@@ -200,6 +208,7 @@ public class Client {
         this.whatsappEnabled = f.whatsappEnabled();
         this.email = f.email();
         this.website = f.website();
+        this.deadWebsite = f.deadWebsite();
         this.instagram = f.instagram();
         this.facebook = f.facebook();
         this.tagline = f.tagline();
@@ -457,6 +466,15 @@ public class Client {
 
     public String getWebsite() {
         return website;
+    }
+
+    public String getDeadWebsite() {
+        return deadWebsite;
+    }
+
+    /** O primeiro contato fala do site fora do ar. Com um site novo no cadastro, já não há o que avisar. */
+    public boolean hasDeadSite() {
+        return deadWebsite != null && website == null;
     }
 
     public String getInstagram() {

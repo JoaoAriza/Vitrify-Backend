@@ -12,6 +12,7 @@ import com.joao.vitrify.outreach.contact.SendWindows;
 import com.joao.vitrify.outreach.contact.WhatsAppLinks;
 import com.joao.vitrify.outreach.queue.QueueSelector.Candidate;
 import com.joao.vitrify.outreach.queue.QueueSelector.Pick;
+import com.joao.vitrify.outreach.template.MessageComposer;
 import com.joao.vitrify.settings.AppSettings;
 import com.joao.vitrify.settings.FirstContactMode;
 import com.joao.vitrify.settings.SettingsService;
@@ -436,6 +437,9 @@ public class QueueService {
             if (windows.between(ctx.now(), ctx.endOfDay()).isEmpty()) {
                 continue; // sem sobreposição hoje: fica para quando houver
             }
+            if (guard.oldSiteIsBack(client)) {
+                continue; // a mensagem diria que o site não abre, e ele voltou
+            }
             candidates.add(new Candidate(c.clientId(), c.category(), c.city(), c.createdAt(), c.score(), postpones));
         }
         return candidates;
@@ -450,7 +454,10 @@ public class QueueService {
         requestVideo(client, ctx);
     }
 
-    /** Primeiro contato com vídeo: pede o vídeo de quem entra na fila (gera um por vez, na ordem da fila). */
+    /**
+     * Primeiro contato com vídeo: pede o vídeo de quem entra na fila (gera um por vez, na ordem da fila). Vale
+     * também para quem tem o site fora do ar e vai receber só texto: dizendo que quer ver, já está pronto.
+     */
     private void requestVideo(Client client, Ctx ctx) {
         if (ctx.settings().getFirstContactMode() == FirstContactMode.VIDEO) {
             videos.requestForFirstContact(client.getId());
@@ -604,7 +611,7 @@ public class QueueService {
                 pngUrl(showcaseId, mode), videoUrl, videoPosterUrl, open.isPresent(),
                 open.map(SendWindows.Interval::end).orElse(null), opensAt, windows.fromOpeningHours(),
                 blockers, sent == null ? null : sent.getId(), sent == null ? null : sent.undoDeadline(),
-                followUp, mode);
+                followUp, mode, MessageComposer.deadSiteOf(client), client.getGoogleMapsUri());
     }
 
     /** "Próximo em 2:13": quando o próximo deve ser liberado (intervalo, limite por hora e janela). */

@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Dos resultados de uma busca na web pelo nome do negócio, qual é o site dele, o Instagram e o
@@ -53,6 +54,15 @@ public final class WebPresence {
 
     /** sure = dá para afirmar que é dele; senão, é para conferir. */
     public record Link(String url, boolean sure) {
+    }
+
+    /**
+     * A página de links dele (Linktree) e os sites para onde ela aponta, já abertos. O que está nela foi ele
+     * quem pôs: um endereço com o nome dele, ali, não precisa de outra prova.
+     */
+    public record Bio(Page page, List<Page> sites) {
+
+        public static final Bio NONE = new Bio(new Page("", "", ""), List.of());
     }
 
     /** null = não achei. */
@@ -113,9 +123,9 @@ public final class WebPresence {
             "webnode.page", "webnode.com", "webnode.com.br", "webnode.fr", "webnode.it", "webnode.es", "jimdofree.com",
             "jimdosite.com", "square.site", "godaddysites.com", "squarespace.com", "myshopify.com", "carrd.co",
             "webflow.io", "framer.website", "site123.me", "strikingly.com", "ueniweb.com", "netlify.app", "vercel.app",
-            "github.io", "web.app", "pages.dev", "canva.site", "lojavirtualnuvem.com.br", "lojaintegrada.com.br",
-            "tiendanube.com", "nuvemshop.com.br", "webador.com", "webador.co.uk", "webador.ie",
-            "yolasite.com", "my-free.website");
+            "github.io", "web.app", "pages.dev", "canva.site", "lovable.app",
+            "lojavirtualnuvem.com.br", "lojaintegrada.com.br", "tiendanube.com", "nuvemshop.com.br",
+            "webador.com", "webador.co.uk", "webador.ie", "yolasite.com", "my-free.website");
 
     /** "com.br", "co.uk": o domínio é a parte antes destas duas. */
     private static final Set<String> SECOND_LEVEL = Set.of("co", "com", "net", "org", "gov", "edu", "ac", "me", "ltd",
@@ -129,10 +139,13 @@ public final class WebPresence {
         WordList.lines("search/listing-sites.txt").forEach(line -> LISTING_SITES.addAll(List.of(line.split("\\s+"))));
     }
 
-    /** Rede social que não é Instagram nem Facebook, e link de bio: não é site e não há campo para guardar. */
-    private static final Set<String> OTHER_SOCIAL = Set.of("linktr.ee", "wa.me", "whatsapp.com", "tiktok.com",
-            "linkedin.com", "twitter.com", "x.com", "youtube.com", "youtu.be", "linkin.bio", "beacons.ai", "bio.link",
-            "lnk.bio", "vk.com");
+    /** Página só de links, a do "link na bio": não é site, mas pode apontar para o dele. */
+    public static final Set<String> BIO_LINKS = Set.of("linktr.ee", "linkin.bio", "beacons.ai", "bio.link", "lnk.bio",
+            "bio.site", "taplink.cc");
+
+    /** Rede social que não é Instagram nem Facebook: não é site e não há campo para guardar. */
+    private static final Set<String> OTHER_SOCIAL = Set.of("wa.me", "whatsapp.com", "tiktok.com", "linkedin.com",
+            "twitter.com", "x.com", "youtube.com", "youtu.be", "vk.com");
 
     private static final Set<String> INSTAGRAM = Set.of("instagram.com");
     private static final Set<String> FACEBOOK = Set.of("facebook.com", "fb.com");
@@ -154,6 +167,8 @@ public final class WebPresence {
     private static final Pattern PARKED = Pattern.compile("domain (is|may be) for sale|buy this domain|domain for sale"
             + "|this domain is parked|parked free|dominio (esta )?a venda|domaine est a vendre|domain steht zum verkauf");
 
+    private static final Pattern LINK = Pattern.compile("https?://[^\\s\"'<>()\\\\]+");
+
     private static final Pattern NUMBERS = Pattern.compile("\\d[\\d\\s().\\-/+\\u00a0]{4,}\\d");
     /** Menos texto que isto não serve para dizer que a cidade não aparece na página. */
     private static final int ENOUGH_TEXT = 500;
@@ -161,6 +176,8 @@ public final class WebPresence {
     private static final int MAX_LINK = 300;
     /** Quantos candidatos a site vale abrir por negócio. */
     private static final int MAX_TO_OPEN = 3;
+    /** Quantas páginas de links: a da ficha do Google e, se não for a mesma, uma que a busca achou. */
+    private static final int MAX_BIOS = 2;
 
     private record Candidate(Kind kind, Link link, int weight, Page page) {
     }
@@ -187,8 +204,59 @@ public final class WebPresence {
     }
 
     public static Found find(Business business, List<Page> pages) {
-        return new WebPresence(business).find(pages);
+        return find(business, pages, Bio.NONE, List.of());
     }
+
+    /**
+     * @param pages   o que a busca mostrou, com as páginas iniciais que abri no lugar dos resumos
+     * @param bio     a página de links dele ({@link Bio#NONE} se não tem)
+     * @param guessed dos endereços de {@link #guesses}, os que abriram
+     */
+    public static Found find(Business business, List<Page> pages, Bio bio, List<Page> guessed) {
+        return new WebPresence(business).find(pages, bio, guessed);
+    }
+
+    // ── O que a busca não mostrou ─────────────────────────────────────────────
+
+    /** linktr.ee, beacons.ai…: o negócio ainda precisa de site. */
+    public static boolean isBioLink(String url) {
+        Address address = Address.of(url);
+        return address != null && address.isOn(BIO_LINKS);
+    }
+
+    /**
+     * As páginas de links que vale abrir: a que ele pôs na ficha do Google e as da busca com o nome dele.
+     *
+     * @param onGoogle o "site" da ficha, ou o do cadastro (null se não tem)
+     */
+    public static List<String> biosToOpen(Business business, String onGoogle, List<Page> pages) {
+        BusinessName name = business.toName();
+        return Stream.concat(Stream.ofNullable(onGoogle).filter(WebPresence::isBioLink),
+                        pages.stream().map(Page::url).filter(WebPresence::isBioLink)
+                                .filter(url -> name.match(compact(Address.of(url).segment(0))) != Match.NONE))
+                .distinct().limit(MAX_BIOS).toList();
+    }
+
+    /** A página de links é dele: ou ele a pôs na ficha do Google, ou ela tem o telefone dele (o botão do WhatsApp). */
+    public static boolean isOwnBio(Business business, String onGoogle, Page bio) {
+        return bio.url().equals(onGoogle) || new WebPresence(business).hasPhone(bio);
+    }
+
+    /** Para onde a página de links aponta e pode ser um site, os com o nome dele primeiro. */
+    public static List<String> sitesInBio(Business business, Page bio) {
+        WebPresence presence = new WebPresence(business);
+        return LINK.matcher(bio.text()).results().map(link -> Address.of(link.group()))
+                .filter(address -> address != null && canBeSite(address))
+                .map(address -> new ToOpen(presence.matchOf(address), home(address)))
+                .sorted(Comparator.comparing(ToOpen::match)).map(ToOpen::url).distinct().limit(MAX_TO_OPEN).toList();
+    }
+
+    /** Os endereços que o site dele teria, pelo nome; a maioria não existe (ver {@link AddressGuess}). */
+    public static List<String> guesses(Business business) {
+        return AddressGuess.hosts(business.toName(), business.cities(), business.countryCode());
+    }
+
+    // ── O que a busca mostrou ─────────────────────────────────────────────────
 
     /**
      * As páginas iniciais que vale abrir, da mais parecida com o nome para a menos. O resumo da busca
@@ -232,7 +300,8 @@ public final class WebPresence {
         return merged;
     }
 
-    private static boolean sameSite(String a, String b) {
+    /** O mesmo endereço, com ou sem "www." e https. */
+    public static boolean sameSite(String a, String b) {
         return a.replaceFirst("^https?://(www\\.)?", "").equals(b.replaceFirst("^https?://(www\\.)?", ""));
     }
 
@@ -249,19 +318,23 @@ public final class WebPresence {
                 : new ToOpen(match, home(address));
     }
 
-    private Found find(List<Page> pages) {
+    private Found find(List<Page> pages, Bio bio, List<Page> guessed) {
         List<Candidate> candidates = new ArrayList<>();
-        for (Page page : pages) {
-            Candidate candidate = classify(page);
-            if (candidate != null && candidate.link().url().length() <= MAX_LINK) {
-                candidates.add(candidate);
+        for (Page page : bio.sites()) {
+            Address address = Address.of(page.url());
+            if (address != null && matchOf(address) != Match.NONE && home(address).length() <= MAX_LINK
+                    && !PARKED.matcher(textOf(page)).find()) {
+                candidates.add(new Candidate(Kind.WEBSITE, new Link(home(address), true), IN_BIO, page));
             }
         }
+        Stream.concat(Stream.concat(pages.stream(), bio.sites().stream()).map(this::classify),
+                        guessed.stream().map(this::classifyGuess))
+                .filter(candidate -> candidate != null && candidate.link().url().length() <= MAX_LINK)
+                .forEach(candidates::add);
         Candidate site = best(candidates, Kind.WEBSITE);
-        Candidate instagram = best(candidates, Kind.INSTAGRAM);
-        Candidate facebook = best(candidates, Kind.FACEBOOK);
-        return new Found(linkOf(site), fromSite(site, instagram, INSTAGRAM_LINK, "https://www.instagram.com/"),
-                fromSite(site, facebook, FACEBOOK_LINK, "https://www.facebook.com/"));
+        return new Found(linkOf(site),
+                profileOf(best(candidates, Kind.INSTAGRAM), site, bio, INSTAGRAM_LINK, "https://www.instagram.com/"),
+                profileOf(best(candidates, Kind.FACEBOOK), site, bio, FACEBOOK_LINK, "https://www.facebook.com/"));
     }
 
     /** O maior peso; empatou, o que a busca pôs antes. */
@@ -279,20 +352,26 @@ public final class WebPresence {
         return candidate == null ? null : candidate.link();
     }
 
-    /** O site dele aponta para um perfil só: é o dele, mesmo que o @ não tenha o nome. */
-    private static Link fromSite(Candidate site, Candidate found, Pattern links, String base) {
-        if (site == null || !site.link().sure() || found != null && found.link().sure()) {
-            return linkOf(found);
+    /** O site dele, ou a página de links, aponta para um perfil só: é o dele, mesmo que o @ não tenha o nome. */
+    private static Link profileOf(Candidate found, Candidate site, Bio bio, Pattern links, String base) {
+        if (found != null && found.link().sure()) {
+            return found.link();
         }
+        Link inBio = onlyProfile(bio.page(), links, base);
+        Link onSite = site != null && site.link().sure() ? onlyProfile(site.page(), links, base) : null;
+        return inBio != null ? inBio : onSite != null ? onSite : linkOf(found);
+    }
+
+    private static Link onlyProfile(Page page, Pattern links, String base) {
         Set<String> handles = new HashSet<>();
-        Matcher m = links.matcher(site.page().text());
+        Matcher m = links.matcher(page.text());
         while (m.find()) {
             String handle = m.group(1).replaceAll("[.-]+$", "");
             if (!NOT_PROFILES.contains(handle.toLowerCase(Locale.ROOT))) {
                 handles.add(handle.toLowerCase(Locale.ROOT));
             }
         }
-        return handles.size() == 1 ? new Link(base + handles.iterator().next(), true) : linkOf(found);
+        return handles.size() == 1 ? new Link(base + handles.iterator().next(), true) : null;
     }
 
     private Candidate classify(Page page) {
@@ -309,6 +388,23 @@ public final class WebPresence {
         return canBeSite(address) ? website(page, address) : null;
     }
 
+    /**
+     * O nome no endereço aqui não é pista, porque fui eu que o escrevi: só o telefone prova. O nome inteiro
+     * com a cidade fica para conferir (mauropereira.pt é de outro Mauro Pereira, também de Lisboa); uma
+     * palavra só, metade do nome ou palavras comuns (dundrum.ie, florista.pt, dublincarwash.ie), nem isso.
+     */
+    private Candidate classifyGuess(Page page) {
+        Candidate candidate = classify(page);
+        if (candidate == null || hasPhone(page)) {
+            return candidate;
+        }
+        return candidate.kind() == Kind.WEBSITE && matchOf(Address.of(page.url())) == Match.STRONG
+                && hasCity(textOf(page))
+                ? new Candidate(Kind.WEBSITE, new Link(candidate.link().url(), false),
+                        weight(false, false, Match.STRONG), page)
+                : null;
+    }
+
     private static String textOf(Page page) {
         return PlainText.normalize(page.title() + " " + page.text());
     }
@@ -317,6 +413,7 @@ public final class WebPresence {
 
     private static boolean canBeSite(Address address) {
         return !address.isOn(INSTAGRAM) && !address.isOn(FACEBOOK) && !address.isOn(OTHER_SOCIAL)
+                && !address.isOn(BIO_LINKS)
                 && (address.isGoogleSites() || !address.isOn(LISTING_SITES)) && !isGovernment(address.host());
     }
 
@@ -331,7 +428,7 @@ public final class WebPresence {
         }
         Match match = matchOf(address);
         boolean phone = hasPhone(page);
-        boolean city = cities.stream().anyMatch(c -> c.matcher(text).find());
+        boolean city = hasCity(text);
         boolean country = isFromCountry(address.host());
 
         Boolean sure = switch (match) {
@@ -450,7 +547,7 @@ public final class WebPresence {
         }
         String text = textOf(page);
         boolean phone = hasPhone(page);
-        boolean city = cities.stream().anyMatch(c -> c.matcher(text).find())
+        boolean city = hasCity(text)
                 || compactCities.stream().anyMatch(compact::contains);
         Boolean sure = switch (match) {
             // O perfil se chama assim, mas o @ não: pode ser um xará da mesma cidade, então só o telefone prova.
@@ -471,6 +568,10 @@ public final class WebPresence {
 
     // ── Provas ────────────────────────────────────────────────────────────────
 
+    private boolean hasCity(String normalized) {
+        return cities.stream().anyMatch(city -> city.matcher(normalized).find());
+    }
+
     private boolean hasPhone(Page page) {
         String digits = business.phoneDigits();
         if (digits == null || digits.length() < 6) {
@@ -484,6 +585,9 @@ public final class WebPresence {
         }
         return false;
     }
+
+    /** Mais que o telefone na página: foi ele quem pôs o link. */
+    private static final int IN_BIO = 200;
 
     private static int weight(boolean sure, boolean phone, Match match) {
         return (sure ? 100 : 0) + (phone ? 10 : 0) + Match.NONE.ordinal() - match.ordinal();

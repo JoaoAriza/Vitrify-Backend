@@ -4,8 +4,12 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.joao.vitrify.search.web.SiteReader;
 import com.joao.vitrify.search.web.WebPresence.Page;
+import com.joao.vitrify.shared.web.SiteDns;
+import com.joao.vitrify.shared.web.Urls;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -30,6 +34,8 @@ public class PlacesMockConfiguration {
 
         public final Map<String, Page> pages = new ConcurrentHashMap<>();
         public final List<String> opened = new CopyOnWriteArrayList<>();
+        /** Os domínios tentados pelo nome; quem está em pages como "https://dominio" existe. */
+        public final List<String> guessed = new CopyOnWriteArrayList<>();
 
         FakeSites() {
             super(false);
@@ -40,6 +46,38 @@ public class PlacesMockConfiguration {
             opened.add(url);
             return pages.get(url);
         }
+
+        @Override
+        public List<Page> openHomes(List<String> hosts) {
+            guessed.addAll(hosts);
+            return hosts.stream().map(host -> pages.get("https://" + host)).filter(Objects::nonNull).toList();
+        }
+    }
+
+    /** O DNS de mentira: todo domínio existe, menos os que o teste disser aqui ("padaria.pt"). */
+    public static class FakeDns extends SiteDns {
+
+        public final Map<String, Answer> answers = new ConcurrentHashMap<>();
+
+        FakeDns() {
+            super(List.of("dns-de-mentira"), Clock.systemUTC());
+        }
+
+        @Override
+        public Answer check(String url) {
+            return answers.getOrDefault(Urls.host(url).orElse(""), Answer.EXISTS);
+        }
+
+        @Override
+        public Answer recent(String url) {
+            return check(url);
+        }
+    }
+
+    @Bean
+    @Primary
+    FakeDns fakeDns() {
+        return new FakeDns();
     }
 
     @Bean

@@ -40,15 +40,17 @@ class SearchRunner {
     private final PlacesClient places;
     private final CountryCatalog countries;
     private final GeocodingClient geocoding;
+    private final DeadSites deadSites;
     private final WebChecker webChecker;
 
     SearchRunner(SearchRepository searches, SearchWriter writer, PlacesClient places, CountryCatalog countries,
-                 GeocodingClient geocoding, WebChecker webChecker) {
+                 GeocodingClient geocoding, DeadSites deadSites, WebChecker webChecker) {
         this.searches = searches;
         this.writer = writer;
         this.places = places;
         this.countries = countries;
         this.geocoding = geocoding;
+        this.deadSites = deadSites;
         this.webChecker = webChecker;
     }
 
@@ -99,7 +101,7 @@ class SearchRunner {
                 writer.savePage(searchId, response.places(), city);
                 pages++;
             } while (token != null && pages < MAX_PAGES);
-            writer.finish(searchId, Search.Status.DONE, warning);
+            finish(searchId, Search.Status.DONE, warning);
         } catch (ApiException | PlacesClient.PlacesException e) {
             fail(searchId, pages, e.getMessage());
         } catch (RuntimeException e) {
@@ -188,25 +190,33 @@ class SearchRunner {
                 }
                 writer.cellDone(searchId, split);
             }
-            writer.finish(searchId, Search.Status.DONE, null);
+            finish(searchId, Search.Status.DONE, null);
         } catch (ApiException | PlacesClient.PlacesException e) {
             String pending = queue.isEmpty() ? "" : " " + queue.size() + " célula(s) ficaram sem busca.";
             if (anyPage) {
-                writer.finish(searchId, Search.Status.DONE, "Parou antes de cobrir tudo: " + e.getMessage() + pending);
+                finish(searchId, Search.Status.DONE, "Parou antes de cobrir tudo: " + e.getMessage() + pending);
             } else {
-                writer.finish(searchId, Search.Status.FAILED, e.getMessage());
+                finish(searchId, Search.Status.FAILED, e.getMessage());
             }
         } catch (RuntimeException e) {
             log.warn("Busca {} em grade: erro inesperado ({})", searchId, e.toString());
-            writer.finish(searchId, anyPage ? Search.Status.DONE : Search.Status.FAILED, "Erro inesperado na busca.");
+            finish(searchId, anyPage ? Search.Status.DONE : Search.Status.FAILED, "Erro inesperado na busca.");
         }
+    }
+
+    /** A lista só aparece como concluída com os sites fora do ar já marcados. */
+    private void finish(UUID searchId, Search.Status status, String message) {
+        if (status == Search.Status.DONE) {
+            deadSites.checkSearch(searchId);
+        }
+        writer.finish(searchId, status, message);
     }
 
     private void fail(UUID searchId, int pages, String message) {
         if (pages == 0) {
-            writer.finish(searchId, Search.Status.FAILED, message);
+            finish(searchId, Search.Status.FAILED, message);
         } else {
-            writer.finish(searchId, Search.Status.DONE,
+            finish(searchId, Search.Status.DONE,
                     "Parou na página " + (pages + 1) + " de " + MAX_PAGES + ": " + message);
         }
     }
