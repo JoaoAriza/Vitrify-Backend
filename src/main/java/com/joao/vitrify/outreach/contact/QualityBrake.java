@@ -6,13 +6,14 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
  * Freio automático por qualidade (HANDOFF §4.9): se nos últimos 7 dias ≥ 30% das respostas
- * forem "sem interesse", ou se eu marcar 2+ "bloqueou/denunciou", o limite diário cai pela
- * metade por 7 dias.
+ * forem "sem interesse" (ou os dois motivos que nasceram dele, {@link #NOT_INTERESTED}), ou se eu
+ * marcar 2+ "bloqueou/denunciou", o limite diário cai pela metade por 7 dias.
  *
  * <p>Sem estado guardado: o freio está ativo hoje se disparou em algum dos últimos 7 dias,
  * olhando para trás a partir dos resultados registrados. De cada cliente vale só o último:
@@ -24,6 +25,11 @@ public class QualityBrake {
     /** Abaixo disso o percentual não diz nada (1 recusa em 1 resposta = 100%). */
     public static final int MIN_RESPONSES_FOR_PERCENT = 5;
     static final int WINDOW_DAYS = 7;
+    /**
+     * "Recebe muitas ofertas" e "faz com IA" eram registrados como "sem interesse": contam igual, para os
+     * motivos novos não afrouxarem o freio sem eu decidir.
+     */
+    static final Set<String> NOT_INTERESTED = Set.of("SEM_INTERESSE", "RECEBE_MUITAS_OFERTAS", "FAZ_COM_IA");
     /** Até onde olhar disparos antigos (um disparo há 20 dias pode ter adiado o seguinte). */
     static final int HORIZON_DAYS = 3 * WINDOW_DAYS;
 
@@ -104,7 +110,7 @@ public class QualityBrake {
                 continue;
             }
             responses++;
-            if ("SEM_INTERESSE".equals(o.refusalReason())) {
+            if (o.refusalReason() != null && NOT_INTERESTED.contains(o.refusalReason())) {
                 notInterested++;
             } else if ("BLOQUEOU_OU_DENUNCIOU".equals(o.refusalReason())) {
                 blocked++;
@@ -116,7 +122,8 @@ public class QualityBrake {
         if (responses >= MIN_RESPONSES_FOR_PERCENT
                 && notInterested * 100 >= settings.getBrakeRefusalPct() * responses) {
             return "Freio de qualidade: " + notInterested + " de " + responses
-                    + " respostas em 7 dias foram \"sem interesse\" (limite " + settings.getBrakeRefusalPct() + "%).";
+                    + " respostas em 7 dias foram \"sem interesse\", \"recebe muitas ofertas\" ou \"faz com IA\""
+                    + " (limite " + settings.getBrakeRefusalPct() + "%).";
         }
         return null;
     }

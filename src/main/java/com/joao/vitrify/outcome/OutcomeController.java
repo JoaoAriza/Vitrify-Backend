@@ -3,6 +3,7 @@ package com.joao.vitrify.outcome;
 import com.joao.vitrify.showcase.TemplateCode;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Histórico e resultado (HANDOFF §4.6 e §6):
  * PUT  /api/clients/{id}/outcome   — amostra aceita / fechou / recusou (cada registro fica no histórico)
- * POST /api/clients/{id}/responded — "o cliente respondeu" {note?}
+ * POST /api/clients/{id}/responded — "o cliente respondeu" {note?, respondedOn?}
  * POST /api/clients/{id}/notes     — nota livre {note}
  * GET  /api/clients/{id}/timeline  — tudo o que aconteceu, mais recente primeiro
  */
@@ -35,6 +36,9 @@ class OutcomeController {
     }
 
     record NoteRequest(String note) {
+    }
+
+    record RespondedRequest(String note, LocalDate respondedOn) {
     }
 
     record EventResponse(UUID id, ClientEvent.Kind kind, String note, Instant at) {
@@ -59,8 +63,9 @@ class OutcomeController {
 
     @PostMapping("/api/clients/{clientId}/responded")
     @ResponseStatus(HttpStatus.CREATED)
-    EventResponse responded(@PathVariable UUID clientId, @RequestBody(required = false) NoteRequest request) {
-        return EventResponse.of(outcomes.responded(clientId, request == null ? null : request.note()));
+    EventResponse responded(@PathVariable UUID clientId, @RequestBody(required = false) RespondedRequest request) {
+        return EventResponse.of(request == null ? outcomes.responded(clientId, null, null)
+                : outcomes.responded(clientId, request.note(), request.respondedOn()));
     }
 
     @PostMapping("/api/clients/{clientId}/notes")

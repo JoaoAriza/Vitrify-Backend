@@ -1,6 +1,7 @@
 package com.joao.vitrify.outcome;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -35,6 +36,9 @@ public class ClientEvent {
     @Column(nullable = false, updatable = false)
     private Instant at;
 
+    @Embedded
+    private Registration registration;
+
     protected ClientEvent() {
         // JPA
     }
@@ -44,6 +48,12 @@ public class ClientEvent {
         this.kind = kind;
         this.note = note;
         this.at = at;
+    }
+
+    /** O clique que registrou o "respondeu", para desfazer; só antes de gravar. */
+    ClientEvent registered(Registration registration) {
+        this.registration = registration;
+        return this;
     }
 
     public UUID getId() {
@@ -64,5 +74,9 @@ public class ClientEvent {
 
     public Instant getAt() {
         return at;
+    }
+
+    public Registration getRegistration() {
+        return registration;
     }
 }

@@ -380,8 +380,10 @@ Origem `MAPS` (importado) ou `MANUAL` (indicação). Campos:
 - `SEM_RESPOSTA` automático após N dias sem atualização (`@Scheduled` diário; N em
   Configurações, default 7).
 - **Registrar resultado**: amostra aceita, fechou, recusou ou WhatsApp não disponível; data; motivo da recusa (`JA_TEM_SITE`, `PRECO`,
-  `SEM_INTERESSE`, `SEM_TEMPO_AGORA`, `NAO_E_O_DONO`, `BLOQUEOU_OU_DENUNCIOU`, `OUTRO` + texto), valor fechado + moeda
+  `SEM_INTERESSE`, `RECEBE_MUITAS_OFERTAS`, `FAZ_COM_IA`, `SEM_TEMPO_AGORA`, `NAO_E_O_DONO`, `BLOQUEOU_OU_DENUNCIOU`, `OUTRO` + texto), valor fechado + moeda
   (opcional; moeda padrão do país), modelo escolhido pelo cliente, notas.
+- **Tela "Respostas"**: quem recebeu o primeiro contato, com a resposta registrada em um clique e a
+  data real dela; dá para desfazer por 24 h.
 - **Timeline por cliente** com todas as interações.
 - Agregações "quantos aceitaram / recusaram" por **busca (campanha)**, país, cidade,
   categoria, modelo e período.
@@ -494,7 +496,7 @@ envio. Cloud API da Meta descartada (custo por mensagem + política exige opt-in
 
 **Freio automático por qualidade**
 - Se nos últimos 7 dias **≥ 30% dos contatos com resultado** forem recusa explícita
-  (`SEM_INTERESSE`) **ou** eu marcar **2 ou mais** `BLOQUEOU_OU_DENUNCIOU` → o limite cai pela
+  (`SEM_INTERESSE`, `RECEBE_MUITAS_OFERTAS` ou `FAZ_COM_IA`) **ou** eu marcar **2 ou mais** `BLOQUEOU_OU_DENUNCIOU` → o limite cai pela
   metade por 7 dias e aparece um alerta para revisar mensagem/segmentação. Parâmetros
   configuráveis; os valores iniciais são estimativa a calibrar (confiança baixa).
 
@@ -551,7 +553,9 @@ contact_attempt   id, client_id fk, showcase_id fk null, queue_item_id fk null, 
                   (todo envio gera um registro aqui; kind = AMOSTRA é o que conta no limite)
 outcome           id, client_id fk, result (AMOSTRA_ACEITA|FECHADO|RECUSOU|SEM_RESPOSTA|SEM_WHATSAPP), refusal_reason,
                   refusal_note, deal_value numeric(12,2), currency, chosen_template,
-                  decided_at, notes
+                  decided_at, notes, registered_at, status_before, status_after,
+                  added_do_not_contact (V33: o que "desfazer" precisa; os 3 do meio também em
+                  client_event)
 do_not_contact    id, phone_e164 null, place_id null, reason, created_at
 api_usage_log     id, called_at, api, sku, http_status, search_id null, results_count
 daily_queue       id, queue_date (data no meu fuso) unique, cap_applied, brake_active,
@@ -588,6 +592,8 @@ Contato   GET  /api/clients/{id}/whatsapp-link?templateId=&showcaseId=   → {ur
           (só para quem já recebeu o 1º contato; 1º contato só pela Fila → senão 409)
           POST /api/clients/{id}/contacts | POST /api/contacts/{id}/undo
 Resultado PUT  /api/clients/{id}/outcome
+Respostas GET  /api/answers                         (quem ainda pode responder + registradas em 24 h)
+          POST /api/answers/{id}/undo
 Relatório GET  /api/reports/summary | /funnel | /by-dimension?dim= | /refusal-reasons
           GET  /api/reports/timeseries?granularity= | /send-timing | /export.csv
 Config    GET/PUT /api/settings | CRUD /api/message-templates | CRUD /api/do-not-contact

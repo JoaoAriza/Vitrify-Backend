@@ -350,6 +350,14 @@ public class Client {
         }
     }
 
+    /** Resposta ou resultado registrado por engano: volta à situação de antes, e o WhatsApp também. */
+    public void revertAnswer(ClientStatus before) {
+        if (status == ClientStatus.SEM_WHATSAPP && before != ClientStatus.SEM_WHATSAPP) {
+            whatsappEnabled = true;
+        }
+        status = before;
+    }
+
     /** O vídeo saiu (só depois do aceite — regra 10). */
     public void markVideoSent() {
         if (status == ClientStatus.AMOSTRA_ACEITA) {

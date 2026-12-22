@@ -77,6 +77,17 @@ public class DoNotContactService {
         return add(client.getPhoneE164(), client.getCountryCode(), client.getPlaceId(), reason);
     }
 
+    /** O resultado que bloqueou o cliente foi desfeito: saem o telefone e o place_id dele. */
+    @Transactional
+    public void removeClient(UUID clientId) {
+        Client client = clients.findById(clientId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Cliente não encontrado."));
+        entries.findByPhoneE164(client.getPhoneE164()).ifPresent(entries::delete);
+        if (client.getPlaceId() != null) {
+            entries.findByPlaceId(client.getPlaceId()).ifPresent(entries::delete);
+        }
+    }
+
     @Transactional
     public void remove(UUID id) {
         DoNotContact entry = entries.findById(id)

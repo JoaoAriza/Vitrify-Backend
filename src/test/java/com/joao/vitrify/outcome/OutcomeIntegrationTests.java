@@ -185,14 +185,15 @@ class OutcomeIntegrationTests extends LoggedInIntegrationTest {
     @Test
     void semRespostaManualEDataNoFuturoNaoValem() {
         String id = contacted("Padaria A", "(44) 99999-0001");
+        clock.advance(Duration.ofDays(1));
 
         HttpResponse<String> manual = outcome(id, "{\"result\":\"SEM_RESPOSTA\"}");
-        HttpResponse<String> future = outcome(id, "{\"result\":\"AMOSTRA_ACEITA\",\"decidedOn\":\"2026-12-03\"}");
-        HttpResponse<String> yesterday = outcome(id, "{\"result\":\"AMOSTRA_ACEITA\",\"decidedOn\":\"2026-12-01\"}");
+        HttpResponse<String> future = outcome(id, "{\"result\":\"AMOSTRA_ACEITA\",\"decidedOn\":\"2026-12-04\"}");
+        HttpResponse<String> yesterday = outcome(id, "{\"result\":\"AMOSTRA_ACEITA\",\"decidedOn\":\"2026-12-02\"}");
 
         assertThat((String) JsonPath.read(manual.body(), "$.errors.result")).contains("automático");
         assertThat((String) JsonPath.read(future.body(), "$.errors.decidedOn")).contains("futuro");
-        assertThat((String) JsonPath.read(yesterday.body(), "$.decidedAt")).isEqualTo("2026-12-01T15:00:00Z");
+        assertThat((String) JsonPath.read(yesterday.body(), "$.decidedAt")).isEqualTo("2026-12-02T15:00:00Z");
     }
 
     @Test

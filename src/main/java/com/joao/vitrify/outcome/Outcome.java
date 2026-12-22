@@ -2,6 +2,7 @@ package com.joao.vitrify.outcome;
 
 import com.joao.vitrify.showcase.TemplateCode;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -30,7 +31,8 @@ public class Outcome {
     public enum Result { AMOSTRA_ACEITA, FECHADO, RECUSOU, SEM_RESPOSTA, SEM_WHATSAPP }
 
     public enum RefusalReason {
-        JA_TEM_SITE, PRECO, SEM_INTERESSE, SEM_TEMPO_AGORA, NAO_E_O_DONO, BLOQUEOU_OU_DENUNCIOU, OUTRO
+        JA_TEM_SITE, PRECO, SEM_INTERESSE, RECEBE_MUITAS_OFERTAS, FAZ_COM_IA, SEM_TEMPO_AGORA, NAO_E_O_DONO,
+        BLOQUEOU_OU_DENUNCIOU, OUTRO
     }
 
     @Id
@@ -74,6 +76,12 @@ public class Outcome {
     @Column(updatable = false)
     private String notes;
 
+    @Embedded
+    private Registration registration;
+
+    @Column(name = "added_do_not_contact", nullable = false, updatable = false)
+    private boolean addedDoNotContact;
+
     protected Outcome() {
         // JPA
     }
@@ -95,6 +103,13 @@ public class Outcome {
     Outcome withPlan(Integer tier, BigDecimal monthlyValue) {
         this.tier = tier;
         this.monthlyValue = monthlyValue;
+        return this;
+    }
+
+    /** O clique que registrou, para desfazer; só antes de gravar. O automático não passa por aqui. */
+    Outcome registered(Registration registration, boolean addedDoNotContact) {
+        this.registration = registration;
+        this.addedDoNotContact = addedDoNotContact;
         return this;
     }
 
@@ -144,5 +159,13 @@ public class Outcome {
 
     public String getNotes() {
         return notes;
+    }
+
+    public Registration getRegistration() {
+        return registration;
+    }
+
+    public boolean isAddedDoNotContact() {
+        return addedDoNotContact;
     }
 }

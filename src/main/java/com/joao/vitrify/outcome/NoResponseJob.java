@@ -20,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * "Sem resposta" automático (HANDOFF §4.6): quem está esperando o cliente (ENVIADO, RESPONDEU,
  * VIDEO_ENVIADO) e passou N dias sem nenhuma atualização — envio, resposta, nota ou resultado —
- * vira SEM_RESPOSTA, com um resultado registrado (a timeline mostra que foi automático).
+ * vira SEM_RESPOSTA, com um resultado registrado (a timeline mostra que foi automático). Uma
+ * resposta registrada com atraso conta a partir do registro, não do dia em que chegou.
  *
  * <p>Roda ao subir e de hora em hora (o PC pode ter ficado desligado no horário de um job diário).
  */
@@ -72,7 +73,7 @@ public class NoResponseJob {
                         where c.status in ('ENVIADO', 'RESPONDEU', 'VIDEO_ENVIADO')
                           and coalesce(greatest(
                                 (select max(a.sent_at) from contact_attempt a where a.client_id = c.id and not a.undone),
-                                (select max(e.at) from client_event e where e.client_id = c.id),
+                                (select max(coalesce(e.registered_at, e.at)) from client_event e where e.client_id = c.id),
                                 (select max(o.decided_at) from outcome o where o.client_id = c.id)),
                               c.updated_at) < :cutoff""")
                 .param("cutoff", Timestamp.from(cutoff))
@@ -97,7 +98,7 @@ public class NoResponseJob {
         Instant last = jdbc.sql("""
                         select greatest(
                             (select max(a.sent_at) from contact_attempt a where a.client_id = :id and not a.undone),
-                            (select max(e.at) from client_event e where e.client_id = :id),
+                            (select max(coalesce(e.registered_at, e.at)) from client_event e where e.client_id = :id),
                             (select max(o.decided_at) from outcome o where o.client_id = :id))""")
                 .param("id", clientId)
                 .query((rs, n) -> rs.getTimestamp(1))

@@ -45,7 +45,7 @@ C:\Projetos\Vitrify\           (pasta comum — NÃO é repositório)
 
 | Parte | Tecnologia |
 |---|---|
-| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V32, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
+| Backend | Java 21, Spring Boot 4.2 (Spring 7, **Jackson 3 = `tools.jackson`**), Postgres 16 (Docker), Flyway V1–V33, Thymeleaf standalone (vitrines), Playwright Java (PNG), FFmpeg (vídeo), Bucket4j (rate limit), libphonenumber |
 | Frontend | React 19, TypeScript, Vite 8, React Router 8, TanStack Query 5, axios, react-hook-form + zod, Recharts, CSS Modules, Vitest |
 | QA | REST Assured + JUnit, Playwright Java (E2E), WireMock (Google simulado) |
 
@@ -163,6 +163,7 @@ Fila do dia, busca + cota, grade com estimativa, histórico/funil/"sem resposta"
 | **Limpeza dos vídeos** (09/12, ele pediu: com o primeiro contato com vídeo são ~20 vídeos por dia, ~23 MB cada). O master.mp4 é apagado assim que o envio e a capa passam na validação (a prévia da tela toca o envio). De quem saiu do funil (recusou, sem resposta, sem WhatsApp, "não contatar") há mais de 1 dia, o vídeo sai do disco e a vitrine volta a "sem vídeo", com a data na tela; "Gerar vídeo" refaz igual. O vídeo sendo gerado fica | V30 `showcase.video_discarded_at`, `showcase/video/VideoCleanup`, `VideoGenerator`, `Frontend showcases/VideoPanel` |
 | **Limite por hora** (18/12, ele pediu: o WhatsApp começou a restringir a conta e ele não queria aumentar os 3 min; em 17/12 saíram 18 primeiros contatos em uma hora). No máximo 5 em qualquer janela de 60 minutos, ajustável em Configurações (0 = sem). Entra no mesmo "próximo em" do intervalo, e a tela diz quando quem segura é ele. Não muda o limite do dia nem o freio | V31 `app_settings.hourly_send_cap`, `FirstContactGuard.hourlyFreesAt`, `Frontend queue/format`, `SenderSettingsForm` |
 | **Site fora do ar** (22/12, ele pediu: a Inglaterra está saturada e "faço com IA" virou resposta; quem tem no Google o link de um site que não existe mais precisa de verdade, e a mensagem começa com um aviso útil). 65 de 4.193 resultados com site estavam assim, escondidos como "tem site". Fora do ar = o DNS diz que o domínio não existe, nos dois servidores, com e sem www; na dúvida fica "tem site". Conferido no fim da busca, a cada 3 dias nos guardados, ao importar (com o link que o Google mostra hoje) e na hora de enviar. Texto próprio nos 8 idiomas com `{{siteAntigo}}`, sempre só texto, sem mexer no jeito escolhido em Configurações. Decidido: o link da ficha não é relido no dia do envio (custaria uma consulta); a tela leva ao Maps para ele conferir | V32, `shared/web/SiteDns`, `search/DeadSites`, `SearchImporter.recheckDeadSite`, `FirstContactGuard.oldSiteIsBack`, `ContactService`, `Frontend contact/DeadSiteNote` |
+| **Registro rápido de respostas** (22/12, ele aprovou: tinha parado de registrar em 11/12 porque o formulário é longo, e os relatórios mostravam 8 respostas em 202 envios). Tela "Respostas" com os botões na linha de cada cliente, motivos novos "recebe muitas ofertas" e "faz com IA", data real da resposta e desfazer por 24 h. Decidido: os dois motivos contam no freio como "sem interesse" (era assim que entravam; separar o "não" educado é outra ideia, sem decisão); a linha registrada fica no lugar até sair da tela, para um clique duplo não cair no cliente de baixo; resposta não pode ter data anterior ao primeiro contato | V33, `outcome/AnswerService`, `Registration`, `OutcomeService.answeredAt`, `QualityBrake.NOT_INTERESTED`, `Frontend pages/AnswersPage`, `outcome/quickAnswers` |
 | Correções: 502 em todas as telas (a JVM caía: ver §9, threads virtuais), 500 nos Relatórios (fila sem envio: `avg` nulo + `findFirst`), boot quebrando com `STORAGE_DIR` relativo padrão (`../storage`) | `report/ReportService.queue`, `shared/storage/Storage` |
 
 **Situação real:** a chave do Google está configurada no PC do dono (faturamento do Google Cloud
@@ -271,8 +272,9 @@ resultados, 2 requisições, a cota contou certo.
 - **Imagem do primeiro contato no WhatsApp**: vai o PNG da página inteira no celular (780 px de largura
   por até 14.000 de altura). O WhatsApp costuma reduzir imagem grande, e ela pode chegar ilegível. Falta
   ele abrir uma conversa já enviada e conferir; se estiver ruim, a ideia é mandar só as primeiras telas.
-- **Apagar um resultado registrado errado**: hoje só dá para registrar outro por cima. Um "amostra aceita"
-  clicado sem querer continua contando como aceite nos relatórios.
+- **Apagar um resultado antigo registrado errado**: desde 22/12 dá para desfazer até 24 h depois (tela
+  "Respostas"). Passou disso, só registrando outro por cima, e um "amostra aceita" errado continua contando
+  como aceite nos relatórios.
 - Comparar no relatório o primeiro contato só texto com o que leva imagem, depois de umas dezenas
   de envios de cada.
 - **Achados do lote 3 de prospecção (05/12, autônomos em Portugal, Irlanda e Reino Unido):**
@@ -321,10 +323,10 @@ tema, `Amenity`, `AmenityController`) · `showcase` (vitrines, `render/` com tem
 `queue/` Fila do dia, não contatar) · `proposal` (níveis, preços por país, proposta) · `search` (busca, `places/` cliente do Google, `grid/`
 grade + Geocoding, `web/` verificação na web, `quota/MapsQuota`, `CityMatch`, `SearchImporter`) · `outcome` (resultado,
 funil, "sem resposta") · `report` (relatórios, CSV) · `settings` · `shared` (erros, storage,
-relógio). Migrações em `src/main/resources/db/migration` (V1–V32).
+relógio). Migrações em `src/main/resources/db/migration` (V1–V33).
 
 **Frontend** (`src/`): `pages/` (uma por rota: `/`, `/buscas`, `/buscas/:id`, `/clientes`,
-`/clientes/:id` + `/vitrines` `/contato` `/historico`, `/fila`, `/relatorios`, `/configuracoes`),
+`/clientes/:id` + `/vitrines` `/contato` `/historico`, `/fila`, `/respostas`, `/relatorios`, `/configuracoes`),
 `api/` (chamadas tipadas), `clients/form/` (formulário do cliente, comodidades, colar lista),
 `search/`, `queue/`, `contact/`, `proposal/`, `outcome/`, `report/`, `settings/`.
 

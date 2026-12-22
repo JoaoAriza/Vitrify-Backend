@@ -376,7 +376,7 @@ clico e envio (HANDOFF §4.9).
   prioridade; no 3º adiamento sai da seleção automática e vai para "revisar" (só volta se fixar).
 - **Freio de qualidade** (`QualityBrake`): em 7 dias, ≥ 30% das respostas "sem interesse" (com
   pelo menos 5 respostas; "sem resposta" não conta) ou 2+ "bloqueou/denunciou" → o limite cai
-  pela metade por 7 dias. Calculado dos resultados registrados (sem estado guardado); cada cliente
+  pela metade por 7 dias. "Recebe muitas ofertas" e "faz com IA" contam como "sem interesse". Calculado dos resultados registrados (sem estado guardado); cada cliente
   conta uma vez, pelo último resultado, então corrigir um clique errado desfaz o freio.
 - **Agendador** (`app.queue.scheduler-enabled`, a cada 15 s): gera no horário, vira o dia e
   libera o próximo mesmo sem a tela aberta. Com o PC dormindo nada se perde — a próxima chamada
@@ -577,8 +577,10 @@ clico e envio (HANDOFF §4.9).
 
 | Endpoint | O que faz |
 |---|---|
-| `PUT /api/clients/{id}/outcome` | registra um resultado (fica no histórico): `AMOSTRA_ACEITA` · `FECHADO` (`dealValue`, `currency` — vazio = a do país, `tier`, `monthlyValue`, `chosenTemplate`) · `RECUSOU` (`refusalReason`; `OUTRO` exige `refusalNote`; `addToDoNotContact`); `decidedOn` opcional (não pode ser futuro) |
-| `POST /api/clients/{id}/responded` · `POST /api/clients/{id}/notes` | "o cliente respondeu" (com nota opcional) · nota livre |
+| `PUT /api/clients/{id}/outcome` | registra um resultado (fica no histórico): `AMOSTRA_ACEITA` · `FECHADO` (`dealValue`, `currency` — vazio = a do país, `tier`, `monthlyValue`, `chosenTemplate`) · `RECUSOU` (`refusalReason`; `OUTRO` exige `refusalNote`; `addToDoNotContact`); `decidedOn` opcional (nem no futuro, nem antes do primeiro contato) |
+| `POST /api/clients/{id}/responded` · `POST /api/clients/{id}/notes` | "o cliente respondeu" (`note` e `respondedOn` opcionais) · nota livre |
+| `GET /api/answers` | tela "Respostas": `waiting`, quem recebeu o primeiro contato e ainda pode responder (os "sem resposta", até 90 dias), e `recent`, o que foi registrado nas últimas 24 h |
+| `POST /api/answers/{id}/undo` | desfaz um "respondeu" ou um resultado: 204; 409 se passou de 24 h ou se o cliente já tem algo mais novo |
 | `GET /api/clients/{id}/timeline` | tudo o que aconteceu, mais recente primeiro, + quando vira "sem resposta" |
 | `GET /api/videos/pending` | painel "Vídeos a enviar": quem aceitou a amostra, com o status do vídeo |
 | `POST /api/clients/{id}/send-video` | `{waUrl, videoUrl}`: registra o envio do vídeo (fora do limite diário) |
@@ -586,10 +588,16 @@ clico e envio (HANDOFF §4.9).
 - **Funil** (§4.6): `ENVIADO → RESPONDEU → AMOSTRA_ACEITA → VIDEO_ENVIADO → FECHADO`, com
   `RECUSOU` e `SEM_RESPOSTA` a qualquer momento depois do contato. Resultado só depois do
   primeiro contato; "sem resposta" não se registra à mão.
+- **Registro com um clique** (V33): os motivos `RECEBE_MUITAS_OFERTAS` e `FAZ_COM_IA`, a data real da
+  resposta (outro dia = meio-dia, ou logo depois do que já aconteceu nele) e o "desfazer". Para
+  isso, `outcome` e `client_event` guardam quando foram registrados (`registered_at`) e a situação
+  do cliente antes e depois. Desfazer apaga a linha: relatórios e freio voltam a como estavam, o
+  telefone marcado sem WhatsApp volta, e sai do "não contatar" quem entrou por aquele registro.
 - **"Sem resposta" automático** (`NoResponseJob`, ao subir e de hora em hora): quem espera o
   cliente (`ENVIADO`, `RESPONDEU`, `VIDEO_ENVIADO`) e passou N dias (Configurações, padrão 7)
   sem nenhuma atualização — envio, resposta, nota ou resultado — vira `SEM_RESPOSTA`, com um
-  resultado "automático" na timeline. Se o cliente aparecer depois, "respondeu" volta o funil.
+  resultado "automático" na timeline. Uma resposta registrada com atraso conta a partir do registro.
+  Se o cliente aparecer depois, "respondeu" volta o funil.
 - **Vídeo só depois do aceite** (regra 10): `send-video` exige `AMOSTRA_ACEITA` (ou reenvio em
   `VIDEO_ENVIADO`), vídeo `PRONTO` na versão mais nova, fora do "não contatar" e template de
   vídeo no idioma do cliente; não conta no limite diário; "desfazer" em 10 s volta para `AMOSTRA_ACEITA`.
@@ -670,7 +678,8 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   V19 pasta do cliente com o nome dele, V20 limite dos detalhes do
                                   lugar, V21 verificação na web (web_check + limite), V22 primeiro
                                   contato só com texto, V32 site fora do ar (search_result.site_dead,
-                                  client.dead_website, template SITE_FORA_DO_AR)
+                                  client.dead_website, template SITE_FORA_DO_AR), V33 registro
+                                  rápido de respostas (motivos novos + o que "desfazer" precisa)
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```
