@@ -29,6 +29,8 @@ class SearchWriter {
     private static final Weekday[] BY_GOOGLE_DAY = {
         Weekday.SUN, Weekday.MON, Weekday.TUE, Weekday.WED, Weekday.THU, Weekday.FRI, Weekday.SAT};
 
+    private static final int MINUTES_OF_DAY = 24 * 60;
+
     private final SearchRepository searches;
     private final SearchResultRepository results;
     private final KnownPlaces known;
@@ -108,7 +110,10 @@ class SearchWriter {
                 .single();
     }
 
-    /** Horário do Google → o formato do cadastro (sem fechar = aberto o dia todo). */
+    /**
+     * Horário do Google → o formato do cadastro (sem fechar = aberto o dia todo). Quem abre 24 h e fecha um dia
+     * vem num período só, de vários dias (segunda 00:00 a domingo 00:00): cada dia fica com o seu pedaço.
+     */
     static Map<Weekday, List<TimeRange>> openingHours(PlacesResponse.OpeningHours hours) {
         if (hours == null || hours.periods() == null || hours.periods().isEmpty()) {
             return null;
@@ -125,23 +130,45 @@ class SearchWriter {
                 }
                 return byDay;
             }
-            Weekday day = BY_GOOGLE_DAY[Math.floorMod(period.open().day(), 7)];
-            TimeRange range = new TimeRange(hhmm(period.open()), hhmm(period.close()));
-            if (range.open().equals(range.close())) {
+            int firstDay = Math.floorMod(period.open().day(), 7);
+            int lastDay = period.close().day() == null ? firstDay : Math.floorMod(period.close().day(), 7);
+            int open = minuteOfDay(period.open());
+            int close = minuteOfDay(period.close());
+            int days = Math.floorMod(lastDay - firstDay, 7);
+            if (days * MINUTES_OF_DAY + close - open < MINUTES_OF_DAY) {
+                // Menos de um dia, mesmo virando a meia-noite. Abre e fecha no mesmo instante: não diz nada.
+                if (open != close) {
+                    add(byDay, firstDay, open, close);
+                }
                 continue;
             }
-            List<TimeRange> ranges = byDay.computeIfAbsent(day, d -> new ArrayList<>());
-            if (ranges.size() < 4 && !ranges.contains(range)) {
-                ranges.add(range);
+            for (int day = 0; day <= days; day++) {
+                int from = day == 0 ? open : 0;
+                int to = day == days ? close : MINUTES_OF_DAY - 1;
+                if (from < to) {
+                    add(byDay, firstDay + day, from, to);
+                }
             }
         }
         return byDay.isEmpty() ? null : byDay;
     }
 
-    private static String hhmm(PlacesResponse.Point point) {
+    private static void add(Map<Weekday, List<TimeRange>> byDay, int googleDay, int open, int close) {
+        TimeRange range = new TimeRange(hhmm(open), hhmm(close));
+        List<TimeRange> ranges = byDay.computeIfAbsent(BY_GOOGLE_DAY[googleDay % 7], d -> new ArrayList<>());
+        if (ranges.size() < 4 && !ranges.contains(range)) {
+            ranges.add(range);
+        }
+    }
+
+    private static int minuteOfDay(PlacesResponse.Point point) {
         int hour = point.hour() == null ? 0 : Math.clamp(point.hour(), 0, 23);
         int minute = point.minute() == null ? 0 : Math.clamp(point.minute(), 0, 59);
-        return "%02d:%02d".formatted(hour, minute);
+        return hour * 60 + minute;
+    }
+
+    private static String hhmm(int minuteOfDay) {
+        return "%02d:%02d".formatted(minuteOfDay / 60, minuteOfDay % 60);
     }
 
     private static BigDecimal rating(Double rating) {

@@ -13,6 +13,7 @@ import com.joao.vitrify.LoggedInIntegrationTest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +23,10 @@ class MissingHoursIntegrationTests extends LoggedInIntegrationTest {
 
     private static final String HOURS = "\"regularOpeningHours\":{\"periods\":[{\"open\":{\"day\":1,\"hour\":9,\"minute\":0},"
             + "\"close\":{\"day\":1,\"hour\":18,\"minute\":0}}]}";
+
+    /** 24 horas de segunda a sábado, fechado no domingo: um período só, de segunda 00:00 a domingo 00:00. */
+    private static final String ALL_DAY_BUT_SUNDAY = "\"regularOpeningHours\":{\"periods\":[{\"open\":{\"day\":1,\"hour\":0,"
+            + "\"minute\":0},\"close\":{\"day\":0,\"hour\":0,\"minute\":0}}]}";
 
     @Autowired
     private WireMockServer google;
@@ -118,6 +123,17 @@ class MissingHoursIntegrationTests extends LoggedInIntegrationTest {
         assertThat((Integer) JsonPath.read(search(id), "$.withoutHours")).isZero();
     }
 
+    @Test
+    void quemAbre24HorasEFechaUmDiaTemHorario() {
+        google.stubFor(post(urlEqualTo("/v1/places:searchText")).willReturn(okJson("{\"places\":["
+                + place("rita", "Moda Rita", 1, ALL_DAY_BUT_SUNDAY) + "]}")));
+        String id = runSearch();
+
+        assertThat(names(id, "semHorario=false")).containsExactly("Moda Rita");
+        assertThat(names(id, "semHorario=true")).isEmpty();
+        assertThat((Integer) JsonPath.read(search(id), "$.withoutHours")).isZero();
+    }
+
     // ── Na importação ─────────────────────────────────────────────────────────
 
     @Test
@@ -138,6 +154,17 @@ class MissingHoursIntegrationTests extends LoggedInIntegrationTest {
 
         assertThat((Boolean) JsonPath.read(client, "$.googleHoursMissing")).isFalse();
         assertThat((String) JsonPath.read(client, "$.openingHours.MON[0].open")).isEqualTo("09:00");
+    }
+
+    @Test
+    void quemAbre24HorasEFechaUmDiaVemComOHorario() {
+        googleShowsNow(ALL_DAY_BUT_SUNDAY);
+
+        String client = importedRita();
+
+        assertThat((Boolean) JsonPath.read(client, "$.googleHoursMissing")).isFalse();
+        assertThat((String) JsonPath.read(client, "$.openingHours.SAT[0].close")).isEqualTo("23:59");
+        assertThat((Map<String, Object>) JsonPath.read(client, "$.openingHours")).hasSize(6).doesNotContainKey("SUN");
     }
 
     @Test

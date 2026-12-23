@@ -312,6 +312,12 @@ resultados, 2 requisições, a cota contou certo.
   - A verificação na web confunde "Pogotowie" (emergência) com o SAMU de Cracóvia (kpr.med.pl) e sugere o site
     de outro eletricista com nome genérico ("Elektryk Kraków"). Como é "sem certeza", não entrou no cadastro.
     Desde 07/12 "pogotowie", "elektryczne" e outras formas polonesas estão em `generic-words.txt`.
+- **Achado do lote de 23/12 (os 15 "sem horário no Google"):**
+  - Corrigido: quem abre 24 horas e fecha um dia por semana aparecia na busca como "sem horário". O Google manda
+    esses dias num período só (segunda 00:00 a domingo 00:00), e a leitura descartava o que abre e fecha na mesma
+    hora. Agora cada dia fica com o seu pedaço (`SearchWriter.openingHours`, `GoogleHoursTest`). A mensagem não
+    errava: ao importar, o app olha se o Google mandou algum horário. Resultados de buscas antigas continuam com o
+    selo até uma busca nova ou os 30 dias de retenção.
 - Depois de mudar código do backend, o servidor de desenvolvimento dele precisa reiniciar
   (Flyway aplica migrações novas sozinho).
 
