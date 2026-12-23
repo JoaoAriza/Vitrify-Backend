@@ -611,7 +611,8 @@ public class QueueService {
                 pngUrl(showcaseId, mode), videoUrl, videoPosterUrl, open.isPresent(),
                 open.map(SendWindows.Interval::end).orElse(null), opensAt, windows.fromOpeningHours(),
                 blockers, sent == null ? null : sent.getId(), sent == null ? null : sent.undoDeadline(),
-                followUp, mode, MessageComposer.deadSiteOf(client), client.getGoogleMapsUri());
+                followUp, mode, MessageComposer.deadSiteOf(client), client.needsHoursNotice(),
+                client.getGoogleMapsUri());
     }
 
     /** "Próximo em 2:13": quando o próximo deve ser liberado (intervalo, limite por hora e janela). */

@@ -539,7 +539,8 @@ search_result     id, search_id fk, place_id, display_name, formatted_address,
 known_place       place_id pk, first_seen_at, last_status, client_id null
 client            id, source (MAPS|MANUAL), place_id null, search_id null, business_name,
                   category, country_code, region, city, address, phone_e164, phone_type,
-                  whatsapp_enabled, email, website, dead_website (V32), instagram, facebook, tagline, about,
+                  whatsapp_enabled, email, website, dead_website (V32),
+                  google_hours_missing (V35: a ficha do Google não mostra o horário), instagram, facebook, tagline, about,
                   services jsonb, opening_hours jsonb, locale, theme jsonb, preferred_template,
                   photo_path null, time_zone, notes, status, created_at, updated_at
 showcase          id, client_id fk, template_code, version, slug unique, data_snapshot jsonb,

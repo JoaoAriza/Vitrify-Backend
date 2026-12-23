@@ -212,7 +212,8 @@ public class ClientService {
                 // Sem a resposta (telas antigas, importação sem o sinal do Google), decide o ramo.
                 r.servesAtCustomer() != null ? r.servesAtCustomer()
                         : Amenity.Family.of(r.category()) == Amenity.Family.HOME_SERVICES,
-                deadWebsite);
+                deadWebsite,
+                Boolean.TRUE.equals(r.googleHoursMissing()));
     }
 
     /**
@@ -334,7 +335,8 @@ public class ClientService {
                 c.getTestimonials(),
                 c.getLegalInfo(),
                 c.isServesAtCustomer(),
-                c.getDeadWebsite());
+                c.getDeadWebsite(),
+                c.isGoogleHoursMissing());
     }
 
     private ClientSummary toSummary(Client c) {

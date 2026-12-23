@@ -80,6 +80,13 @@ public class Client {
     @Column(name = "dead_website")
     private String deadWebsite;
 
+    /**
+     * A ficha do Google não mostra o horário (V35). Não é o mesmo que {@link #openingHours} vazio: posso preencher
+     * o do cadastro, que vai para a vitrine, e a ficha continuar sem.
+     */
+    @Column(name = "google_hours_missing", nullable = false)
+    private boolean googleHoursMissing;
+
     private String instagram;
     private String facebook;
     private String tagline;
@@ -209,6 +216,7 @@ public class Client {
         this.email = f.email();
         this.website = f.website();
         this.deadWebsite = f.deadWebsite();
+        this.googleHoursMissing = f.googleHoursMissing();
         this.instagram = f.instagram();
         this.facebook = f.facebook();
         this.tagline = f.tagline();
@@ -483,6 +491,18 @@ public class Client {
     /** O primeiro contato fala do site fora do ar. Com um site novo no cadastro, já não há o que avisar. */
     public boolean hasDeadSite() {
         return deadWebsite != null && website == null;
+    }
+
+    public boolean isGoogleHoursMissing() {
+        return googleHoursMissing;
+    }
+
+    /**
+     * O primeiro contato fala do horário que falta na ficha. O site fora do ar vem antes (é um erro, não uma
+     * falta), e a mensagem oferece um site: para quem já tem um, vale a normal.
+     */
+    public boolean needsHoursNotice() {
+        return googleHoursMissing && deadWebsite == null && website == null;
     }
 
     public String getInstagram() {

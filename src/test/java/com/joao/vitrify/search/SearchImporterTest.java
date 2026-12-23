@@ -3,11 +3,14 @@ package com.joao.vitrify.search;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.joao.vitrify.client.ClientDtos.ClientRequest;
+import com.joao.vitrify.client.TimeRange;
+import com.joao.vitrify.client.Weekday;
 import com.joao.vitrify.search.places.PlaceDetails;
 import com.joao.vitrify.search.web.WebPresence;
 import com.joao.vitrify.search.web.WebSearchClient;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -37,6 +40,35 @@ class SearchImporterTest {
 
         assertThat(request.website()).isEqualTo(website);
         assertThat(request.instagram()).isEqualTo(instagram);
+    }
+
+    /** Só afirma que falta o horário quando nem a busca nem o Google de hoje o têm; na dúvida, a mensagem normal. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+        // na busca, no Google de hoje (null = sem os detalhes), marcado, abre às
+        "false, null,                                                            true,  null",
+        "false, {},                                                              true,  null",
+        "false, {\"regularOpeningHours\":{}},                                    false, null",
+        "false, '{\"regularOpeningHours\":{\"periods\":[{\"open\":{\"day\":1,\"hour\":8},\"close\":{\"day\":1,\"hour\":17}}]}}', false, 08:00",
+        "true,  null,                                                            false, 09:00",
+        "true,  {},                                                              false, 09:00",
+        "true,  '{\"regularOpeningHours\":{\"periods\":[{\"open\":{\"day\":1,\"hour\":8},\"close\":{\"day\":1,\"hour\":17}}]}}', false, 08:00",
+    })
+    void aFichaSemHorarioSoEMarcadaSemDuvida(boolean onSearch, String today, boolean missing, String opens) {
+        Search search = new Search("PT", null, "Lisboa", null, "eletricista", null, "eletricista, Lisboa, Portugal",
+                Search.Filters.NONE, NOW);
+        SearchResult result = new SearchResult(null, "ChIJ-teste", "Marcio Lisboa", "Av. Alm. Reis 219, Lisboa",
+                "+351 964 446 287", null, LeadScore.WebsiteKind.NONE, "electrician", null, null, "OPERATIONAL", null,
+                0, "Lisboa", null, onSearch ? Map.of(Weekday.MON, List.of(new TimeRange("09:00", "18:00"))) : null,
+                NOW, NOW);
+        PlaceDetails details = today == null ? null
+                : JsonMapper.builder().build().readValue(today, PlaceDetails.class);
+
+        ClientRequest request = SearchImporter.requestFrom(search, result, details, null);
+
+        assertThat(request.googleHoursMissing()).isEqualTo(missing);
+        assertThat(request.openingHours() == null ? null : request.openingHours().get(Weekday.MON).getFirst().open())
+                .isEqualTo(opens);
     }
 
     /** O Linktree é melhor que nada, mas o site de verdade é melhor que o Linktree; o do Google, se for site, fica. */

@@ -58,6 +58,7 @@ final class QueueDtos {
      * @param followUp         frase de benefícios para depois da mídia (null sem template ou só texto)
      * @param firstContactMode de que jeito sai (ou saiu, se ENVIADO) o primeiro contato
      * @param deadSite         a mensagem avisa que este site não abre mais ("padaria.com.br"; null = não é o caso)
+     * @param googleHoursMissing a mensagem avisa que a ficha do Google está sem horário
      * @param googleMapsUri    a ficha dele, para conferir antes de enviar (null = cadastrado à mão)
      */
     record Item(
@@ -92,6 +93,7 @@ final class QueueDtos {
             String followUp,
             FirstContactMode firstContactMode,
             String deadSite,
+            boolean googleHoursMissing,
             String googleMapsUri) {
     }
 

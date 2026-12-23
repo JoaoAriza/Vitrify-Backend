@@ -45,14 +45,15 @@ class ContactController {
 
     /**
      * Só em kind = AMOSTRA: firstContactMode, de que jeito sairia o primeiro contato; deadSite, o site que a
-     * mensagem diz que não abre mais (null = não é o caso). googleMapsUri: a ficha dele, para conferir.
+     * mensagem diz que não abre mais (null = não é o caso); googleHoursMissing, se a mensagem diz que a ficha está
+     * sem horário. googleMapsUri: a ficha dele, para conferir.
      */
     record PreviewResponse(ContactKind kind, String locale, String message, String url, boolean canSend,
                            List<String> blockers, UUID templateId, String templateName, ShowcaseRef showcase,
                            String phoneType, boolean whatsappEnabled, long sentToday, int dailyCap,
                            Instant nextAllowedAt, Instant windowOpensAt, Instant windowClosesAt,
                            String brakeReason, String followUp, FirstContactMode firstContactMode,
-                           String deadSite, String googleMapsUri) {
+                           String deadSite, boolean googleHoursMissing, String googleMapsUri) {
     }
 
     record WhatsappLinkResponse(String url, String message, String locale, String phoneType) {
@@ -96,6 +97,7 @@ class ContactController {
                 client.isWhatsappEnabled(), p.sentToday(), p.dailyCap(), p.nextAllowedAt(), p.windowOpensAt(),
                 p.windowClosesAt(), p.brakeReason(), p.followUp(), p.firstContactMode(),
                 p.kind() == ContactKind.AMOSTRA ? MessageComposer.deadSiteOf(client) : null,
+                p.kind() == ContactKind.AMOSTRA && client.needsHoursNotice(),
                 client.getGoogleMapsUri());
     }
 

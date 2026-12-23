@@ -13,6 +13,7 @@ public record PlaceDetails(
         Integer userRatingCount,
         String googleMapsUri,
         String websiteUri,
+        PlacesResponse.OpeningHours regularOpeningHours,
         Boolean dineIn,
         Boolean takeout,
         Boolean delivery,
@@ -43,9 +44,9 @@ public record PlaceDetails(
     /**
      * O field mask da consulta: exatamente os campos acima (nomes conferidos no discovery do Places).
      * pureServiceAreaBusiness é da faixa Pro, como accessibilityOptions, que já vinha: não muda o preço.
-     * websiteUri é da faixa Enterprise, como rating: também não.
+     * websiteUri e regularOpeningHours são da faixa Enterprise, como rating: também não.
      */
-    public static final String FIELD_MASK = "id,rating,userRatingCount,googleMapsUri,websiteUri,"
+    public static final String FIELD_MASK = "id,rating,userRatingCount,googleMapsUri,websiteUri,regularOpeningHours,"
             + "dineIn,takeout,delivery,curbsidePickup,reservable,"
             + "servesBreakfast,servesBrunch,servesLunch,servesDinner,servesCoffee,servesDessert,"
             + "servesVegetarianFood,servesBeer,servesWine,servesCocktails,menuForChildren,"

@@ -37,5 +37,6 @@ public record ClientFields(
         List<Testimonial> testimonials,
         String legalInfo,
         boolean servesAtCustomer,
-        String deadWebsite) {
+        String deadWebsite,
+        boolean googleHoursMissing) {
 }

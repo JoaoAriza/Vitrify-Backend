@@ -61,7 +61,9 @@ public final class ClientDtos {
             /* Vai até o cliente e não recebe ninguém no local; null = pelo ramo (eletricista, encanador) */
             Boolean servesAtCustomer,
             /* o link do Google que leva a um domínio que não existe mais; null = não tem */
-            @Size(max = 2048) String deadWebsite) {
+            @Size(max = 2048) String deadWebsite,
+            /* a ficha do Google não mostra o horário; null = não é o caso */
+            Boolean googleHoursMissing) {
     }
 
     /** Foto ou vídeo do fundo do topo / da galeria (os arquivos já re-encodados). */
@@ -134,7 +136,8 @@ public final class ClientDtos {
             List<Testimonial> testimonials,
             String legalInfo,
             boolean servesAtCustomer,
-            String deadWebsite) {
+            String deadWebsite,
+            boolean googleHoursMissing) {
     }
 
     public record ClientSummary(

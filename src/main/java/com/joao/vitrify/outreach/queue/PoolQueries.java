@@ -37,7 +37,8 @@ class PoolQueries {
      * O PNG sai da vitrine na hora do envio (é gerado quando pedido).
      *
      * @param purpose o template do primeiro contato em uso (com a imagem, só texto ou com o vídeo); quem tem o
-     *                site fora do ar usa o dele (Client.hasDeadSite)
+     *                site fora do ar usa o dele (Client.hasDeadSite), e quem está sem horário na ficha do Google
+     *                também (Client.needsHoursNotice)
      */
     List<PoolClient> eligible(UUID queueId, TemplatePurpose purpose) {
         return jdbc.sql("""
@@ -58,8 +59,10 @@ class PoolQueries {
                                           where a.kind = 'AMOSTRA' and not a.undone and o.place_id = c.place_id))
                           and exists (select 1 from message_template t
                                       where t.locale = c.locale and t.is_default
-                                        and t.purpose = case when c.dead_website is not null and c.website is null
-                                                             then 'SITE_FORA_DO_AR' else :purpose end)
+                                        and t.purpose = case when c.website is not null then :purpose
+                                                             when c.dead_website is not null then 'SITE_FORA_DO_AR'
+                                                             when c.google_hours_missing then 'SEM_HORARIO'
+                                                             else :purpose end)
                           and not exists (select 1 from daily_queue_item i
                                           where i.queue_id = :queueId and i.client_id = c.id)""")
                 .param("queueId", queueId)

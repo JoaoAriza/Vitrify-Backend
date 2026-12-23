@@ -28,6 +28,13 @@ interface SearchResultRepository extends JpaRepository<SearchResult, UUID> {
     long countBySearchIdAndWebsiteKindAndDiscardedFalseAndImportedClientIdIsNull(UUID searchId,
                                                                                 LeadScore.WebsiteKind kind);
 
+    /** Em aberto e com a ficha do Google sem horário, entre os destes tipos de site. */
+    @Query("""
+            select count(r) from SearchResult r
+            where r.searchId = :searchId and r.openingHours is null and r.websiteKind in :kinds
+              and not r.discarded and r.importedClientId is null""")
+    long countWithoutHours(@Param("searchId") UUID searchId, @Param("kinds") Collection<LeadScore.WebsiteKind> kinds);
+
     /** Com link de site no Google, em aberto, e que o DNS ainda não conferiu desde a data. */
     @Query("""
             select r from SearchResult r

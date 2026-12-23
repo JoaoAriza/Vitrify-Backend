@@ -249,4 +249,9 @@ public class SearchResult {
     public Map<Weekday, List<TimeRange>> getOpeningHours() {
         return openingHours;
     }
+
+    /** A ficha do Google não mostrava o horário no dia da busca. */
+    public boolean isWithoutHours() {
+        return openingHours == null;
+    }
 }

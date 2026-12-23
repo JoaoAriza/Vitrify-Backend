@@ -64,9 +64,10 @@ class SearchController {
                                         @RequestParam(required = false) Boolean comTelefone,
                                         @RequestParam(required = false) Double notaMin,
                                         @RequestParam(required = false) Integer minAvaliacoes,
+                                        @RequestParam(required = false) Boolean semHorario,
                                         @RequestParam(required = false) Boolean descartados) {
         return searches.results(id, new SearchDtos.ResultFilters(semSite, comTelefone, notaMin, minAvaliacoes,
-                descartados));
+                semHorario, descartados));
     }
 
     @PostMapping("/api/searches/{id}/results/{resultId}/import")

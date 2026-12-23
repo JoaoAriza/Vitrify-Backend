@@ -285,6 +285,12 @@ colada à mão).
   de enviar o DNS é perguntado de novo: se o domínio voltou, o envio é bloqueado com o motivo e a fila pula o
   cliente. Apagar "Site fora do ar" no cadastro volta à mensagem normal. O link da ficha não é relido no dia do
   envio (custaria uma consulta): a tela tem o link do Maps para conferir.
+- **Ficha sem horário** (V35): quem tem `google_hours_missing`, não tem `website` nem site fora do ar (que vem
+  antes) recebe o template `SEM_HORARIO`: avisa que a ficha do Google não mostra o horário, que dá para colocar de
+  graça, e pergunta se quer ver o exemplo. Vale o mesmo que para o site fora do ar: sempre **só texto**, vídeo
+  gerado assim mesmo, `TEXTO` nos relatórios e a ficha não é relida no dia do envio. É o horário da **ficha**: o do
+  cadastro (vitrine e janela de envio) pode estar preenchido. Desmarcar "A ficha do Google está sem horário" no
+  cadastro volta à mensagem normal.
 - **Tipos**: `AMOSTRA` (primeiro contato: com a imagem, só texto ou com o vídeo), `TEXTO` (conversa depois
   dele, não conta no limite), `VIDEO` — só com o cliente em `AMOSTRA_ACEITA` (regra 10; ver
   "Histórico e resultado") — e `PROPOSTA` (ver "Níveis, preços e proposta").
@@ -390,7 +396,7 @@ clico e envio (HANDOFF §4.9).
 | `POST /api/searches` | `{countryCode, region?, city, district?, categoryLabel, placesType?, filters, mode?, requestBudget?}` → cria `RUNNING` (409 sem chave ou sem cota) e executa em segundo plano; `mode: "GRADE"` = a cidade inteira, com o teto confirmado |
 | `POST /api/searches/estimate` | o mesmo corpo → a grade e quanto ela pode custar, antes de executar (não chama o Text Search) |
 | `GET /api/searches` · `GET /api/searches/{id}` | últimas 50 buscas · uma busca (a tela faz polling a cada 2 s) |
-| `GET /api/searches/{id}/results?semSite=&comTelefone=&notaMin=&minAvaliacoes=&descartados=` | resultados com badge do site, tipo do telefone, score e o que já se sabia do negócio |
+| `GET /api/searches/{id}/results?semSite=&comTelefone=&notaMin=&minAvaliacoes=&semHorario=&descartados=` | resultados com badge do site, tipo do telefone, score e o que já se sabia do negócio |
 | `POST /api/searches/{id}/results/{resultId}/import` · `POST /api/searches/{id}/results/import` | importar um (vira cliente `MAPS` pré-preenchido) · em lote `{resultIds}` (cada um na sua transação; os recusados voltam com o motivo) |
 | `POST /api/search-results/{id}/discard` | descartar (`{"discarded": false}` restaura) |
 | `POST /api/searches/{id}/web-check` | verifica na web quem ainda não foi (202; no máximo 200 por vez) — depois de cada busca roda sozinho |
@@ -452,6 +458,10 @@ clico e envio (HANDOFF §4.9).
   site/Instagram/Facebook e horário de funcionamento vêm do resultado; o tema começa neutro.
   Mesmo `place_id` já cadastrado → liga ao cadastro existente. Sem telefone ou na lista "não
   contatar" → recusado com o motivo.
+- **Sem horário no Google** (V35): cada resultado diz se a ficha não mostra o horário (`withoutHours`), com o filtro
+  `semHorario` e a conta por busca (só os sem site, em aberto). Não muda o score. Ao importar vale o que o Google
+  mostra hoje (o horário vem nos detalhes do lugar, na mesma consulta): se já colocaram, ele vai para o cadastro
+  sem a marca; só quem não tem horário nem na busca nem hoje fica com `client.google_hours_missing`.
 - **Detalhes do lugar na importação** (1 consulta por cliente novo, Place Details (New), SKU
   Enterprise + Atmosphere: 1.000 grátis/mês, depois US$ 25 por 1.000; trava própria,
   `MAPS_MONTHLY_LIMIT_DETAILS`, padrão 900): as **comodidades** da aba "Sobre" do Maps (entrega,
@@ -681,7 +691,8 @@ src/main/resources/db/migration/  Flyway: V1 esquema, V2 países, V3 templates d
                                   contato só com texto, V32 site fora do ar (search_result.site_dead,
                                   client.dead_website, template SITE_FORA_DO_AR), V33 registro
                                   rápido de respostas (motivos novos + o que "desfazer" precisa),
-                                  V34 recusa educada fora do freio
+                                  V34 recusa educada fora do freio, V35 ficha do Google sem horário
+                                  (client.google_hours_missing, template SEM_HORARIO)
 docker-compose.yml                Postgres 16
 .githooks/pre-commit              gitleaks + bloqueio de .env/storage
 ```

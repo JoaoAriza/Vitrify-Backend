@@ -204,11 +204,12 @@ public class ContactService {
     }
 
     /**
-     * O jeito escolhido em Configurações, menos para quem tem o site fora do ar: a mensagem desses pergunta se
-     * quer ver o exemplo, então vai sem ele.
+     * O jeito escolhido em Configurações, menos para quem tem o site fora do ar ou a ficha sem horário: a mensagem
+     * desses pergunta se quer ver o exemplo, então vai sem ele.
      */
     private static FirstContactMode firstContactMode(Client client, AppSettings current) {
-        return client.hasDeadSite() ? FirstContactMode.TEXTO : current.getFirstContactMode();
+        return client.hasDeadSite() || client.needsHoursNotice() ? FirstContactMode.TEXTO
+                : current.getFirstContactMode();
     }
 
     /** O template do jeito escolhido em Configurações: com imagem, só texto ou com vídeo. */
@@ -218,6 +219,12 @@ public class ContactService {
             case TEXTO -> TemplatePurpose.CONVITE;
             case VIDEO -> TemplatePurpose.AMOSTRA_VIDEO;
         };
+    }
+
+    /** O deste cliente: o do que há para avisar na ficha dele ou, sem nada, o do jeito escolhido. */
+    private static TemplatePurpose firstContactPurpose(Client client, AppSettings current) {
+        return client.hasDeadSite() ? TemplatePurpose.SITE_FORA_DO_AR
+                : client.needsHoursNotice() ? TemplatePurpose.SEM_HORARIO : firstContactPurpose(current);
     }
 
     /** Só monta a mensagem: problemas de conteúdo (sem vitrine, sem template, sem "Meu nome"). */
@@ -232,14 +239,16 @@ public class ContactService {
             problems.add(SHOWCASE_FIRST);
         }
         FirstContactMode mode = firstContactMode(client, current);
-        TemplatePurpose purpose = client.hasDeadSite() ? TemplatePurpose.SITE_FORA_DO_AR : firstContactPurpose(current);
+        TemplatePurpose purpose = firstContactPurpose(client, current);
         Optional<MessageTemplate> template = chooseTemplate(client.getLocale(), purpose, templateId);
         String message = null;
         if (template.isEmpty()) {
-            String which = purpose == TemplatePurpose.SITE_FORA_DO_AR ? "de site fora do ar " : switch (mode) {
-                case IMAGEM -> "";
-                case TEXTO -> "só texto ";
-                case VIDEO -> "com vídeo ";
+            String which = switch (purpose) {
+                case SITE_FORA_DO_AR -> "de site fora do ar ";
+                case SEM_HORARIO -> "de ficha sem horário ";
+                case CONVITE -> "só texto ";
+                case AMOSTRA_VIDEO -> "com vídeo ";
+                default -> "";
             };
             problems.add("Não há template de primeiro contato " + which + "padrão em "
                     + client.getLocale() + ". Crie um em Configurações.");

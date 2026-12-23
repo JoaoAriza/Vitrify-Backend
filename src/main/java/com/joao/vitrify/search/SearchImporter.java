@@ -1,6 +1,8 @@
 package com.joao.vitrify.search;
 
 import com.joao.vitrify.client.GoogleFacts;
+import com.joao.vitrify.client.TimeRange;
+import com.joao.vitrify.client.Weekday;
 import com.joao.vitrify.search.places.PlaceDetails;
 import com.joao.vitrify.search.places.PlacesClient;
 import com.joao.vitrify.search.web.WebPresence;
@@ -25,6 +27,7 @@ import com.joao.vitrify.shared.web.Urls;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -112,7 +115,7 @@ class SearchImporter {
     }
 
     /**
-     * Os detalhes do lugar (comodidades da aba "Sobre" e nota) — 1 consulta, só quando a
+     * Os detalhes do lugar (comodidades da aba "Sobre", nota e horário) — 1 consulta, só quando a
      * importação vai mesmo criar um cadastro. Sem chave, sem cota ou com erro do Google, importa
      * do mesmo jeito, sem as comodidades (dá para marcar à mão no cadastro).
      */
@@ -239,6 +242,7 @@ class SearchImporter {
             instagram = instagram != null ? instagram : sureUrl(web.instagram());
             facebook = facebook != null ? facebook : sureUrl(web.facebook());
         }
+        Map<Weekday, List<TimeRange>> openingHours = openingHours(result, details);
         return new ClientRequest(
                 SearchWriter.cut(result.getDisplayName(), 200),
                 capitalize(search.getCategoryLabel()),
@@ -248,9 +252,20 @@ class SearchImporter {
                 result.getFormattedAddress(),
                 result.getPhoneInternational(),
                 null, null, website, instagram, facebook, null, null, List.of(),
-                result.getOpeningHours(), null, null, DEFAULT_THEME, null, null,
+                openingHours, null, null, DEFAULT_THEME, null, null,
                 details == null ? List.of() : details.amenities(), null, null, null, null, null, null,
-                servesAtCustomer(details), deadWebsite);
+                servesAtCustomer(details), deadWebsite,
+                openingHours == null && (details == null || details.regularOpeningHours() == null));
+    }
+
+    /**
+     * O horário que o Google mostra hoje ou, sem ele, o do dia da busca. Só quem não tem nem um nem outro conta
+     * como "ficha sem horário": a mensagem vai afirmar isso, e na dúvida sai a normal.
+     */
+    private static Map<Weekday, List<TimeRange>> openingHours(SearchResult result, PlaceDetails details) {
+        Map<Weekday, List<TimeRange>> today = details == null ? null
+                : SearchWriter.openingHours(details.regularOpeningHours());
+        return today != null ? today : result.getOpeningHours();
     }
 
     /**

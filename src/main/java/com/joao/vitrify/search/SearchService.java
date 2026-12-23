@@ -330,8 +330,11 @@ public class SearchService {
         long deadSites = s.getId() == null ? 0 : results
                 .countBySearchIdAndWebsiteKindAndDiscardedFalseAndImportedClientIdIsNull(s.getId(),
                         LeadScore.WebsiteKind.DEAD);
+        // Só os que receberiam essa mensagem: com site fora do ar, vale a dele; com site, a normal.
+        long withoutHours = s.getId() == null ? 0 : results.countWithoutHours(s.getId(),
+                List.of(LeadScore.WebsiteKind.NONE, LeadScore.WebsiteKind.SOCIAL));
         return SearchDtos.SearchView.of(s, countries.find(s.getCountryCode()).map(CountryInfo::name).orElse(null),
-                imported, deadSites, webCheck);
+                imported, deadSites, withoutHours, webCheck);
     }
 
     private static String trim(String value) {

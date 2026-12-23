@@ -75,6 +75,8 @@ public final class SearchDtos {
             long importedCount,
             /* em aberto, com o link do Google levando a um domínio que não existe mais */
             long deadSites,
+            /* em aberto, sem site e com a ficha do Google sem horário */
+            long withoutHours,
             String error,
             Instant createdAt,
             Instant finishedAt,
@@ -92,12 +94,12 @@ public final class SearchDtos {
         private static final int OUTSIDE_SHOWN = 5;
 
         static SearchView of(Search s, String countryName, long imported, long deadSites,
-                             WebChecker.Progress webCheck) {
+                             long withoutHours, WebChecker.Progress webCheck) {
             return new SearchView(s.getId(), s.getCountryCode(), countryName, s.getRegion(), s.getCity(),
                     s.getDistrict(), s.getCategoryLabel(), s.getPlacesType(), s.getTextQuery(), s.getFilters(),
-                    s.getStatus(), s.getRequestsUsed(), s.getResultsCount(), imported, deadSites, s.getError(),
-                    s.getCreatedAt(), s.getFinishedAt(), s.getMode(), s.getRequestBudget(), s.getCellsPlanned(), s.getCellsDone(),
-                    s.getCellsSplit(), s.getOutsideCity(), outsideCities(s), webCheck);
+                    s.getStatus(), s.getRequestsUsed(), s.getResultsCount(), imported, deadSites, withoutHours,
+                    s.getError(), s.getCreatedAt(), s.getFinishedAt(), s.getMode(), s.getRequestBudget(),
+                    s.getCellsPlanned(), s.getCellsDone(), s.getCellsSplit(), s.getOutsideCity(), outsideCities(s), webCheck);
         }
 
         private static List<OutsideCity> outsideCities(Search s) {
@@ -140,6 +142,8 @@ public final class SearchDtos {
             Integer ratingCount,
             String primaryType,
             String googleMapsUri,
+            /* a ficha do Google não mostra o horário */
+            boolean withoutHours,
             int score,
             boolean discarded,
             UUID importedClientId,
@@ -154,23 +158,26 @@ public final class SearchDtos {
             return new ResultView(r.getId(), r.getPlaceId(), r.getDisplayName(), r.getFormattedAddress(),
                     valid ? phone.international() : r.getPhoneInternational(), valid ? phone.type() : null,
                     valid && phone.whatsappLikely(), r.getWebsiteUri(), r.getWebsiteKind(), r.getRating(),
-                    r.getRatingCount(), r.getPrimaryType(), r.getGoogleMapsUri(), r.getScore(), r.isDiscarded(),
-                    r.getImportedClientId(), doNotContact, known, WebView.of(check));
+                    r.getRatingCount(), r.getPrimaryType(), r.getGoogleMapsUri(), r.isWithoutHours(), r.getScore(),
+                    r.isDiscarded(), r.getImportedClientId(), doNotContact, known, WebView.of(check));
         }
     }
 
     /**
-     * GET /api/searches/{id}/results?semSite=&comTelefone=&notaMin=&minAvaliacoes=&descartados=
+     * GET /api/searches/{id}/results?semSite=&comTelefone=&notaMin=&minAvaliacoes=&semHorario=&descartados=
      * "Sem site" inclui quem só tem rede social ou o site fora do ar (também precisa de site).
      */
     public record ResultFilters(Boolean semSite, Boolean comTelefone, Double notaMin, Integer minAvaliacoes,
-                                Boolean descartados) {
+                                Boolean semHorario, Boolean descartados) {
 
         boolean matches(SearchResult r) {
             if (!Boolean.TRUE.equals(descartados) && r.isDiscarded()) {
                 return false;
             }
             if (Boolean.TRUE.equals(semSite) && r.getWebsiteKind() == LeadScore.WebsiteKind.SITE) {
+                return false;
+            }
+            if (Boolean.TRUE.equals(semHorario) && !r.isWithoutHours()) {
                 return false;
             }
             if (Boolean.TRUE.equals(comTelefone) && r.getPhoneInternational() == null) {
